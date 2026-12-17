@@ -1,0 +1,6 @@
+{
+  "name": "Origami.Tests",
+  "references": ["Origami.Runtime"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

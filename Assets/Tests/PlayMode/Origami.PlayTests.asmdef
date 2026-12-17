@@ -1,0 +1,5 @@
+{
+  "name": "Origami.PlayTests",
+  "references": ["Origami.Runtime"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

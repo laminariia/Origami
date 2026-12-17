@@ -1,0 +1,13 @@
+#!/bin/sh
+# Read updates once, then pass the same list to Git LFS.
+set -eu
+updates=$(cat)
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ]; then
+    echo 'Origami: push a feature branch and open a pull request instead of pushing main.' >&2
+    exit 1
+  fi
+done <<EOF
+$updates
+EOF
+printf '%s\n' "$updates" | git lfs pre-push "$@"

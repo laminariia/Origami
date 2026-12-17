@@ -1,0 +1,32 @@
+name: Origami
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Unity metadata and team boundaries
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if [ -n "$BASE" ]; then
+            python3 Tools/check.py "$BASE" "$BRANCH"
+          else
+            python3 Tools/check.py
+          fi
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Run independent gameplay checks
+        run: dotnet run --project Tools/Checks -c Release

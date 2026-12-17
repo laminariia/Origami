@@ -1,0 +1,4 @@
+{
+  "name": "Origami.Runtime",
+  "references": ["Origami.Core", "Unity.InputSystem"]
+}
