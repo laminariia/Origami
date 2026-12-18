@@ -1,0 +1,5 @@
+{
+  "name": "Origami.WorkshopPointerTests",
+  "references": ["Origami.Runtime", "Unity.InputSystem"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

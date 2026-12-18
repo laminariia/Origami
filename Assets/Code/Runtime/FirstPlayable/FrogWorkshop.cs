@@ -1,0 +1,249 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Tool = Origami.Runtime.FirstPlayable.PaperInk.Tool;
+
+namespace Origami.Runtime.FirstPlayable
+{
+    [DisallowMultipleComponent]
+    public sealed partial class FrogWorkshop : MonoBehaviour
+    {
+        const int PickLayer=2;
+        static readonly string[] Tools={"Сгибать","Карандаш","Фломастер","Ластик"};
+        [SerializeField] Camera deskCamera;
+        [SerializeField] Material paperTemplate;
+        Transform sheet, faceRoot;
+        Material faceFront,faceBack;
+        PaperInk ink;
+        int step;
+        bool started, reversed, dragging, snapping, completing, drawing, wrongWay, confirmRestart;
+        float progress, snapFrom, snapTime;
+        float finishCameraTime=1f;
+        Vector3 seatedCamera;
+        Quaternion seatedRotation;
+        Vector2 grabAnchorNormalized, dropAnchorNormalized, lastUV;
+        bool gesturePinned,orbiting,paletteOpen,paintingSample;
+        int paletteDrag=-1;
+        Vector2 lastPaintScreen,hoverScreen;
+        WorkshopToolProp hovered;
+        readonly FoldGuideRaster guideRaster=new FoldGuideRaster();
+        Panel lastPanel;
+        bool lastFront;
+        Tool tool;
+        Color32 markerColor=new Color32(187,46,87,255);
+        Color32 draftMarkerColor;
+        public int StepIndex=>step;
+        public bool Ready=>started;
+        public static int StepCount=>FrogPaper.Recipe.Length;
+        public bool Finished=>step>=StepCount;
+        public bool IsStanding=>Finished;
+        public bool Reversed=>reversed;
+        public Tool SelectedTool=>tool;
+        public Color32 SelectedMarkerColor=>markerColor;
+        public PaperInk InkSurfaces=>ink;
+        public float FoldProgress=>progress;
+        public bool IsDragging=>dragging;
+        public bool IsSnapping=>snapping;
+        public Transform PaperTransform=>sheet;
+        public bool IsOrbiting=>orbiting;
+        public bool IsPaletteOpen=>paletteOpen;
+
+        public void Configure(Camera cam,Material template)
+        {
+            deskCamera=cam; paperTemplate=template;
+        }
+
+        void Awake()
+        {
+            if(!deskCamera) deskCamera=Camera.main;
+            if(deskCamera){seatedCamera=deskCamera.transform.position;seatedRotation=deskCamera.transform.rotation;}
+            sheet=new GameObject("Лист • один квадрат 210 мм").transform;
+            sheet.SetParent(transform,false);
+            var holder=new GameObject("Paper panels");
+            faceRoot=holder.transform;
+            faceRoot.SetParent(sheet,false);
+            InitializeView();
+            NewInk();
+            PreviewFrog();
+            PreparePresentation();
+        }
+
+        void NewInk()
+        {
+            ink?.Dispose();
+            if(faceFront) Destroy(faceFront);
+            if(faceBack) Destroy(faceBack);
+            ink=new PaperInk();
+            faceFront=Material("Mint paper",ink.Texture(true),Color.white);
+            faceBack=Material("Lime paper",ink.Texture(false),Color.white);
+        }
+
+        Material Material(string label,Texture texture,Color color)
+        {
+            var m=paperTemplate ? new Material(paperTemplate) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            m.name=label;
+            m.SetColor("_BaseColor",color);
+            m.SetTexture("_BaseMap",texture);
+            m.SetFloat("_Smoothness",.18f);
+            return m;
+        }
+
+        public void StartFrog()
+        {
+            if(started)return;
+            started=true;
+            tool=Tool.Fold;
+            confirmRestart=false;
+            RestoreStep(0);
+            deskCamera.transform.SetPositionAndRotation(seatedCamera,seatedRotation);
+        }
+
+        void Restart()
+        {
+            tool=Tool.Fold; confirmRestart=paletteOpen=false;
+            ClearControls();
+            finishCameraTime=1f;
+            deskCamera.transform.SetPositionAndRotation(seatedCamera,seatedRotation);
+            NewInk(); RestoreStep(0);
+        }
+
+        public WorkshopToolProp HoverAtScreen(Vector2 screen,bool leftDown=false)
+        {
+            var gui=ToGui(screen);hoverScreen=gui;
+            if(started&&!snapping&&!dragging&&!drawing&&!orbiting&&!leftDown&&!InHud(gui)&&TryPickTool(screen,out var prop))
+                Hover(prop);
+            else Hover(null);
+            return hovered;
+        }
+
+        void Hover(WorkshopToolProp prop)
+        {
+            if(hovered==prop)return;
+            if(hovered)hovered.SetHover(false);
+            hovered=prop;
+            if(hovered)hovered.SetHover(true);
+        }
+
+        void LateUpdate() { ink?.Apply(); }
+
+        void PickTool(Tool next)
+        {
+            if(dragging||snapping||orbiting||confirmRestart) return;
+            drawing=false; lastPanel=null;paintingSample=false; wrongWay=false; tool=next; Sound(tick);
+        }
+
+        bool Hit(Vector2 screen,out PaperRayPick.Surface hit,out Panel panel)
+            => Hit(deskCamera.ScreenPointToRay(screen),out hit,out panel);
+
+        bool Hit(Ray ray,out PaperRayPick.Surface hit,out Panel nearest)
+        {
+            hit=default;nearest=null;float best=1.5f;
+            foreach(var p in panels)
+            {
+                if(!p||!p.isActiveAndEnabled)continue;
+                var tr=p.transform;
+                var local=new Ray(tr.InverseTransformPoint(ray.origin),tr.InverseTransformDirection(ray.direction));
+                // Geometry is metre-scaled by design. Bounds reject panels before triangle traversal.
+                if(!p.Mesh.bounds.IntersectRay(local))continue;
+                var points=p.Points;var ix=p.Triangles;
+                for(int i=0;i<ix.Length;i+=3)
+                {
+                    int ia=ix[i],ib=ix[i+1],ic=ix[i+2];
+                    var a=points[ia];var b=points[ib];var c=points[ic];
+                    if(!PaperRayPick.IntersectFacing(local,a,b,c,out var length,out var weights))continue;
+                    var actual=tr.TransformPoint(local.GetPoint(length));
+                    var distance=Vector3.Dot(actual-ray.origin,ray.direction);
+                    if(distance>=best||distance<=0)continue;
+                    bool edge=i>=p.TopIndexCount+p.BottomIndexCount;
+                    bool top=edge?i<p.TopIndexCount+p.BottomIndexCount+p.UpperEdgeIndexCount:i<p.TopIndexCount;
+                    // Sub-millimetre rims fall below Vector3.Normalize's area threshold.
+                    // Each flat triangle has a unit normal stored on its own vertices.
+                    var norm=tr.TransformDirection(p.Normals[ia]);
+                    var uv=p.UV[ia]*weights.x+p.UV[ib]*weights.y+p.UV[ic]*weights.z;
+                    hit=new PaperRayPick.Surface(actual,norm,uv,distance,top==p.FrontUp,edge);
+                    nearest=p;best=distance;
+                }
+            }
+            return nearest!=null;
+        }
+
+        public bool TryPickPaper(Ray ray,out PaperRayPick.Surface hit) => Hit(ray,out hit,out _);
+
+        bool TryPickTool(Vector2 screen,out WorkshopToolProp prop)
+        {
+            prop=null;
+            var ray=deskCamera.ScreenPointToRay(screen);
+            if(!Physics.Raycast(ray,out var item,1.5f,1<<WorkshopToolProp.PickLayer))return false;
+            if(Hit(ray,out var paper,out _)&&paper.Distance+0.0005f<item.distance)return false;
+            prop=item.collider.GetComponent<WorkshopToolProp>();return prop!=null;
+        }
+
+        public bool TakeToolAtScreen(Vector2 screen)
+        {
+            if(!started||dragging||snapping||orbiting||confirmRestart||paletteOpen||!TryPickTool(screen,out var prop))return false;
+            PickTool(prop.Tool);
+            if(prop.Tool==Tool.Marker)markerColor=prop.Ink;
+            return true;
+        }
+
+        public bool StrokeAtScreen(Vector2 screen,Tool selected)
+        {
+            if(paletteOpen||orbiting||!Hit(screen,out var hit,out _)) return false;
+            ink.Stroke(hit.Front,hit.UV,hit.UV,selected,markerColor);ink.Apply();return true;
+        }
+
+        void Paint(Vector2 screen)
+        {
+            var from=paintingSample?lastPaintScreen:screen;
+            if(paintingSample&&(screen-from).sqrMagnitude<.36f)return;
+            int samples=Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(from,screen)/4f),1,18);
+            for(int j=1;j<=samples;j++)
+            {
+                var point=Vector2.Lerp(from,screen,j/(float)samples);
+                if(InHud(ToGui(point))||!Hit(point,out var hit,out var panel))
+                {lastPanel=null;continue;}
+                bool continuous=lastPanel&&lastFront==hit.Front&&(lastUV-hit.UV).sqrMagnitude<.004f;
+                if(!continuous||(lastUV-hit.UV).sqrMagnitude>.0000004f)
+                    ink.Stroke(hit.Front,continuous?lastUV:hit.UV,hit.UV,tool,markerColor);
+                lastUV=hit.UV;lastPanel=panel;lastFront=hit.Front;
+            }
+            lastPaintScreen=screen;paintingSample=true;
+        }
+
+        public void OpenMarkerPalette()
+        {
+            if(!started||dragging||drawing||snapping||orbiting||confirmRestart||paletteOpen)return;
+            PickTool(Tool.Marker);
+            draftMarkerColor=markerColor;paletteOpen=true;paletteDrag=-1;Hover(null);
+        }
+
+        public void SetDraftMarkerRgb(byte r,byte g,byte b)
+        {
+            if(paletteOpen)draftMarkerColor=new Color32(r,g,b,255);
+        }
+
+        public void ApplyMarkerPalette()
+        {
+            if(!paletteOpen)return;
+            markerColor=draftMarkerColor;CancelMarkerPalette();
+        }
+
+        public void CancelMarkerPalette()
+        {
+            paletteOpen=false;paletteDrag=-1;
+        }
+
+        public void SetFinishedFace(bool eyes,bool mouth)
+        {
+            if(Finished&&!dragging&&!drawing&&!orbiting&&!paletteOpen)ink.SetFace(eyes,mouth);
+        }
+
+        void OnDestroy()
+        {
+            ReleaseSounds();
+            ink?.Dispose();
+            guideRaster.Release();
+            if(faceFront) Destroy(faceFront);
+            if(faceBack) Destroy(faceBack);
+        }
+    }
+}
