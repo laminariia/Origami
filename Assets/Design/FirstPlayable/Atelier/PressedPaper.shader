@@ -4,6 +4,9 @@ Shader "Origami/Pressed paper"
  {
   [MainTexture] _BaseMap("Drawing", 2D) = "white" {}
   [MainColor] _BaseColor("Paper tint", Color) = (1,1,1,1)
+  _Foil("Lettering", 2D) = "black" {}
+  _Stamp("Centre, width and height", Vector) = (0,0,0,0)
+  _Axes("Paper axes", Vector) = (1,0,0,1)
   _Grain("Pulp", 2D) = "gray" {}
   _Smoothness("Sizing", Range(0,1)) = .18
   [HideInInspector] _Cutoff("Cutoff", Float) = .5
@@ -28,8 +31,9 @@ Shader "Origami/Pressed paper"
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_Grain); SAMPLER(sampler_Grain);
+   TEXTURE2D(_Foil); SAMPLER(sampler_Foil);
    CBUFFER_START(UnityPerMaterial)
-   float4 _BaseMap_ST;
+   float4 _BaseMap_ST, _Stamp, _Axes;
    half4 _BaseColor;
    half _Smoothness;
    CBUFFER_END
@@ -60,6 +64,25 @@ Shader "Origami/Pressed paper"
     half3 light=sky*ao+sun.color*(.08+.91*saturate(nl)+.12*saturate(-nl))*lerp(.13,1,sun.shadowAttenuation);
     half sheen=pow(1-saturate(dot(view,normal)),3)*.10;
     half3 color=paper*(light+half3(.065,.046,.023))*(1+grain*.39-fold*.25)+lip*.073+sheen;
+    if(_Stamp.z>0) {
+     float2 offset=i.uv-_Stamp.xy;
+     float2 uv=float2(dot(offset,_Axes.xy),dot(offset,_Axes.zw))/_Stamp.zw+.5;
+     half4 foil=SAMPLE_TEXTURE2D(_Foil,sampler_Foil,saturate(uv));
+     // Derive the foil's groove direction from the printed UVs. It follows
+     // the sticker through every fold, including turns about the surface normal.
+     float2 dx=ddx(uv), dy=ddy(uv);
+     float3 along=ddx(i.world)*dy.y-ddy(i.world)*dx.y;
+     along*=sign(dx.x*dy.y-dy.x*dx.y)*rsqrt(max(dot(along,along),1e-20));
+     float3 halfDir=SafeNormalize((float3)view+sun.direction);
+     float incidence=dot(halfDir,along)+.28*dot(halfDir,cross(normal,along));
+     float phase=.78*uv.x+.22*uv.y+1.85*incidence;
+     half3 rainbow=.5+.5*cos(6.28318*(phase+float3(0,.33,.67)));
+     half glint=pow(saturate(1-abs(.78*uv.x+.22*uv.y-.5+1.3*incidence)),16);
+     half3 direct=sun.color*saturate(nl)*lerp(.13,1,sun.shadowAttenuation);
+     half3 printColor=foil.rgb*(.25+.64*sky*ao+direct*(.26+.76*rainbow));
+     printColor+=direct*(.34*glint+.16*pow(saturate(dot(normal,halfDir)),36));
+     color=lerp(color,printColor,foil.a);
+    }
     return half4(color,1);
    }
    ENDHLSL

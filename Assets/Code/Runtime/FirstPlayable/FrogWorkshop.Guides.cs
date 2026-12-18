@@ -79,7 +79,7 @@ namespace Origami.Runtime.FirstPlayable
         public bool TryGetFoldGuide(int width, int height, out FoldGuideFrame frame)
         {
             frame = default;
-            if (!started || Finished || tool != Tool.Fold || paletteOpen || confirmRestart || helpOpen || PresentationBusy ||
+            if (stickerDrag || menu!=Menu.None || !started || Finished || tool != Tool.Fold || paletteOpen || confirmRestart || helpOpen || PresentationBusy ||
                 IsViewMoving || !deskCamera || !sheet || width < 64 || height < 64) return false;
 
             var size = new Vector2Int(width, height);
@@ -152,6 +152,7 @@ namespace Origami.Runtime.FirstPlayable
             dropAnchorNormalized = Vector2.Scale(to, scale);
             pressNormalized = Vector2.Scale(raw, scale);
             dragging = gesturePinned = true;
+            BeginHint(to-from);
             wrongWay = false;
             return true;
         }

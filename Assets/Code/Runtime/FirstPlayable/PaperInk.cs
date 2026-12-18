@@ -13,6 +13,15 @@ namespace Origami.Runtime.FirstPlayable
         readonly Color32[][] pixels={new Color32[Count],new Color32[Count]};
         readonly byte[][] pencil={new byte[Count],new byte[Count]}, marker={new byte[Count],new byte[Count]};
         readonly bool[] dirty=new bool[2];
+        readonly Color32[][] pencilHue={new Color32[Count],new Color32[Count]};
+        public bool Lined {get; private set;}
+        public void SetLined(bool value)
+        {
+            if(value==Lined)return;
+            Lined=value;
+            dirty[0]=dirty[1]=true;
+        }
+
         readonly Color32[][] markerHue={new Color32[Count],new Color32[Count]};
         Color32[][] eyeDecals,mouthDecals;
         public bool EyesEnabled { get; private set; }
@@ -45,20 +54,25 @@ namespace Origami.Runtime.FirstPlayable
 
         public Texture2D Texture(bool front) => maps[front ? 0 : 1];
 
-        public void Stroke(bool front,Vector2 before,Vector2 after,Tool tool,Color32? markerColor=null)
+        public bool Stroke(bool front,Vector2 before,Vector2 after,Tool tool,Color32? markerColor=null,int thickness=1)
         {
-            if(tool==Tool.Fold) return;
+            if(tool==Tool.Fold) return false;
+            bool changed=false;
             int side=front ? 0 : 1;
             float radius=tool==Tool.Pencil ? 2.45f : tool==Tool.Marker ? 6.7f : 12f;
+            radius*=thickness==0?.53f:thickness==2?1.72f:1f;
             var a=before*(Size-1); var b=after*(Size-1);
             int steps=Mathf.Clamp(Mathf.CeilToInt(Vector2.Distance(a,b)/Mathf.Max(1f,radius*.55f)),1,160);
-            for(int j=0;j<=steps;j++) Dab(side,Vector2.Lerp(a,b,j/(float)steps),radius,tool,markerColor??new Color32(187,46,87,255));
+            var color=markerColor??(tool==Tool.Pencil?new Color32(37,44,55,255):new Color32(187,46,87,255));
+            for(int j=0;j<=steps;j++) changed|=Dab(side,Vector2.Lerp(a,b,j/(float)steps),radius,tool,color);
             if(tool!=Tool.Eraser) HasInk=true;
-            dirty[side]=true;
+            dirty[side]|=changed;
+            return changed;
         }
 
-        void Dab(int side,Vector2 p,float r,Tool tool,Color32 tint)
+        bool Dab(int side,Vector2 p,float r,Tool tool,Color32 tint)
         {
+            bool changed=false;
             int x0=Mathf.Max(0,Mathf.FloorToInt(p.x-r)), x1=Mathf.Min(Size-1,Mathf.CeilToInt(p.x+r));
             int y0=Mathf.Max(0,Mathf.FloorToInt(p.y-r)), y1=Mathf.Min(Size-1,Mathf.CeilToInt(p.y+r));
             for(int y=y0;y<=y1;y++) for(int x=x0;x<=x1;x++)
@@ -66,13 +80,20 @@ namespace Origami.Runtime.FirstPlayable
                 float d=Vector2.Distance(p,new Vector2(x,y))/r;
                 if(d>1f) continue;
                 int i=y*Size+x;
-                if(tool==Tool.Eraser){ pencil[side][i]=0; marker[side][i]=0; }
+                if(tool==Tool.Eraser){ changed|=pencil[side][i]!=0||marker[side][i]!=0; pencil[side][i]=0; marker[side][i]=0; }
                 else if(tool==Tool.Pencil)
-                    pencil[side][i]=(byte)Mathf.Max(pencil[side][i],C((1f-d)*(.3f+.7f*Noise(x,y))*188f));
+                {
+                    byte value=C((1f-d)*(.24f+.76f*Noise(x,y))*235f);
+                    if(value==0)continue;
+                    changed=true;
+                    pencilHue[side][i]=tint;
+                    pencil[side][i]=(byte)Mathf.Max(pencil[side][i],value);
+                }
                 else
                 {
                     byte value=C(Mathf.Clamp01((1.05f-d)*7f)*255f);
                     if(value==0)continue;
+                    changed=true;
                     float a=value/255f;
                     float remain=marker[side][i]/255f*(1-a);
                     var previous=markerHue[side][i];
@@ -82,6 +103,7 @@ namespace Origami.Runtime.FirstPlayable
                     marker[side][i]=C((a+remain)*255f);
                 }
             }
+            return changed;
         }
 
         public void SetFace(bool eyes,bool mouth)
@@ -137,15 +159,14 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if(!dirty[s]) continue;
                 var colors=pixels[s]; var pc=pencil[s]; var mk=marker[s]; var bg=baseColors[s];
-                var graphite=new Color32(37,44,55,255);
                 var eyes=EyesEnabled?eyeDecals[s]:null;var mouth=MouthEnabled?mouthDecals[s]:null;
                 for(int i=0;i<Count;i++)
                 {
-                    var c=bg[i];
+                    var c=Background(s,i);
                     if(eyes!=null&&eyes[i].a>0)c=Color32.Lerp(c,eyes[i],eyes[i].a/255f);
                     if(mouth!=null&&mouth[i].a>0)c=Color32.Lerp(c,mouth[i],mouth[i].a/255f);
                     if(mk[i]>0) c=Color32.Lerp(c,markerHue[s][i],mk[i]/255f);
-                    if(pc[i]>0) c=Color32.Lerp(c,graphite,pc[i]/255f);
+                    if(pc[i]>0) c=Color32.Lerp(c,pencilHue[s][i],pc[i]/255f);
                     colors[i]=c;
                 }
                 maps[s].SetPixels32(colors);
@@ -160,7 +181,16 @@ namespace Origami.Runtime.FirstPlayable
             return y*Size+x;
         }
         public Color32 Pixel(bool front,Vector2 at) => pixels[front?0:1][Index(at)];
-        public Color32 BasePixel(bool front,Vector2 at) => baseColors[front?0:1][Index(at)];
+        Color32 Background(int side,int i)
+        {
+            if(!Lined)return baseColors[side][i];
+            int x=i%Size,y=i/Size;
+            if(x==42)return new Color32(209,116,111,255);
+            if(y%19==0)return new Color32(142,175,195,255);
+            byte n=(byte)(Noise(x,y)*8);
+            return new Color32((byte)(241+n),(byte)(229+n),(byte)(203+n),255);
+        }
+        public Color32 BasePixel(bool front,Vector2 at) => Background(front?0:1,Index(at));
         public Color32 MarkerPixel(bool front,Vector2 at)
         {
             int s=front?0:1,i=Index(at);

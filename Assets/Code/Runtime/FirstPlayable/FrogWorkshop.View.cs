@@ -33,13 +33,14 @@ namespace Origami.Runtime.FirstPlayable
         public bool IsViewMoving => orbiting || keyboardTurn || Turning || spin != Vector3.zero || Zoom != requestedZoom;
         public bool CanAdjustView => CanOrbit() && !orbiting;
 
-        bool CanOrbit() => started && !PresentationBusy && !dragging && !drawing && !snapping
+        bool CanOrbit() => started && !stickerDrag && !PresentationBusy && !dragging && !drawing && !snapping
             && !paletteOpen && !confirmRestart && !helpOpen && !Turning;
 
         void InitializeView()
         {
-            if (deskCamera)
-                baseLens = deskCamera.orthographic ? deskCamera.orthographicSize : deskCamera.fieldOfView;
+            if (!deskCamera) return;
+            baseLens = deskCamera.orthographic ? deskCamera.orthographicSize : deskCamera.fieldOfView;
+            ApplyLens();
         }
 
         void ClearControls()
@@ -90,16 +91,33 @@ namespace Origami.Runtime.FirstPlayable
         public void ZoomBy(float multiplier)
         {
             if (!CanOrbit() || !(multiplier > 0f)) return;
-            requestedZoom = Mathf.Clamp(requestedZoom * multiplier, MinZoom, MaxZoom);
+            requestedZoom = Mathf.Clamp(requestedZoom * multiplier, Finished ? DetailRatio * MinZoom : MinZoom, MaxZoom);
         }
+
+        // Preserve the same widest framing as the first sheet. Pull the camera
+        // back along the desk before widening the lens to avoid fisheye distortion.
+        float DetailRatio => Vector3.Distance(DetailPosition,new Vector3(0,.011f,0)) /
+                             Vector3.Distance(seatedCamera,new Vector3(0,.004f,-.006f));
 
         void ApplyLens()
         {
             if (!deskCamera || baseLens <= 0f) return;
+            // Leave enough horizontal space for the physical case on narrow displays.
+            float lensZoom = Zoom;
+            if (Finished && finishCameraTime >= 1f && !deskCamera.orthographic)
+            {
+                float distanceFactor = 1f / Mathf.Clamp(Zoom, DetailRatio, 1f);
+                float t = Mathf.InverseLerp(1f, 1f / DetailRatio, distanceFactor);
+                deskCamera.transform.SetPositionAndRotation(
+                    Vector3.Lerp(DetailPosition, seatedCamera, t),
+                    Quaternion.Slerp(DetailRotation, seatedRotation, t));
+                lensZoom *= distanceFactor;
+            }
+            float scale = lensZoom * Mathf.Min(1f,deskCamera.aspect/1.58f);
             if (deskCamera.orthographic)
-                deskCamera.orthographicSize = baseLens / Zoom;
+                deskCamera.orthographicSize = baseLens / scale;
             else
-                deskCamera.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(baseLens * .5f * Mathf.Deg2Rad) / Zoom) * Mathf.Rad2Deg;
+                deskCamera.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(baseLens * .5f * Mathf.Deg2Rad) / scale) * Mathf.Rad2Deg;
         }
 
         void StopMotion()

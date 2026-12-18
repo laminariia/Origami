@@ -72,6 +72,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             StopMotion();
             pressPoint = releasePoint = null;
+            stickerDrag = false;
             mouseLeft = mouseOrbit = touchDevice = orbiting = drawing = paintingSample = false;
             touchMode = TouchMode.Idle;
             paletteDrag = -1;
@@ -92,7 +93,8 @@ namespace Origami.Runtime.FirstPlayable
             if (key == null) return;
             if (key.f1Key.wasPressedThisFrame)
             {
-                if (dragging || drawing || orbiting) CancelGesture();
+                if (dragging || drawing || orbiting || stickerDrag) CancelGesture();
+                menu=Menu.None;
                 StopMotion();
                 ToggleHelp();
                 return;
@@ -102,6 +104,7 @@ namespace Origami.Runtime.FirstPlayable
                 if (helpOpen) ToggleHelp();
                 else if (paletteOpen) CancelMarkerPalette();
                 else if (confirmRestart) confirmRestart = false;
+                else if(menu!=Menu.None)menu=Menu.None;
                 else CancelGesture();
                 return;
             }
@@ -109,7 +112,11 @@ namespace Origami.Runtime.FirstPlayable
             bool enter = key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame;
             if (!started)
             {
-                if (enter) StartFromTitle();
+                if (enter)
+                {
+                    if(menu==Menu.Templates) Choose(WorkshopTemplates.Frog);
+                    else {Visit();menu=Menu.Templates;}
+                }
                 return;
             }
             if (paletteOpen)
@@ -117,7 +124,7 @@ namespace Origami.Runtime.FirstPlayable
                 if (enter) ApplyMarkerPalette();
                 return;
             }
-            if (!CanAdjustView || mouseLeft || touchMode != TouchMode.Idle) return;
+            if (menu!=Menu.None || !CanAdjustView || mouseLeft || touchMode != TouchMode.Idle) return;
             if (key.backspaceKey.wasPressedThisFrame || (key.ctrlKey.isPressed && key.zKey.wasPressedThisFrame))
             {
                 StopMotion();
@@ -129,11 +136,12 @@ namespace Origami.Runtime.FirstPlayable
             if (key.spaceKey.wasPressedThisFrame)
             {
                 StopMotion();
+                if (tool!=Tool.Fold) return;
                 if (Finished) Jump();
                 else AccessibleFold();
                 return;
             }
-            if (key.digit1Key.wasPressedThisFrame) PickTool(Tool.Fold);
+            if (key.digit1Key.wasPressedThisFrame && tool!=Tool.Fold) ReturnTool();
             if (key.digit2Key.wasPressedThisFrame) PickTool(Tool.Pencil);
             if (key.digit3Key.wasPressedThisFrame) { StopMotion(); OpenMarkerPalette(); return; }
             if (key.digit4Key.wasPressedThisFrame) PickTool(Tool.Eraser);
@@ -161,6 +169,7 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             var p = mouse.position.ReadValue();
+            cursor=ToGui(p);
             if (!OnScreen(p))
             {
                 if (mouseLeft || mouseOrbit) CancelGesture();
@@ -170,6 +179,7 @@ namespace Origami.Runtime.FirstPlayable
             bool press = pressPoint.HasValue || mouse.leftButton.wasPressedThisFrame;
             bool turn = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
             bool turnPress = mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
+            if (stickerDrag) turnPress=false;
             if (turnPress && dragging) { CancelGesture(); return; }
             if (turnPress && !left && !press && !mouseLeft)
             {
@@ -211,10 +221,16 @@ namespace Origami.Runtime.FirstPlayable
             if (!deskCamera || !sheet || orbiting) return;
             if (!OnScreen(screen))
             {
-                if (dragging || drawing) CancelGesture();
+                if (dragging || drawing || stickerDrag) CancelGesture();
                 return;
             }
             var pos = ToGui(screen);
+            cursor=pos;
+            if(stickerDrag)
+            {
+                if(!down)DropSticker(screen);
+                return;
+            }
             if (helpOpen) { if (pressed) HandleHud(pos); return; }
             if (paletteOpen) { HandlePalette(pos, pressed, down); return; }
             if (pressed)
@@ -226,7 +242,9 @@ namespace Origami.Runtime.FirstPlayable
                 if (!GrabFold(screen))
                 {
                     if (Finished && tool == Tool.Fold && Hit(screen,out _,out _)){Jump();return;}
+                    if (tool!=Tool.Fold && OnTray(screen) && !Hit(screen,out _,out _)){ReturnTool();return;}
                     if (TakeToolAtScreen(screen) || tool == Tool.Fold) return;
+                    if(!Hit(screen,out _,out _))return;
                     drawing = true;
                     lastPanel = null;
                     paintingSample = false;
@@ -312,6 +330,7 @@ namespace Origami.Runtime.FirstPlayable
                 touchMode = TouchMode.WaitForLift;
                 return;
             }
+            if (count == 2 && stickerDrag) { CancelGesture(); touchMode=TouchMode.WaitForLift;return; }
             if (count == 2) { TwoFingers(first, second); return; }
 
             if (touchMode == TouchMode.Idle)

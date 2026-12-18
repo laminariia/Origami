@@ -69,7 +69,7 @@ namespace Origami.Runtime.FirstPlayable
         void StartFromTitle()
         {
             if(started||helpOpen)return;
-            StartFrog();fly=0f;
+            BeginTemplate(active);fly=0f;
             Sound(foldSound);
             deskCamera.transform.SetPositionAndRotation(cameraFrom,lookFrom);
         }
@@ -77,6 +77,7 @@ namespace Origami.Runtime.FirstPlayable
         void OnStepCommitted()
         {
             if(Finished){
+                Folded();
                 cameraFrom=deskCamera.transform.position;
                 lookFrom=deskCamera.transform.rotation;
                 Zoom=requestedZoom=1;ApplyLens();
@@ -86,7 +87,7 @@ namespace Origami.Runtime.FirstPlayable
         }
         public void UndoStep()
         {
-            if(!CanAdjustView||step<1)return;
+            if(!CanAdjustView||step<1||tool!=PaperInk.Tool.Fold)return;
             StopMotion();tool=PaperInk.Tool.Fold;
             if(Finished){ClearControls();finishCameraTime=1f;}
             RestoreStep(step-1);
@@ -95,7 +96,7 @@ namespace Origami.Runtime.FirstPlayable
         }
         Vector3 WorkingCamera()
         {
-            float ratio=step<11 ? 1f : step<14 ? .86f : step<16 ? .70f : .57f;
+            float ratio=sequence.CameraScale(step);
             return Vector3.Lerp(new Vector3(0,.004f,-.006f),seatedCamera,ratio);
         }
 
@@ -105,6 +106,9 @@ namespace Origami.Runtime.FirstPlayable
             StopMotion();hop=0;launchPoint=transform.localPosition;Sound(foldSound);
         }
 
+        static readonly Vector3 DetailPosition=new Vector3(-.020f,.165f,-.038f);
+        static readonly Quaternion DetailRotation=Quaternion.LookRotation(new Vector3(0,.011f,0)-DetailPosition);
+
         void UpdatePresentation()
         {
             float dt=Time.unscaledDeltaTime;
@@ -113,8 +117,8 @@ namespace Origami.Runtime.FirstPlayable
                 bool title=fly<1;
                 float k=title?fly=Mathf.Min(1,fly+dt*1.9f):finishCameraTime=Mathf.Min(1,finishCameraTime+dt*2);
                 k=Mathf.SmoothStep(0,1,k);
-                var pos=title?seatedCamera:new Vector3(-.020f,.165f,-.038f);
-                var rot=title?seatedRotation:Quaternion.LookRotation(new Vector3(0,.011f,0)-pos);
+                var pos=title?seatedCamera:DetailPosition;
+                var rot=title?seatedRotation:DetailRotation;
                 deskCamera.transform.SetPositionAndRotation(Vector3.Lerp(cameraFrom,pos,k),Quaternion.Slerp(lookFrom,rot,k));
             }
             else if(!Finished&&!dragging&&!snapping&&!orbiting&&!drawing)
