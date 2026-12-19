@@ -1,0 +1,313 @@
+using System;
+using System.Linq;
+using Origami.Core.Dice;
+
+static class Rules
+{
+    static int checks;
+    static void Assert(bool valid, string label)
+    {
+        if (!valid) throw new Exception(label);
+        checks++;
+    }
+
+    static Battle Arena(params int[] dice)
+    {
+        var b=new Battle(Sim.Line.Select(k=>new Figure(k)).ToArray(),Sim.Enemy.Select(k=>new Figure(k)).ToArray(),211);
+        Array.Clear(b.dice);
+        dice.CopyTo(b.dice,0);
+        return b;
+    }
+
+    public static void Run()
+    {
+        foreach(int a in Enumerable.Range(1,3))
+        foreach(int e in Enumerable.Range(1,3))
+        {
+            var b=new Battle(Sim.Line.Take(a).Select(k=>new Figure(k)).ToArray(),
+                             Sim.Enemy.Take(e).Select(k=>new Figure(k)).ToArray(),41);
+            Assert(b.Left==a+1,"start budget");
+            b.End();
+            Assert(b.Left==e+1,"enemy budget");
+            var stats=Sim.Fight(b);
+            Assert(b.Done && b.Won!=b.Lost,"size "+a+e);
+        }
+        var demo=Arena(6);
+        demo.foes[1].hp=6;
+        demo.priority=1;
+        Assert(demo.Play(new Move(1,0,0,0,1)) && !demo.foes[1].Alive && demo.priority==-1 && demo.DefaultTarget==0,"finish priority");
+        demo=Arena(6);
+        foreach(var target in demo.foes) target.hp=4;
+        Assert(demo.Play(new Move(1,2,0,0)) && demo.Won,"fan three");
+        demo=Arena(6);
+        demo.heroes[0].hp=2;
+        Assert(demo.Play(new Move(1,1,0,0,0)) && demo.heroes[0].shield==7 && demo.heroes[0].power==1,"guard");
+        demo.End();
+        demo.dice[0]=6;
+        Assert(demo.Play(new Move(demo.revision,1,0,0,0)) && demo.heroes[0].hp==2 && demo.heroes[0].shield==1,"guard 6");
+        demo.End();
+        Assert(demo.heroes[0].shield==0,"shield wears off");
+
+        var b1=Arena(1,5);
+        b1.priority=2;
+        var hop=new Move(1,0,0,0,2);
+        Assert(b1.Play(hop) && !b1.Play(hop) && b1.foes[2].hp==14 && b1.foes[2].crease==2,"mark 1");
+        Assert(b1.Play(new Move(2,0,0,1,2)) && b1.foes[2].hp==7 && b1.foes[2].crease==0,"follow 5+2");
+        b1.End();
+        b1.heroes[1].hp=1;b1.heroes[1].blot=3;b1.heroes[1].shield=8;b1.heroes[1].Learn(Item.Foil);
+        b1.heroes[2].blot=2;b1.heroes[2].Learn(Item.Foil);
+        b1.End();
+        Assert(b1.heroes[1].hp==0 && b1.heroes[1].shield==0 && b1.heroes[2].hp==15 &&
+            b1.heroes[2].blot==1 && b1.heroes[2].shield==1 && b1.Left==3,"start order");
+        Assert(!b1.Play(new Move(b1.revision,1,0,0,0)),"dead actor");
+        b1.heroes[0].Learn(Item.Ink);
+        b1.foes[1].blot=3;b1.dice[0]=3;
+        Assert(b1.Play(new Move(b1.revision,0,1,0,1)) && b1.foes[1].blot==4,"blot cap");
+        b1.priority=1;
+        b1.foes[1].hp=4;b1.End();
+        Assert(b1.foes[1].hp==0 && b1.priority==-1,"blot releases priority");
+
+        var combo=Arena(1,4);
+        combo.End();combo.dice=new[]{1,4,0,0,0,0};
+        combo.foes[2].hp=0;combo.heroes[0].hp=9;
+        var plan=Tactics.Choose(combo);
+        var quick=Tactics.Choose(combo,Policy.Immediate);
+        Console.WriteLine("AI 1,4 plan="+plan+" greedy="+quick);
+        Assert(plan.HasValue && quick.HasValue,"AI alternatives");
+        var planned=combo.Copy();
+        var immediate=combo.Copy();
+        Assert(planned.Team[plan.Value.Actor].At(plan.Value.Slot).id==Item.Dust &&
+            immediate.Team[quick.Value.Actor].At(quick.Value.Slot).id==Item.Bite,"AI plans Dust before Bite");
+        planned.Play(plan.Value);immediate.Play(quick.Value);
+        planned.Play(Tactics.Choose(planned).Value);
+        immediate.Play(Tactics.Choose(immediate,Policy.Immediate).Value);
+        Assert(planned.Left==0 && immediate.Left==0 && !planned.heroes[0].Alive &&
+            immediate.heroes[0].Alive,"setup secures knockout");
+        combo.heroes[0].hp=4;
+        combo.heroes[1].hp=combo.heroes[2].hp=0;
+        var kill=Tactics.Choose(combo);
+        Assert(kill.HasValue && combo.Preview(kill.Value).Lost,"finish immediately");
+
+        foreach(var kind in Sim.Line.Append(Kind.Lion))
+        {
+            var hero=new Figure(kind);
+            for(int level=1;level<=5;level++)
+            {
+                Assert(hero.level==level && hero.hp==Book.Health[(int)kind]+3*(level-1) &&
+                    hero.kit.Count==level && hero.kit.Last().id==Book.Lessons[(int)kind][level-1],"learn "+kind+level);
+                if(level<5){hero.hp=1;hero.Gain(hero.Next);}
+            }
+        }
+        foreach(Item id in Enum.GetValues<Item>())
+        foreach(bool upgraded in new[]{false,true})
+        {
+            Card c=Book.Get(id,upgraded);
+            var actor=new Figure(c.Owner==Kind.Any?Kind.Frog:c.Owner);
+            actor.kit.Clear();
+            var item=actor.Learn(id);
+            item.plus=upgraded;
+            if (c.Cost==0) continue;
+            int a=c.Need==Need.High?5:c.Need==Need.Even?4:3;
+            if (id==Item.Scissors) a=5;
+            int second=c.Need==Need.Twins?a:4;
+            var b=Arena(a,second,6);
+            b.heroes[0]=actor;actor.hp-=4;
+            b.foes[0].hp=b.foes[1].hp=25;
+            if (c.Charge>0) item.charge=c.Charge-1;
+            var action=new Move(b.revision,0,0,0,0,c.Cost==2?1:-1);
+            string old=Sim.State(b);
+            var preview=b.Preview(action);
+            Assert(preview!=null && old==Sim.State(b),"pure preview "+id);
+            Assert(b.Play(action) && Sim.State(preview)==Sim.State(b),"resolve "+id);
+            Assert(!b.Play(action),"reject replay "+id);
+            if (c.Cost==2) Assert(b.Left==1,"pair spent "+id);
+            for (int d=1;d<=6;d++)
+            for (int other=1;other<=6;other++)
+            {
+                bool valid=c.Need switch {
+                    Need.Low=>d<=3,Need.High=>d>=4,Need.Even=>d%2==0,Need.Odd=>d%2==1,
+                    Need.Three=>d==3,Need.Different=>d!=other,Need.Twins=>d==other,_=>true};
+                Assert(valid==c.Accepts(d,other),"rule "+id);
+            }
+        }
+        var dice=Arena(3,6,1,1);
+        var copy=dice.heroes[0].Learn(Item.Stamp);
+        var split=dice.heroes[1].Learn(Item.Scissors);
+        var secondCopy=dice.heroes[2].Learn(Item.Stamp);
+        Assert(dice.Play(new Move(1,0,copy.slot,0)) && dice.Left==5 && dice.dice.Sum()==14,"copy +3");
+        Assert(dice.Play(new Move(2,1,split.slot,1)) && dice.Left==6 && dice.dice.Sum()==14,"split preserves sum");
+        Assert(!dice.Play(new Move(3,2,secondCopy.slot,0)) && dice.Left==6 && secondCopy.spent==0,"six cap");
+        Assert(!dice.Play(new Move(3,0,copy.slot,0)) && copy.spent==1,"one use");
+        Assert(dice.Reroll(1,3) && !dice.Reroll(1,4) && dice.Left==6,"one shared reroll");
+
+        var carry=Arena(6);
+        var leap=carry.heroes[0].Learn(Item.Leap);
+        Assert(carry.Play(new Move(1,0,leap.slot,0,0)) && leap.charge==6 && carry.foes[0].hp==13,"no partial hit");
+        carry.End(); carry.End(); carry.dice[0]=4;
+        carry.Play(new Move(carry.revision,0,leap.slot,0,0));
+        Assert(leap.charge==0 && leap.spent==3 && !carry.foes[0].Alive,"charge over rounds");
+        var loop=Arena(1);
+        foreach (var f in loop.heroes.Concat(loop.foes)) f.kit.Clear();
+        while(!loop.Done && loop.round<30)
+        {
+            Assert(!loop.Choices().Any(),"empty hand");
+            loop.End();
+        }
+        Assert(loop.Done,"fatigue ends stalemate");
+        var journey=new Journey(121);
+        var frog=journey.party[0];
+        var turtle=new Figure(Kind.Turtle);
+        journey.party.Add(turtle);
+        var kit=frog.Learn(Item.Kite);
+        var spare=frog.Learn(Item.Pencil);
+        Assert(frog.Room==0 && !frog.Equip(kit,3) && !journey.Place(1,frog.kit[0],1),"slot limits");
+        Assert(journey.Store(0,kit) && journey.Place(1,kit,2) && !journey.Place(0,kit,1),"transfer");
+        journey.page=Page.Upgrade;
+        Assert(journey.Improve(kit) && !journey.Improve(kit) && turtle.At(3)==null,"shrink");
+        Assert(journey.Place(1,kit,3),"move slot");
+        Assert(journey.Store(0,spare) && journey.Place(1,spare,2),"freed slot");
+
+        var outfits=new Journey(60);
+        var wearer=outfits.party[0];
+        var first=wearer.kit[0];
+        var focus=wearer.Learn(Item.Leap);
+        var shield=wearer.Learn(Item.Foil);
+        Assert(wearer.Room==0 && wearer.At(2)==wearer.At(3) && wearer.At(1)==shield && !wearer.Fits(focus,1),"one large two small");
+        Assert(outfits.Store(0,first) && outfits.Store(0,shield) && wearer.Room==2,"stash");
+        var wide=wearer.Learn(Item.Scissors);
+        Assert(wide.slot==0 && wearer.Room==0 && outfits.Place(0,focus,2) && outfits.Place(0,wide,0),"two large fit side by side");
+        Assert(outfits.Store(0,wide) && outfits.Store(0,focus) && outfits.Place(0,first,3),"partial layout");
+        foreach(var id in new[]{Item.Ribbon,Item.Pencil,Item.Tongue}) wearer.Learn(id);
+        Assert(wearer.Room==0 && wearer.At(3)==first,"four small");
+        Assert(outfits.Enter() && !outfits.Store(0,first) && !outfits.Toggle(0),"frozen equipment");
+        var bag=new Journey(41);
+        var primary=bag.party[0];
+        var tiny=primary.Learn(Item.Tongue);
+        var large=primary.Learn(Item.Splash);
+        var common=new Piece(Item.Pencil);
+        bag.box.Add(common);
+        var invited=new Figure(Kind.Crane);
+        bag.party.Add(invited);
+        var special=invited.Learn(Item.PaperCut);
+        Assert(bag.Store(1,special),"remove large");
+        bag.Pack();
+        Assert(bag.PocketAt(special.pocket+1)==special && bag.PocketAt(common.pocket)==common,"shared backpack");
+        Assert(!bag.MoveGear(0,special,0,false) && primary.At(0).id==Item.Hop,"wrong owner");
+        Assert(bag.MoveGear(0,tiny,0,false) && primary.At(1).id==Item.Hop,"exchange active");
+        Assert(bag.MoveGear(0,large,1,false) && primary.At(0)==large && primary.At(1)==large &&
+            primary.At(2)==tiny && primary.At(3).id==Item.Hop,"swap column");
+        Assert(bag.MoveGear(0,large,9,true) && large.pocket==8 && primary.At(0)==null,"snap bag");
+        Assert(bag.MoveGear(0,large,3,false) && primary.At(2)==large && primary.At(3)==large &&
+            bag.PocketAt(8)==tiny && bag.PocketAt(9).id==Item.Hop,"exchange with two small");
+        Assert(!bag.MoveGear(0,large,special.pocket+1,true) && primary.At(2)==large &&
+            bag.PocketAt(special.pocket)==special,"invalid exchange leaves both grids intact");
+        Assert(bag.MoveGear(0,large,9,true) && large.pocket==8 && primary.At(2)==tiny &&
+            primary.At(3).id==Item.Hop,"reverse exchange with two small");
+        Assert(bag.MoveGear(0,large,2,false) && bag.PocketAt(8)==tiny,"reverse exchange restored");
+        Assert(bag.MoveGear(0,common,3,false) && primary.At(3)==common && primary.At(2)==null && large.slot<0,"small over tall");
+        Assert(bag.MoveGear(0,common,15,true) && bag.MoveGear(0,tiny,15,true) && bag.PocketAt(15)==tiny &&
+            bag.PocketAt(8)==common,"backpack positions");
+        Assert(bag.MoveGear(1,common,3,false) && invited.At(3)==common,"transfer to another hero");
+        Assert(bag.MoveGear(0,tiny,3,false) && primary.At(3)==tiny,"sparse layout");
+        Assert(bag.Enter() && bag.battle.heroes[0].At(0)==null && bag.battle.heroes[0].At(3).id==Item.Tongue &&
+            !bag.MoveGear(0,tiny,0,true),"battle copies grid");
+        var masks=Arena(3,3,6);
+        masks.heroes[2].Learn(Item.PaperCut);
+        var center=new Move(1,2,2,0,1);
+        var edge=new Move(1,2,2,0,0);
+        Assert(masks.Mask(center)==7 && masks.Mask(edge)==3,"center and edge");
+        Assert(masks.Play(center) && masks.foes.Select(f=>f.hp).SequenceEqual(new[]{10,10,12}),"neighbour damage");
+        var splash=masks.heroes[0].Learn(Item.Splash);
+        Assert(masks.Mask(new Move(2,0,splash.slot,2))==3 && masks.DefaultTarget==0,"weakest tie left");
+        masks.heroes[1].Learn(Item.Star);
+        var random=new Move(2,1,1,1);
+        int prior=masks.draws;
+        Assert(masks.Mask(random)==7 && masks.Preview(random)!=null && masks.draws==prior,"uncertain preview");
+        Assert(masks.Play(random) && masks.draws==prior+1 && masks.foes.Sum(f=>f.hp)==27,"one random hit");
+        var emergency=Arena(2,2,2);
+        var tape=emergency.heroes[2].Learn(Item.Bandage);
+        emergency.heroes[1].hp=3;
+        for(int i=0;i<2;i++)
+        {
+            emergency.dice[0]=2;
+            Assert(emergency.Play(new Move(emergency.revision,2,tape.slot,0,1)),"heal once");
+            Assert(!emergency.Play(new Move(emergency.revision,2,tape.slot,1,1)),"heal cooldown");
+            emergency.End();emergency.End();
+        }
+        emergency.dice[0]=2;
+        Assert(tape.heals==2 && emergency.heroes[1].hp==9 &&
+            !emergency.Play(new Move(emergency.revision,2,tape.slot,0,1)),"heal cap");
+        var mixed=new Journey(209);
+        mixed.party.Add(new Figure(Kind.Turtle));
+        mixed.party.Add(new Figure(Kind.Crane));
+        foreach(var actor in mixed.party) actor.Gain(16);
+        foreach(var id in Book.Loot.Concat(Book.Loot)) mixed.box.Add(new Piece(id));
+        mixed.Pack();
+        var rng=new Random(mixed.seed);
+        var all=mixed.party.SelectMany(f=>f.kit).Concat(mixed.box).ToArray();
+        var last=all.Last();
+        Assert(last.pocket>=Journey.PageSize && mixed.MoveGear(0,last,1,true) &&
+            mixed.PocketAt(1)==last,"swap across backpack pages");
+        for(int i=0;i<512;i++)
+        {
+            var gear=all[rng.Next(all.Length)];
+            int owner=gear.slot<0?rng.Next(3):mixed.party.FindIndex(f=>f.kit.Contains(gear));
+            bool store=rng.Next(2)==1;
+            var before=all.Select(p=>(p.slot,p.pocket)).ToArray();
+            bool moved=mixed.MoveGear(owner,gear,rng.Next(store?48:4),store);
+            bool stable=moved || before.SequenceEqual(all.Select(p=>(p.slot,p.pocket)));
+            var items=mixed.party.SelectMany(f=>f.kit).Concat(mixed.box).ToArray();
+            bool exact=items.Length==all.Length && items.Distinct().Count()==all.Length && all.All(items.Contains);
+            bool worn=mixed.party.All(f=>f.kit.All(p=>p.slot<0 ||
+                (p.pocket<0 && p.slot==p.Anchor(p.slot) && f.At(p.slot)==p && f.At(p.slot+p.Card.Size-1)==p &&
+                 (p.Card.Owner==f.kind || p.Card.Owner==Kind.Any) && f.kit.Count(q=>q.id==p.id)==1)));
+            bool stored=mixed.Backpack().All(p=>p.slot<0 && p.pocket==p.Anchor(p.pocket) &&
+                mixed.PocketAt(p.pocket)==p && mixed.PocketAt(p.pocket+p.Card.Size-1)==p);
+            Assert(stable && exact && worn && stored,"bag invariant 209/"+i);
+        }
+
+        var tide=Arena(1,3);
+        var current=tide.heroes[1].Learn(Item.Current);
+        foreach(var f in tide.heroes) { f.hp-=6;f.power=3; }
+        Assert(tide.Play(new Move(1,1,current.slot,0,-1,1)) &&
+            tide.heroes.All(x=>x.hp==x.max-2 && x.power==4),"team heal and boost cap");
+        var foil=Arena(6);
+        foil.heroes[2].Learn(Item.Foil).plus=true;
+        foil.heroes[2].blot=2;
+        foil.End();foil.End();
+        Assert(foil.heroes[2].hp==15 && foil.heroes[2].shield==2,"foil after ink");
+        var flow=new Journey(49);
+        flow.Enter();
+        flow.battle.foes[0].hp=0;
+        Assert(flow.Finish() && !flow.Finish() && flow.coins==2,"single reward");
+        Assert(flow.Take(0) && !flow.Take(0) && flow.box.Count==1,"single loot");
+        Assert(flow.Visit(1) && flow.Improve(flow.box[0]) && flow.Enter(),"next battle");
+        flow.battle.heroes[0].hp=0;flow.battle.foes[0].hp=0;flow.Finish();
+        Assert(flow.party[0].hp==0 && flow.party[0].pendingXp>0,"pending XP");
+        flow.Take(0);flow.Visit(2);flow.Letter(true);
+        Assert(flow.party[0].Alive && flow.party[0].pendingXp==0,"letter");
+        int successful=0;
+        for(int i=0;i<5;i++)
+        {
+            var end=new Journey(608+i);
+            while(end.stage<=Journey.Last)
+            {
+                Assert(end.Enter(),"can start");
+                Sim.Fight(end.battle);
+                Assert(end.Finish(),"can settle");
+                if(end.page==Page.Lost) break;
+                if(end.page==Page.Crown)
+                {
+                    successful++;
+                    end.FoldCrown();end.FoldCrown();end.FoldCrown();
+                    Assert(end.page==Page.Won && !end.FoldCrown() && end.party.Count==4,"crown");
+                    Assert(end.Continue() && end.Visit(0) && end.Toggle(0) && end.Toggle(3) && end.Enter(),"lion");
+                    break;
+                }
+                end.Take(0);end.Visit(0);
+            }
+        }
+        Assert(successful>0,"complete route");
+        Console.WriteLine(checks+" rule checks passed.");
+    }
+}
