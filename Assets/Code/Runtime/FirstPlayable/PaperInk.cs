@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Origami.Runtime.FirstPlayable
@@ -27,6 +28,59 @@ namespace Origami.Runtime.FirstPlayable
         public bool EyesEnabled { get; private set; }
         public bool MouthEnabled { get; private set; }
         public bool HasInk { get; private set; }
+
+        // Capture each affected texel once per gesture, including both layers under the eraser.
+        readonly Dictionary<int,(Color32 pencil,Color32 marker)> original=new();
+        bool recording,hadInk;
+
+        internal void BeginStroke()
+        {
+            original.Clear();
+            recording=true;
+            hadInk=HasInk;
+        }
+
+        (Color32 pencil,Color32 marker) Layers(int side,int i)
+        {
+            var a=pencilHue[side][i];a.a=pencil[side][i];
+            var b=markerHue[side][i];b.a=marker[side][i];
+            return (a,b);
+        }
+
+        void RestoreLayers(int side,int i,Color32 a,Color32 b)
+        {
+            // Coverage is stored separately. Applying it to the hue too makes the paper translucent.
+            pencil[side][i]=a.a;marker[side][i]=b.a;
+            a.a=b.a=255;
+            pencilHue[side][i]=a;markerHue[side][i]=b;
+        }
+
+        internal Action EndStroke()
+        {
+            if(!recording)return null;
+            recording=false;
+            var changes=new List<(int key,Color32 pencil,Color32 marker)>();
+            foreach(var pair in original)
+            {
+                var current=Layers(pair.Key/Count,pair.Key%Count);
+                var old=pair.Value;
+                if(!current.pencil.Equals(old.pencil)||!current.marker.Equals(old.marker))
+                    changes.Add((pair.Key,old.pencil,old.marker));
+            }
+            original.Clear();
+            if(changes.Count==0)return null;
+            bool before=hadInk;
+            return () =>
+            {
+                foreach(var item in changes)
+                {
+                    int side=item.key/Count,i=item.key%Count;
+                    RestoreLayers(side,i,item.pencil,item.marker);
+                    dirty[side]=true;
+                }
+                HasInk=before;
+            };
+        }
 
         public PaperInk()
         {
@@ -80,6 +134,7 @@ namespace Origami.Runtime.FirstPlayable
                 float d=Vector2.Distance(p,new Vector2(x,y))/r;
                 if(d>1f) continue;
                 int i=y*Size+x;
+                if(recording)original.TryAdd(side*Count+i,Layers(side,i));
                 if(tool==Tool.Eraser){ changed|=pencil[side][i]!=0||marker[side][i]!=0; pencil[side][i]=0; marker[side][i]=0; }
                 else if(tool==Tool.Pencil)
                 {
@@ -197,6 +252,41 @@ namespace Origami.Runtime.FirstPlayable
             var pixel=markerHue[s][i];pixel.a=marker[s][i];return pixel;
         }
         public byte PencilPixel(bool front,Vector2 at) => pencil[front?0:1][Index(at)];
+
+        // Sparse source layers preserve pencil texture, opacity and both sides of the sheet.
+        internal int WriteDrawing(System.IO.BinaryWriter writer)
+        {
+            int count=0;
+            for(int side=0;side<2;side++)
+            for(int i=0;i<Count;i++)
+            {
+                if(pencil[side][i]==0&&marker[side][i]==0)continue;
+                writer.Write(side*Count+i);
+                var layers=Layers(side,i);
+                Write(layers.pencil);
+                Write(layers.marker);
+                count++;
+            }
+            return count;
+
+            void Write(Color32 c){writer.Write(c.r);writer.Write(c.g);writer.Write(c.b);writer.Write(c.a);}
+        }
+
+        internal void ReadDrawing(System.IO.BinaryReader reader,int count)
+        {
+            Color32 Read()=>new Color32(reader.ReadByte(),reader.ReadByte(),reader.ReadByte(),reader.ReadByte());
+            for(int j=0;j<count;j++)
+            {
+                int key=reader.ReadInt32();
+                if(key<0||key>=Count*2)throw new System.IO.InvalidDataException();
+                int side=key/Count,i=key%Count;
+                var a=Read();var b=Read();
+                RestoreLayers(side,i,a,b);
+                dirty[side]=true;
+            }
+            HasInk=count!=0;
+            Apply();
+        }
 
         public void Dispose()
         {

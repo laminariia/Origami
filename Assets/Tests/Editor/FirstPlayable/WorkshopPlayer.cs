@@ -13,7 +13,7 @@ namespace Origami.Tests.FirstPlayable
             var target = Path.GetFullPath(Path.Combine(directory, "Play", "Origami.exe"));
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { FirstPlayableScene.ScenePath },
+                scenes = new[] { FirstPlayableScene.ScenePath, "Assets/Scenes/Main.unity" },
                 locationPathName = target, target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.StrictMode
             });

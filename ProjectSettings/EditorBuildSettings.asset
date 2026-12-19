@@ -8,6 +8,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Workshop.unity
     guid: cd99c7807d2fe6f45a9bd03bc7665c38
+  - enabled: 1
+    path: Assets/Scenes/AstraMain.unity
+    guid: cc627783267bf234aa9d07eac247f002
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

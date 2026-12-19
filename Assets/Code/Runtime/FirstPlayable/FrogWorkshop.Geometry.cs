@@ -74,6 +74,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             ClearPanels();
             bool posed=Finished||Preview;
+            if(contact)contact.enabled=posed;
             partition=sequence.Prepare(faces,posed ? sequence.Count-1 : step);
             foreach(var part in partition.Parts)Add(part);
             ApplyPose(posed?1:0,0);
