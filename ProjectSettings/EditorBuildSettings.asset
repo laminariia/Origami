@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/FirstPlayable/FrogWorkshop.unity
+    guid: 12955e2cf48c79e4b8286e1f145a3aa5
+  - enabled: 1
+    path: Assets/Scenes/Main.unity
+    guid: cfcf51167c74b1c4a898aa7e6a14ee50
+  - enabled: 1
     path: Assets/Scenes/Workshop.unity
     guid: cd99c7807d2fe6f45a9bd03bc7665c38
   - enabled: 1
