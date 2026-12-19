@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1032" height="680" viewBox="-50 -38 1032 680">
+  <defs>
+    <linearGradient id="lilac" x2=".36" y2="1">
+      <stop stop-color="#b6c8f0"/><stop offset=".34" stop-color="#e0e5ff"/><stop offset="1" stop-color="#c1badf"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" x2=".85" y2="1">
+      <stop stop-color="#b6d2f3"/><stop offset=".42" stop-color="#e4f2ff"/><stop offset=".8" stop-color="#c9e3f2"/><stop offset="1" stop-color="#a1c9e6"/>
+    </linearGradient>
+    <linearGradient id="fold">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".33" stop-color="#fff4e1" stop-opacity=".33"/>
+      <stop offset=".49" stop-color="#754362" stop-opacity=".29"/><stop offset=".5" stop-color="#f9d497"/>
+      <stop offset=".53" stop-color="#795b7e" stop-opacity=".22"/><stop offset=".82" stop-color="#ffefe1" stop-opacity=".25"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#b97956"/><stop offset=".07" stop-color="#ffe2b7"/><stop offset=".45" stop-color="#ddb388"/>
+      <stop offset=".49" stop-color="#9d6044"/><stop offset=".56" stop-color="#f3c697"/><stop offset=".92" stop-color="#ffe0ad"/><stop offset="1" stop-color="#af694d"/>
+    </linearGradient>
+    <radialGradient id="wash"><stop stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="7" cy="8" r=".95" fill="#596b91" opacity=".17"/></pattern>
+    <path id="pages" d="M5 8Q202 -8 454 7Q715 -8 927 8L932 587Q699 571 454 594Q221 576 0 588Z"/>
+    <path id="leaf" d="M-1 8Q210 -17 454 5Q705 -15 929 8L932 588Q704 573 454 595Q238 575 -3 588Z"/>
+    <path id="star" d="M0 -11Q2 -1 9 0Q1 2 0 12Q-2 2 -9 0Q-1 -2 0 -11Z" fill="#fffdf3"/>
+    <path id="heart" d="M0 10Q-18 -6 -10 -10Q-6 -13 0 -4Q7 -14 11 -9Q15 -4 0 10Z" fill="none" stroke="#396197" stroke-width="2.5" stroke-linejoin="round"/>
+    <g id="corner" fill="none" stroke="#fff9dc" stroke-width="1.8" stroke-linecap="round">
+      <path d="M-8 43Q-6 7 11 8Q22 9 17 16Q12 21 9 13Q6 -4 44 -7"/>
+      <path d="M0 32L0 0L32 0"/><circle cx="6" cy="6" r="2" fill="#fff"/>
+    </g>
+    <path id="stack" d="M0 18Q210 -9 454 13Q710 -9 928 19L946 598Q740 589 454 609Q245 590 -19 597Z"/>
+  </defs>
+  <rect x="-25" y="12" width="982" height="613" rx="19" fill="#291b31" opacity=".37"/>
+  <rect x="-25" y="4" width="982" height="613" rx="19" fill="#4c3054" stroke="#292544" stroke-width="4"/>
+  <rect x="-19" y="9" width="970" height="601" rx="12" fill="none" stroke="#fdb677" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M909 269l61 -15 -3 100 -53 -28" fill="#9062ab" stroke="#543357" stroke-width="3"/>
+  <use href="#stack" fill="url(#edge)" stroke="#ae7050" stroke-width="4"/>
+  <use href="#stack" transform="translate(5,-3) scale(.99)" fill="url(#edge)" stroke="#a46342" stroke-width="1.5"/>
+  <use href="#stack" transform="translate(9,-6) scale(.98)" fill="url(#edge)" stroke="#b87751" stroke-width="2"/>
+  <use href="#pages" fill="#efb887" stroke="#ffe0b0" stroke-width="4"/>
+  <path d="M112 550l42 3 2 80 -21 -12 -20 13Z" fill="#bf5768" stroke="#803e56" stroke-width="2"/>
+  <path d="M-1 8Q214 -15 454 5V595Q238 575 -3 588Z" fill="url(#lilac)"/>
+  <path d="M454 5Q705 -15 929 8L932 588Q704 573 454 595Z" fill="url(#sky)"/>
+  <use href="#leaf" fill="url(#dots)" stroke="#fde4c2" stroke-width="2"/>
+  <ellipse cx="227" cy="52" rx="218" ry="78" fill="url(#wash)"/>
+  <ellipse cx="680" cy="335" rx="225" ry="279" fill="url(#wash)"/>
+  <path d="M411 2L497 2L497 591L454 596L411 592Z" fill="url(#fold)"/>
+  <g stroke="#fff8e4" stroke-opacity=".85" stroke-width="1.7" fill="none">
+    <path d="M22 56V535M65 560Q226 551 388 566M427 536V52M480 58V536M513 564Q708 550 869 562M907 532V60"/>
+    <path d="M61 24Q224 13 389 24M512 25Q683 13 875 25"/>
+  </g>
+  <use href="#corner" transform="translate(22 27)"/>
+  <use href="#corner" transform="translate(426 27) scale(-1 1)"/>
+  <use href="#corner" transform="translate(22 559) scale(1 -1)"/>
+  <use href="#corner" transform="translate(427 568) scale(-1 -1)"/>
+  <use href="#corner" transform="translate(480 27)"/>
+  <use href="#corner" transform="translate(907 27) scale(-1 1)"/>
+  <use href="#corner" transform="translate(480 566) scale(1 -1)"/>
+  <use href="#corner" transform="translate(907 562) scale(-1 -1)"/>
+  <path d="M-46 60L35 56L36 111L-45 114L-30 88Z" fill="#8554a2" stroke="#ffca78" stroke-width="4"/>
+  <path d="M-4 75L9 79L14 95L-7 99L-18 83Z" fill="#ffdb86" stroke="#522d58" stroke-width="2"/>
+  <path d="M-18 83L-4 87L9 79M-4 87L-7 99" fill="none" stroke="#875370" stroke-width="2"/>
+  <g fill="#fff9e6">
+    <use href="#star" transform="translate(88 56)"/><use href="#star" transform="translate(69 44) scale(.55)"/>
+    <use href="#star" transform="translate(358 54)"/><use href="#star" transform="translate(375 42) scale(.5)"/>
+    <use href="#star" transform="translate(502 97) scale(.7)"/><use href="#star" transform="translate(881 201)"/>
+    <use href="#star" transform="translate(859 231) scale(.5)"/><use href="#star" transform="translate(528 244)"/>
+    <use href="#star" transform="translate(503 218) scale(.45)"/>
+  </g>
+  <use href="#heart" transform="translate(522 73) rotate(-23) scale(.67)"/>
+  <use href="#heart" transform="translate(860 76) rotate(13) scale(.75)"/>
+  <use href="#heart" transform="translate(885 57) rotate(20) scale(.45)"/>
+  <path d="M529 106Q470 154 528 208Q501 169 529 106Z" fill="#54b6b9" stroke="#417b9b" stroke-width="2"/>
+  <path d="M526 111Q495 155 528 208" stroke="#eaf9ef" stroke-width="2" fill="none"/>
+  <path d="M492 164L535 157L536 170L489 178Z" fill="#fff6e3" opacity=".72"/>
+  <g transform="translate(865 147) rotate(-12)" stroke="#335a94" stroke-width="2.8" stroke-linejoin="round" fill="none">
+    <path d="M-21 -10L8 16L26 -24L-21 -10L-6 -1L-10 14L0 9M-6 -1L26 -24L-1 5L-10 14"/>
+    <path d="M-4 23Q7 42 17 29Q22 20 12 22Q1 35 25 42" stroke-dasharray="4 4"/>
+    <path d="M-14 -14l-7 -8M-5 -19l-1 -9M-22 -3l-9 -2"/>
+  </g>
+</svg>

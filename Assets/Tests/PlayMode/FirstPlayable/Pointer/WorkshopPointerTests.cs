@@ -155,9 +155,9 @@ namespace Origami.Tests.FirstPlayable
         }
 
         static bool Capturing()=>System.Environment.GetEnvironmentVariable("ORIGAMI_CAPTURE_WORKSHOP")=="1";
-        static void Render(FrogWorkshop app,string name,int w,int h)
+        internal static Color32[] Render(FrogWorkshop app,string name,int w,int h,bool readPixels=false)
         {
-            if(!Capturing())return;
+            if(!Capturing()&&!readPixels)return null;
             var camera=Camera.main;var savedAspect=camera.aspect;
             var active=RenderTexture.active;
             var rt=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
@@ -170,6 +170,8 @@ namespace Origami.Tests.FirstPlayable
                 var image=new Texture2D(w,h,TextureFormat.RGB24,false);
                 image.ReadPixels(new Rect(0,0,w,h),0,0);image.Apply(false,false);
                 var pixels=image.GetPixels32();app.CompositeFoldGuide(pixels,w,h);
+                Object.Destroy(image);
+                if(!Capturing())return pixels;
                 var dir=Path.Combine(Application.dataPath,"../Logs");Directory.CreateDirectory(dir);
                 using(var writer=new BinaryWriter(File.Create(Path.Combine(dir,name+".bmp"))))
                 {
@@ -179,7 +181,7 @@ namespace Origami.Tests.FirstPlayable
                     writer.Write(0);writer.Write(bytes);writer.Write(2835);writer.Write(2835);writer.Write(0);writer.Write(0);
                     foreach(var p in pixels){writer.Write(p.b);writer.Write(p.g);writer.Write(p.r);}
                 }
-                Object.Destroy(image);
+                return pixels;
             }
             finally {camera.aspect=savedAspect;RenderTexture.active=active;RenderTexture.ReleaseTemporary(rt);}
         }

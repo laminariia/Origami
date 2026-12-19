@@ -10,13 +10,49 @@ def star(f, x, y, z, w, h, slot):
 
 
 def desk():
-    f = Form('Desk', 'Oak Walnut', (1100, 850))
-    # Waterfall edge above a recessed walnut apron.
-    prof = [(5, -28), (3, -27.6), (2, -26.5), (1.8, -23.6), (1.8, -22),
-            (1, -21.5), (.25, -20.6), (0, -19), (0, -5),
-            (.4, -3.1), (1.45, -1.45), (3.1, -.4), (5, 0)]
-    f.skin([rounded(1100-2*k, 850-2*k, 32-k, z, 10) for k, z in prof],
-           ['Walnut']*5+['Oak']*7, flat=True)
+    # The long bench spans the widest view without moving the folding plane.
+    f = Form('Desk', 'Oak Walnut')
+    width, depth = 2800, 1440
+    centre = 200
+    with f.at((0,centre,0)):
+        f.plate(width-16, depth-16, 28, -35, -28, 1.8, 'Walnut')
+        f.plate(width-42, depth-42, 18, -38, -35, 1, 'Walnut')
+    for s in (-1, 1):
+        with f.at((0,centre+s*642,0)):
+            f.plate(2576, 32, 4, -111, -38, 2, 'Walnut')
+        with f.at((s*1320,centre,0)):
+            f.plate(32, 1220, 4, -111, -38, 2, 'Walnut')
+        for t in (-1, 1):
+            with f.at((s*1320,centre+t*642,0)):
+                f.skin([rounded(w,w,7,z,4) for w,z in
+                        [(47,-740),(52,-736),(68,-116),(68,-38)]], 'Walnut')
+    # Rotate vertical faces so the grain follows the timber.
+    for i, face in enumerate(f.faces):
+        pts = [f.vertices[j] for j in face]
+        if len(pts) != 4 or abs(pts[1].z-pts[2].z) < .01:
+            continue
+        if min(p.z for p in pts) < -111:
+            f.uv[i] = [(.5+p.z/1760, .38+.1*s) for p,(s,t) in zip(pts,f.uv[i])]
+        else:
+            edge = pts[1]-pts[0]
+            axis = 0 if abs(edge.x) > abs(edge.y) else 1
+            f.uv[i] = [(.5+p[axis]/1760, .91+p.z/880) for p in pts]
+    # Mill a stepped undercut and a narrow, faceted roundover after glue-up.
+    # Subpixel join lines are in the mipmapped normal map to avoid aliasing.
+    profile = [(6,-28), (2,-25), (.55,-23), (0,-21), (0,-6),
+               (.3,-4.1), (1.7,-2.35), (4.8,-.62), (7.2,0)]
+    start = len(f.faces)
+    with f.at((0,centre,0)):
+        f.skin([rounded(width-2*k, depth-2*k, 36-k, z, 8) for k,z in profile],
+               'Oak', flat=True)
+    for i in range(start,len(f.faces)):
+        pts = [f.vertices[j] for j in f.faces[i]]
+        if i < start+2:
+            f.uv[i] = [(.5+p.x/1760, .5+(p.y-185)/880) for p in pts]
+        else:
+            edge = pts[1]-pts[0]
+            axis = 0 if abs(edge.x)>abs(edge.y) else 1
+            f.uv[i] = [(.5+p[axis]/1760, .94+p.z/880) for p in pts]
     return f
 
 
@@ -60,6 +96,15 @@ def tray():
             (3.63, 9.13), (3.87, 8.37), (3.87, 3.38), (4.08, 2.65),
             (4.7, 2.07), (5.42, 1.9)]
     f.skin([rounded(92-2*k, 212-2*k, 12-k, z, 8) for k, z in prof], 'Maple', flat=True)
+    # One scooped piece of maple, cut lengthwise from a single board.
+    for i, face in enumerate(f.faces):
+        pts = [f.vertices[j] for j in face]
+        if i < 2 or abs(pts[2].z-pts[1].z) < .02:
+            f.uv[i] = [(.41+p.y/1760, .40+p.x/880) for p in pts]
+        elif abs(pts[1].y-pts[0].y) > abs(pts[1].x-pts[0].x):
+            f.uv[i] = [(.41+p.y/1760, .40+(46*(1 if p.x>0 else -1)+p.z)/880) for p in pts]
+        else:
+            f.uv[i] = [(.19+p.x/1760, .31+p.z/880) for p in pts]
     f.plate(82.54, 202.54, 7.24, 1.88, 2.5, .25, 'Felt')
     for x in (-44.12, 44.12):
         for y in (-83, 83):

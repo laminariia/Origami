@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="674" height="638" viewBox="-16 -16 674 638">
+<defs>
+ <linearGradient id="stock" x2=".22" y2="1"><stop stop-color="#f8e6c6"/><stop offset=".49" stop-color="#fff5de"/><stop offset=".74" stop-color="#fcf1d9"/><stop offset="1" stop-color="#f3dfb9"/></linearGradient>
+ <linearGradient id="wash" x2=".06" y2="1"><stop stop-color="#efac58" stop-opacity=".46"/><stop offset=".7" stop-color="#fec879" stop-opacity=".16"/><stop offset="1" stop-color="#f3c688" stop-opacity="0"/></linearGradient>
+ <linearGradient id="ink" x2=".22" y2="1"><stop stop-color="#8f603c"/><stop offset=".43" stop-color="#c3935a"/><stop offset=".55" stop-color="#a6733d"/><stop offset="1" stop-color="#946a3f"/></linearGradient>
+ <linearGradient id="dots" x2=".04" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+ <pattern id="screen" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#a96335"/><circle cx="5.6" cy="5.6" r="1.1" fill="#a86232"/></pattern>
+ <mask id="fade"><rect x="25" y="24" width="592" height="228" fill="url(#dots)"/></mask>
+ <path id="page" d="M1 7Q1 2 6 2H21l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8 l11 -0.3q3 10 11 0h8 l11 0.3q3 10 11 0h8L636 2Q641 2 641 6L640 73L641 284L638 290L641 291L640 397L642 568L609 605L529 604L318 605L314 602L313 605L140 604L114 605L4 604L1 601L2 418L0 413L2 407L1 162L4 159L1 158Z"/>
+ <path id="frame" d="M16 43Q38 44 42 17L598 18Q602 42 625 42L626 562Q602 562 598 588L42 589Q41 565 17 563Z"/>
+ <path id="ray" d="M-2 -101L-5 -161L-1 -151L2 -103Z M6 -108L9 -185L11 -161L8 -108Z M13 -102L19 -137L15 -102Z" fill="#c5863c"/>
+ <g id="crane" stroke-linejoin="round" stroke="#675343" stroke-width="1.55">
+  <path d="M3 46L34 11L43 14L67 49L79 42L120 12L96 67L77 76L57 75L36 22Z" fill="#fff3d4"/>
+  <path d="M3 46L34 11L44 14L36 22Z" fill="#9e6843"/>
+  <path d="M66 51L46 3L92 46L86 61Z" fill="#d0a675"/>
+  <path d="M56 59L26 30L80 50L97 67L60 75Z" fill="#f3ce91"/>
+  <path d="M26 30L65 67L80 50L59 76Z" fill="#ae7444"/>
+  <path d="M26 30L65 67L48 105L56 61Z" fill="#fff9df"/>
+  <path d="M79 50L48 105L60 74L65 67Z" fill="#cd9058"/>
+  <path d="M80 50L119 13M77 55L96 67M65 67L29 32M35 21L57 54" fill="none" stroke-width=".92"/>
+  <path d="M64 46L70 48L78 45M41 38L62 56M86 45L108 29" fill="none" stroke-width=".85" stroke-dasharray="3 2"/>
+ </g>
+ <path id="mark" d="M-6 0Q-1 -1 0 -7Q1 -1 6 0Q1 1 0 7Q-1 1 -6 0Z" fill="#986734"/>
+</defs>
+<g fill="#241933"><use xlink:href="#page" transform="translate(2 9)" opacity=".16"/><use xlink:href="#page" transform="translate(1 5)" opacity=".24"/><use xlink:href="#page" transform="translate(0 2)" opacity=".52"/></g>
+<use xlink:href="#page" fill="url(#stock)" stroke="#825f42" stroke-width="1.6"/>
+<g fill="none" stroke="url(#ink)">
+ <use xlink:href="#frame" stroke-width="1.5"/>
+ <use xlink:href="#frame" transform="translate(5 5) scale(.984)" stroke-dasharray="1.5 3.2" stroke-width="1.2"/>
+ <path d="M12 47L13 558M630 47L629 543M51 593L591 592" stroke-width=".9"/>
+</g>
+<g><use xlink:href="#mark" x="18" y="20"/><use xlink:href="#mark" x="624" y="20"/><use xlink:href="#mark" x="18" y="586"/></g>
+<path d="M25 51Q45 47 49 26L591 26Q594 47 617 51V283H25Z" fill="url(#wash)"/>
+<rect x="28" y="41" width="586" height="212" fill="url(#screen)" mask="url(#fade)" opacity=".29"/>
+<g transform="translate(321 144) scale(1.33 .69)">
+  <use xlink:href="#ray" transform="rotate(0)" opacity="0.34"/>
+  <use xlink:href="#ray" transform="rotate(10)" opacity="0.48"/>
+  <use xlink:href="#ray" transform="rotate(20)" opacity="0.12"/>
+  <use xlink:href="#ray" transform="rotate(30)" opacity="0.53"/>
+  <use xlink:href="#ray" transform="rotate(40)" opacity="0.27"/>
+  <use xlink:href="#ray" transform="rotate(50)" opacity="0.25"/>
+  <use xlink:href="#ray" transform="rotate(60)" opacity="0.54"/>
+  <use xlink:href="#ray" transform="rotate(70)" opacity="0.13"/>
+  <use xlink:href="#ray" transform="rotate(80)" opacity="0.47"/>
+  <use xlink:href="#ray" transform="rotate(90)" opacity="0.36"/>
+  <use xlink:href="#ray" transform="rotate(100)" opacity="0.18"/>
+  <use xlink:href="#ray" transform="rotate(110)" opacity="0.56"/>
+  <use xlink:href="#ray" transform="rotate(120)" opacity="0.16"/>
+  <use xlink:href="#ray" transform="rotate(130)" opacity="0.39"/>
+  <use xlink:href="#ray" transform="rotate(140)" opacity="0.44"/>
+  <use xlink:href="#ray" transform="rotate(150)" opacity="0.14"/>
+  <use xlink:href="#ray" transform="rotate(160)" opacity="0.55"/>
+  <use xlink:href="#ray" transform="rotate(170)" opacity="0.23"/>
+  <use xlink:href="#ray" transform="rotate(180)" opacity="0.30"/>
+  <use xlink:href="#ray" transform="rotate(190)" opacity="0.51"/>
+  <use xlink:href="#ray" transform="rotate(200)" opacity="0.12"/>
+  <use xlink:href="#ray" transform="rotate(210)" opacity="0.50"/>
+  <use xlink:href="#ray" transform="rotate(220)" opacity="0.31"/>
+  <use xlink:href="#ray" transform="rotate(230)" opacity="0.22"/>
+  <use xlink:href="#ray" transform="rotate(240)" opacity="0.55"/>
+  <use xlink:href="#ray" transform="rotate(250)" opacity="0.14"/>
+  <use xlink:href="#ray" transform="rotate(260)" opacity="0.43"/>
+  <use xlink:href="#ray" transform="rotate(270)" opacity="0.40"/>
+  <use xlink:href="#ray" transform="rotate(280)" opacity="0.16"/>
+  <use xlink:href="#ray" transform="rotate(290)" opacity="0.56"/>
+  <use xlink:href="#ray" transform="rotate(300)" opacity="0.19"/>
+  <use xlink:href="#ray" transform="rotate(310)" opacity="0.35"/>
+  <use xlink:href="#ray" transform="rotate(320)" opacity="0.48"/>
+  <use xlink:href="#ray" transform="rotate(330)" opacity="0.12"/>
+  <use xlink:href="#ray" transform="rotate(340)" opacity="0.53"/>
+  <use xlink:href="#ray" transform="rotate(350)" opacity="0.26"/>
+</g>
+<g fill="none" stroke="#996739" stroke-dasharray="4.3 4.8" stroke-linecap="round" stroke-width="1.6">
+ <path d="M18 248C46 265 92 241 81 220C70 197 51 228 78 231Q108 234 120 186"/>
+ <path d="M626 232C576 266 528 212 548 198C572 181 583 217 552 216Q517 215 508 172"/>
+</g>
+<use xlink:href="#crane" transform="translate(158 99) rotate(8) scale(-.79 .79)"/>
+<use xlink:href="#crane" transform="translate(468 89) rotate(-8) scale(.83)"/>
+<path d="M62 275Q117 273 228 275L63 276ZM580 275L414 275L580 273Z" fill="#b18b5f"/>
+<path d="M235 275l8 -3l8 3l-8 3ZM407 275l-8 -3l-8 3l8 3Z" fill="#b68e59"/>
+<path d="M641 568L603 564L604 605Z" fill="#885032" opacity=".22"/>
+<path d="M641 568L607 569Q612 581 609 605Z" fill="#eac892" stroke="#aa7646"/>
+<path d="M611 571L635 570L613 596Z" fill="#fff6dc"/>
+</svg>

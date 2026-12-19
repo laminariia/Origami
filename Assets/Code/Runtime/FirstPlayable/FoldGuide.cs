@@ -21,11 +21,11 @@ namespace Origami.Runtime.FirstPlayable
 
     sealed class FoldGuideRaster
     {
-        static readonly Color32 Ink=new Color32(9,65,66,252);
+        static readonly Color32 Ink=new Color32(145,62,55,252);
         static readonly Color32 Dark=new Color32(23,49,46,242);
         static readonly Color32 Cream=new Color32(255,246,214,254);
         static readonly Color32 Coral=new Color32(233,79,73,253);
-        static readonly Color32 Blue=new Color32(45,128,165,55);
+        static readonly Color32 Blue=new Color32(255,215,119,42);
         Texture2D texture;
         Color32[] pixels;
         int left,top,width,height;
@@ -103,7 +103,7 @@ namespace Origami.Runtime.FirstPlayable
                 {
                     if(poly.Length<3)continue;
                     for(int i=1;i<poly.Length-1;i++)Triangle(poly[0],poly[i],poly[i+1],Blue);
-                    for(int i=0;i<poly.Length;i++)Line(poly[i],poly[(i+1)%poly.Length],1.3f,new Color32(14,101,125,155));
+                    for(int i=0;i<poly.Length;i++)Line(poly[i],poly[(i+1)%poly.Length],1.3f,new Color32(142,90,54,130));
                 }
             }
 

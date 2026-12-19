@@ -4,7 +4,7 @@ namespace Origami.Runtime.FirstPlayable
 {
     public sealed partial class FrogWorkshop
     {
-        bool helpOpen, muted;
+        bool helpOpen;
         float fly=1f, hop=-1f;
         Vector3 launchPoint, cameraFrom;
         Quaternion lookFrom;
@@ -59,7 +59,7 @@ namespace Origami.Runtime.FirstPlayable
         }
         void Sound(AudioClip clip)
         {
-            if(sounds&&clip&&!muted&&Application.isPlaying)sounds.PlayOneShot(clip,.61f);
+            if(sounds&&clip&&Application.isPlaying)sounds.PlayOneShot(clip,.61f);
         }
         void ToggleHelp()
         {
@@ -69,7 +69,7 @@ namespace Origami.Runtime.FirstPlayable
         void StartFromTitle()
         {
             if(started||helpOpen)return;
-            StartFrog();fly=0f;
+            BeginTemplate(active);fly=0f;
             Sound(foldSound);
             deskCamera.transform.SetPositionAndRotation(cameraFrom,lookFrom);
         }
@@ -77,6 +77,7 @@ namespace Origami.Runtime.FirstPlayable
         void OnStepCommitted()
         {
             if(Finished){
+                Folded();
                 cameraFrom=deskCamera.transform.position;
                 lookFrom=deskCamera.transform.rotation;
                 Zoom=requestedZoom=1;ApplyLens();
@@ -86,24 +87,35 @@ namespace Origami.Runtime.FirstPlayable
         }
         public void UndoStep()
         {
-            if(!CanAdjustView||step<1)return;
+            if(!CanAdjustView||step<1||tool!=PaperInk.Tool.Fold)return;
             StopMotion();tool=PaperInk.Tool.Fold;
-            if(Finished){ClearControls();finishCameraTime=1f;}
+            if(Finished){
+                if(Cue!=Lesson.None&&Cue!=Lesson.Done)Cue=Lesson.Fold;
+                ClearControls();finishCameraTime=1f;
+            }
+            oldestStage=Mathf.Min(oldestStage,step-1);
+            for(int i=edits.Count-1;i>=0&&edits[i].stage==step;i--)
+                edits[i]=(step-1,edits[i].restore);
             RestoreStep(step-1);
             deskCamera.transform.SetPositionAndRotation(WorkingCamera(),seatedRotation);
             Sound(foldSound);
         }
         Vector3 WorkingCamera()
         {
-            float ratio=step<11 ? 1f : step<14 ? .86f : step<16 ? .70f : .57f;
+            float ratio=sequence.CameraScale(step);
             return Vector3.Lerp(new Vector3(0,.004f,-.006f),seatedCamera,ratio);
         }
 
         public void Jump()
         {
             if(!Finished||!CanAdjustView)return;
+            CompleteVisit();
             StopMotion();hop=0;launchPoint=transform.localPosition;Sound(foldSound);
         }
+
+        // Keep the near foot above the save tab at the default detail zoom.
+        static readonly Vector3 DetailPosition=new Vector3(-.022f,.1804f,-.0418f);
+        static readonly Quaternion DetailRotation=Quaternion.LookRotation(new Vector3(0,.011f,0)-DetailPosition);
 
         void UpdatePresentation()
         {
@@ -113,8 +125,8 @@ namespace Origami.Runtime.FirstPlayable
                 bool title=fly<1;
                 float k=title?fly=Mathf.Min(1,fly+dt*1.9f):finishCameraTime=Mathf.Min(1,finishCameraTime+dt*2);
                 k=Mathf.SmoothStep(0,1,k);
-                var pos=title?seatedCamera:new Vector3(-.020f,.165f,-.038f);
-                var rot=title?seatedRotation:Quaternion.LookRotation(new Vector3(0,.011f,0)-pos);
+                var pos=title?seatedCamera:DetailPosition;
+                var rot=title?seatedRotation:DetailRotation;
                 deskCamera.transform.SetPositionAndRotation(Vector3.Lerp(cameraFrom,pos,k),Quaternion.Slerp(lookFrom,rot,k));
             }
             else if(!Finished&&!dragging&&!snapping&&!orbiting&&!drawing)
@@ -132,6 +144,7 @@ namespace Origami.Runtime.FirstPlayable
             float height=4*f*(1-f);
             var dir=Vector3.ProjectOnPlane(sheet.localRotation*Vector3.forward,Vector3.up).normalized;
             transform.localPosition=launchPoint+Vector3.up*(.039f*height)+dir*(.028f*Mathf.SmoothStep(0,1,f));
+            if(contact)contact.sharedMaterial.SetFloat("_Density",.38f*Mathf.Exp(-60*transform.localPosition.y+60*homePosition.y));
             if(last<.405f&&hop>=.405f)Sound(land);
             if(hop>.52f){
                 // A smaller rebound returns the paper to its working position.
