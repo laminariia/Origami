@@ -1,0 +1,225 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Origami.Core.Dice;
+using Origami.Runtime.Dice;
+using UnityEditor;
+using UnityEngine;
+
+namespace Origami.Tests
+{
+    public sealed class ChapterTests
+    {
+        [Test]
+        public void BuildStartsAtChapterAndIncludesBothWorkshops()
+        {
+            var list = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+            CollectionAssert.AreEqual(new[] {"Assets/Scenes/PaperChapter.unity","Assets/Scenes/Workshop.unity",
+                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity","Assets/Scenes/AstraMain.unity"}, list);
+        }
+
+        [TestCase(1,1)] [TestCase(1,2)] [TestCase(1,3)]
+        [TestCase(2,1)] [TestCase(2,2)] [TestCase(2,3)]
+        [TestCase(3,1)] [TestCase(3,2)] [TestCase(3,3)]
+        public void RoundTripAllSides(int allies,int enemies)
+        {
+            var j = new Journey(201);
+            if (allies>1) j.party.Add(new Figure(Kind.Turtle));
+            if (allies>2) j.party.Add(new Figure(Kind.Crane));
+            j.stage = enemies==1?0:enemies==2?2:7;
+            Assert.True(j.Enter());
+            j.battle.priority=enemies-1;
+            Assert.AreEqual(allies+1,j.battle.Left);
+            var move=j.battle.Choices().First();
+            var preview=j.battle.Preview(move);
+            Assert.True(j.battle.Play(move));
+            Assert.False(j.battle.Play(move));
+            Assert.AreEqual(JsonUtility.ToJson(preview),JsonUtility.ToJson(j.battle));
+            var loaded=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(JsonUtility.ToJson(j),JsonUtility.ToJson(loaded));
+            Assert.AreEqual(j.battle.End(),loaded.battle.End());
+            Assert.AreEqual(enemies+1,loaded.battle.Left);
+            Assert.AreEqual(JsonUtility.ToJson(j),JsonUtility.ToJson(loaded));
+        }
+
+        [Test]
+        public void InterruptedRoutePreservesEachRewardAndMapVisit()
+        {
+            var original = new Journey(324);
+            var loaded = new Journey(324);
+            for (int i=0;i<=Journey.Last;i++)
+            {
+                foreach(var j in new[]{ original,loaded })
+                {
+                    Assert.True(j.Enter());
+                    j.battle.heroes[0].hp-=2;
+                    foreach(var e in j.battle.foes) e.hp=0;
+                    Assert.True(j.Finish());
+                    Assert.False(j.Finish());
+                }
+                loaded=ChapterSave.Decode(JsonUtility.ToJson(loaded));
+                Assert.AreEqual(JsonUtility.ToJson(original),JsonUtility.ToJson(loaded));
+                if (i==Journey.Last) break;
+                foreach (var j in new[] {original, loaded})
+                {
+                    Assert.True(j.Take(0));
+                    Assert.False(j.Take(0));
+                    Assert.True(j.Visit(1));
+                    var reward=j.box.Last();
+                    Assert.True(j.Improve(reward));
+                    Assert.False(j.Improve(reward));
+                    Assert.False(j.Visit(0));
+                }
+                loaded=ChapterSave.Decode(JsonUtility.ToJson(loaded));
+                Assert.AreEqual(JsonUtility.ToJson(original),JsonUtility.ToJson(loaded));
+            }
+            Assert.AreEqual(Page.Crown,loaded.page);
+            Assert.AreEqual(16,loaded.coins);
+            Assert.AreEqual(7,loaded.box.Count);
+        }
+
+        [Test]
+        public void InvalidPrimaryFallsBackAndNextSaveDoesNotDestroyBackup()
+        {
+            string path=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")+".json");
+            try
+            {
+                var save = new ChapterSave(path);
+                var r=new Journey(160);
+                save.Queue(r);
+                save.Flush();
+                Assert.IsNull(save.TakeError());
+                r.Enter();
+                save.Queue(r);
+                save.Flush();
+                Assert.IsNull(save.TakeError());
+                File.WriteAllText(path,"{bad");
+                var copy=save.Load();
+                Assert.NotNull(copy);
+                Assert.AreEqual(Page.Map,copy.page);
+                Assert.NotNull(save.Notice);
+                save.Queue(copy);
+                save.Flush();
+                Assert.IsNull(save.TakeError());
+                Assert.AreEqual(160,ChapterSave.Decode(File.ReadAllText(path+".bak")).seed);
+                Assert.AreEqual(160,save.Load().seed);
+                Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode("{\"version\":99}"));
+            }
+            finally
+            {
+                foreach (var file in Directory.GetFiles(Application.temporaryCachePath,Path.GetFileName(path)+"*"))
+                    File.Delete(file);
+            }
+        }
+
+        [Test]
+        public void QuickChangesSaveImmutableSnapshotsInOrderAndReportWriteErrors()
+        {
+            var path=Path.Combine(Application.temporaryCachePath,Guid.NewGuid().ToString("N")+".json");
+            var save=new ChapterSave(path);
+            try
+            {
+                var j=new Journey(350);
+                var frog=j.party[0];
+                var item=frog.At(0);
+                for(int n=0;n<16;n++)
+                {
+                    j.coins=n;
+                    Assert.True(frog.Equip(item,n%4));
+                    save.Queue(j);
+                }
+                j.coins=100;
+                frog.Equip(item,0);
+                var last=save.Load();
+                Assert.IsNull(save.TakeError());
+                Assert.AreEqual(15,last.coins);
+                Assert.AreEqual(Item.Hop,last.party[0].At(3).id);
+                var previous=ChapterSave.Decode(File.ReadAllText(path+".bak"));
+                Assert.AreEqual(14,previous.coins);
+                Assert.AreEqual(Item.Hop,previous.party[0].At(2).id);
+                var bad=new ChapterSave(Path.Combine(path,"missing.json"));
+                bad.Queue(j);
+                bad.Flush();
+                Assert.IsNotNull(bad.TakeError());
+                Assert.IsNull(bad.TakeError());
+                Assert.AreEqual(15,save.Load().coins);
+            }
+            finally
+            {
+                save.Flush();
+                foreach(var suffix in new[]{"",".tmp",".bak"}) File.Delete(path+suffix);
+            }
+        }
+
+        [Test]
+        public void BackpackAndBattleKeepExactCellsOnDisk()
+        {
+            var j=new Journey(971);
+            var hero=j.party[0];
+            var large=hero.Learn(Item.Leap);
+            var small=hero.kit[0];
+            j.party.Add(new Figure(Kind.Crane));
+            var spare=j.party[1].Learn(Item.PaperCut);
+            j.Store(1,spare);
+            j.Pack();
+            Assert.True(j.MoveGear(0,large,0,false));
+            Assert.True(j.MoveGear(0,small,3,false));
+            Assert.True(j.MoveGear(0,spare,13,true));
+            var roundTrip=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(Item.PaperCut,roundTrip.PocketAt(12).id);
+            Assert.AreSame(roundTrip.PocketAt(12),roundTrip.PocketAt(13));
+            Assert.IsTrue(roundTrip.Enter());
+            var b=ChapterSave.Decode(JsonUtility.ToJson(roundTrip)).battle.heroes[0];
+            Assert.AreEqual(Item.Leap,b.At(0).id);
+            Assert.AreSame(b.At(1),b.At(0));
+            Assert.IsNull(b.At(2));
+            Assert.AreEqual(Item.Hop,b.At(3).id);
+        }
+
+        [Test]
+        public void OldFourAcrossSavePreservesAllItemsAndCharge()
+        {
+            var j=new Journey(114);
+            var frog=j.party[0];
+            var leap=frog.Learn(Item.Leap);
+            var pen=frog.Learn(Item.Pencil);
+            leap.slot=1;
+            pen.slot=3;
+            Assert.True(j.Enter());
+            j.battle.heroes[0].At(1).charge=5;
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            j.version=1;
+            var restored=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(Journey.Format,restored.version);
+            foreach(var f in new[]{restored.party[0],restored.battle.heroes[0]})
+            {
+                Assert.AreEqual(Item.Leap,f.At(0).id);
+                Assert.AreSame(f.At(0),f.At(1));
+                Assert.AreEqual(Item.Hop,f.At(2).id);
+                Assert.AreEqual(Item.Pencil,f.At(3).id);
+            }
+            Assert.AreEqual(5,restored.battle.heroes[0].At(0).charge);
+        }
+
+        [Test]
+        public void NoRevivalFromXPAndNoLossOfKit()
+        {
+            var j=new Journey(9){ stage=4 };
+            j.party.Add(new Figure(Kind.Crane));
+            j.party[0].kit[0].plus=true;
+            j.Enter();j.battle.heroes[0].hp=0;
+            foreach (var f in j.battle.foes) f.hp=0;
+            j.Finish();j.Take(1);
+            j=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(0,j.party[0].hp);
+            Assert.AreEqual(1,j.party[0].level);
+            Assert.True(j.party[0].kit[0].plus);
+            Assert.False(j.Toggle(0));
+            j.Visit(0);
+            Assert.True(j.party[0].active);
+            Assert.AreEqual(2,j.party[0].level);
+            Assert.AreEqual(j.party[0].max,j.party[0].hp);
+        }
+    }
+}
