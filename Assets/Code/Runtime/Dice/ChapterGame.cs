@@ -18,7 +18,7 @@ namespace Origami.Runtime.Dice
         ChapterSave file;
         Journey run;
         Battle Field => run?.battle;
-        float leaveDeadline;
+        string portraitPath;
         bool title = true, wardrobe, pause, confirm, quiet, fast, loading, manual;
         int selectedHero;
         Piece chosen;
@@ -48,6 +48,7 @@ namespace Origami.Runtime.Dice
         void Awake()
         {
             file = new ChapterSave(Path.Combine(DirectoryPath, "paper-journey.json"));
+            portraitPath = Path.Combine(DirectoryPath, "paper-frog.rgba");
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (!Probe)
 #endif
@@ -100,13 +101,17 @@ namespace Origami.Runtime.Dice
         System.Collections.IEnumerator VisitDesk()
         {
             loading = true;
-            leaveDeadline = -1;
             lens.gameObject.SetActive(false);
             SetStage(false);
             var operation = SceneManager.LoadSceneAsync("FrogWorkshop", LoadSceneMode.Additive);
             yield return operation;
             workshop = FindFirstObjectByType<FrogWorkshop>();
-            if (workshop) SceneManager.SetActiveScene(workshop.gameObject.scene);
+            if (workshop)
+            {
+                workshop.ChapterDestination = title ? "В меню" : "К карте";
+                workshop.ReturnToChapter = () => StartCoroutine(LeaveDesk());
+                SceneManager.SetActiveScene(workshop.gameObject.scene);
+            }
             else { lens.gameObject.SetActive(true); Say("Не удалось открыть стол"); }
             loading = false;
             spots.Clear();
@@ -118,7 +123,8 @@ namespace Origami.Runtime.Dice
             bool take = workshop.Ready && workshop.Finished;
             if (take)
             {
-                yield return new WaitForEndOfFrame();
+                // Let the workshop apply its last ink changes in LateUpdate before rendering the portrait.
+                yield return null;
                 SavePortrait(workshop);
             }
             SceneManager.SetActiveScene(gameObject.scene);
@@ -134,11 +140,10 @@ namespace Origami.Runtime.Dice
 
         void ReadPortrait()
         {
-            string path = Path.Combine(DirectoryPath, "paper-frog.rgba");
             try
             {
-                if (!File.Exists(path) || new FileInfo(path).Length != 384*384*4) return;
-                var data = File.ReadAllBytes(path);
+                if (!File.Exists(portraitPath) || new FileInfo(portraitPath).Length != 384*384*4) return;
+                var data = File.ReadAllBytes(portraitPath);
                 madeFrog = new Texture2D(384,384,TextureFormat.RGBA32,false);
                 madeFrog.LoadRawTextureData(data);
                 madeFrog.Apply();
@@ -183,7 +188,7 @@ namespace Origami.Runtime.Dice
                 tex.Apply();
                 if (madeFrog) Destroy(madeFrog);
                 madeFrog = tex;
-                File.WriteAllBytes(Path.Combine(DirectoryPath,"paper-frog.rgba"),tex.GetRawTextureData());
+                File.WriteAllBytes(portraitPath,tex.GetRawTextureData());
                 RefreshFrog();
             }
             catch (Exception e) { Say("Не удалось сохранить портрет"); Debug.LogWarning(e.Message); }
@@ -200,7 +205,7 @@ namespace Origami.Runtime.Dice
         {
             var error = file.TakeError();
             if (error != null) Say(error);
-            if (loading) return;
+            if (loading || workshop) return;
             bool resized=lastScreen!=CurrentSize;
             if (resized)
             {
@@ -209,12 +214,9 @@ namespace Origami.Runtime.Dice
                 spots.Clear();
                 padSpot=-1;
             }
-            if (!workshop)
-            {
-                bool playing=!pause && !manual && !settings;
-                if (playing && InFight) TickBattle(Time.unscaledDeltaTime);
-                if (playing || resized) UpdateStage();
-            }
+            bool playing=!pause && !manual && !settings;
+            if (playing && InFight) TickBattle(Time.unscaledDeltaTime);
+            if (playing || resized) UpdateStage();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) return;
 #endif
@@ -247,7 +249,7 @@ namespace Origami.Runtime.Dice
 
         void OnMousePress(InputAction.CallbackContext context)
         {
-            if (loading) return;
+            if (loading || workshop) return;
             var mouse = (Mouse)context.control.device;
             bool down = context.ReadValueAsButton();
             padSpot = -1;
@@ -280,14 +282,7 @@ namespace Origami.Runtime.Dice
             if (Probe) printed.Clear();
 #endif
             if (loading) Label(new Rect(420,400,600,90),"Разворачиваем лист…",32,Ink,display);
-            else if (workshop)
-            {
-                string back = title ? "В меню" : "К карте";
-                if (workshop.Ready && workshop.Finished) back = "Взять в отряд";
-                else if (workshop.Ready && Time.unscaledTime < leaveDeadline) back = "Выйти без фигурки";
-                Button(new Rect(24,Height-152,245,53),back,Cmd.Return,size:18);
-            }
-            else
+            else if (!workshop)
             {
                 if (title) DrawTitle();
                 else if (wardrobe) DrawPack();

@@ -74,7 +74,11 @@ namespace Origami.Runtime.Dice
             }
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("folded");
-            yield return Send(Cmd.Return);
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            var take=new Vector2(area.xMax-120*scale,area.yMax-140*scale);
+            workshop.HandlePointerFrame(take,true,true);
+            workshop.HandlePointerFrame(take,false,false);
             while(loading) yield return null;
             yield return new WaitForSecondsRealtime(.45f);
             yield return Shot("handmade");

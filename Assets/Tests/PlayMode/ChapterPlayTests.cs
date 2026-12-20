@@ -72,7 +72,7 @@ namespace Origami.PlayTests
         {
             if (game) game.enabled=false;
             if (path==null) return;
-            foreach (var suffix in new[]{"",".tmp",".bak"})
+            foreach (var suffix in new[]{"",".tmp",".bak",".rgba"})
                 if (File.Exists(path+suffix)) File.Delete(path+suffix);
         }
 
@@ -436,6 +436,77 @@ namespace Origami.PlayTests
             Assert.False(Get<bool>("loading"),"Workshop scene operation timed out");
         }
 
+        static void DeskClick(FrogWorkshop desk,float xFromRight,float y)
+        {
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            var point=new Vector2(area.xMax-xFromRight*scale,area.yMax-y*scale);
+            desk.HandlePointerFrame(point,true,true);
+            desk.HandlePointerFrame(point,false,false);
+        }
+
+        [UnityTest]
+        public IEnumerator EscapeClosesNotebookBeforeLeavingChapterWorkshop()
+        {
+            Click("Desk");
+            yield return WaitForTransition();
+            var desk=UnityEngine.Object.FindFirstObjectByType<FrogWorkshop>();
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            DeskClick(desk,area.width/scale-100,100);
+            Assert.True(desk.NotebookOpen);
+            var settings=InputSystem.settings;
+            var focus=settings.editorInputBehaviorInPlayMode;
+            var background=settings.backgroundBehavior;
+            Keyboard keyboard=null;
+            try
+            {
+                settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                keyboard=InputSystem.AddDevice<Keyboard>();
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Escape));
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                yield return null;
+                Assert.False(Get<bool>("loading"));
+                Assert.True(desk && !desk.NotebookOpen);
+                DeskClick(desk,120,40);
+                yield return WaitForTransition();
+                Assert.True(Get<bool>("title"));
+            }
+            finally
+            {
+                if(keyboard!=null) InputSystem.RemoveDevice(keyboard);
+                settings.backgroundBehavior=background;
+                settings.editorInputBehaviorInPlayMode=focus;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FinishedFrogReturnsToMapWithPortrait()
+        {
+            var j=new Journey(72);
+            Set("portraitPath",path+".rgba");
+            Reset(j); Click("Desk");
+            yield return WaitForTransition();
+            var desk=UnityEngine.Object.FindFirstObjectByType<FrogWorkshop>();
+            desk.StartFrog();
+            for(int i=0;i<FrogWorkshop.StepCount;i++)desk.CommitCurrentStepImmediately();
+            yield return new WaitForSecondsRealtime(.65f);
+            DeskClick(desk,190,90);
+            Assert.False(desk.InkSurfaces.EyesEnabled);
+            DeskClick(desk,120,193);
+            yield return null;
+            Assert.True(desk && desk.CanAdjustView,"The standalone table must not replace the chapter");
+            DeskClick(desk,120,140);
+            yield return WaitForTransition();
+            Assert.AreSame(j,Get<Journey>("run"));
+            Assert.AreEqual(Page.Map,j.page);
+            Assert.IsFalse(SceneManager.GetSceneByName("FrogWorkshop").isLoaded);
+            Assert.AreEqual(384*384*4,new FileInfo(path+".rgba").Length);
+            Assert.True(Array.Exists(Get<Texture2D>("madeFrog").GetPixels32(),p=>p.a>100));
+        }
+
         [UnityTest]
         public IEnumerator WorkshopReturnsToSameMap()
         {
@@ -446,9 +517,10 @@ namespace Origami.PlayTests
             Assert.NotNull(desk);
             Assert.IsFalse(game.lens.gameObject.activeSelf);
             desk.StartFrog();
-            Click("Return");
+            DeskClick(desk,120,94);
             Assert.IsFalse(Get<bool>("loading"));
-            Click("Return");
+            Assert.True(desk.CanAdjustView,"The first click must keep the unfinished figure open");
+            DeskClick(desk,120,94);
             yield return WaitForTransition();
             Assert.IsTrue(game.lens.gameObject.activeSelf);
             Assert.IsFalse(SceneManager.GetSceneByName("FrogWorkshop").isLoaded);

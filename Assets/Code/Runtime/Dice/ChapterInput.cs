@@ -8,7 +8,7 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        enum Cmd { None, New, Desk, Return, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
+        enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
             Settings, WindowMode, Resolution, ApplyDisplay,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
             Die, Card, Ally, Foe, Shift, Overview, Reroll, End, Speed, Cancel, Retry, Back, Pack }
@@ -71,11 +71,6 @@ namespace Origami.Runtime.Dice
         void Keys()
         {
             var k=Keyboard.current;
-            if (workshop)
-            {
-                if (k?.escapeKey.wasPressedThisFrame==true) ReturnFromDesk();
-                return;
-            }
             var pad=Gamepad.current;
             if (k?.escapeKey.wasPressedThisFrame==true || pad?.buttonEast.wasPressedThisFrame==true)
             { Back();return; }
@@ -121,18 +116,6 @@ namespace Origami.Runtime.Dice
             spots.Clear();
         }
 
-        void ReturnFromDesk()
-        {
-            if (workshop.Ready && !workshop.Finished && Time.unscaledTime>=leaveDeadline)
-            {
-                leaveDeadline=Time.unscaledTime+3;
-                Say("Несохранённые сгибы пропадут. Нажми ещё раз для выхода.");
-                return;
-            }
-            notice=null;
-            StartCoroutine(LeaveDesk());
-        }
-
         void Dispatch(Spot hit)
         {
             int i=hit.id;
@@ -146,7 +129,6 @@ namespace Origami.Runtime.Dice
                     break;
                 case Cmd.Yes: NewGame(); break;
                 case Cmd.Desk: StartCoroutine(VisitDesk()); break;
-                case Cmd.Return: ReturnFromDesk(); break;
                 case Cmd.Load: Resume(); break;
                 case Cmd.Pause: pause=true; break;
                 case Cmd.Settings: OpenSettings(); break;
