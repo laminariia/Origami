@@ -67,7 +67,8 @@ namespace Origami.Runtime.FirstPlayable
         }
         Rect LeaveButton=>new Rect(W-224,!started?18:Finished?120:74,206,42);
         Rect SaveButton=>new Rect((W-254)/2,H-74,254,52);
-        Rect AstraButton=>new Rect(W-224,Finished?74:120,206,42);
+        bool ShowAstraButton=>Finished&&ReturnToChapter==null;
+        Rect AstraButton=>new Rect(W-224,LeaveButton.yMax+10,206,42);
         Rect Spread=>new Rect(W/2-466,H/2-301,932,602);
         Rect CloseBook=>new Rect(Spread.xMax-193,Spread.y-34,166,43);
         Rect BookRow(int index)=>new Rect(Spread.x+44+118*(index%Columns),Spread.y+93+110*(index/Columns),110,102);

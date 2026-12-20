@@ -129,6 +129,7 @@ namespace Origami.Runtime.FirstPlayable
                 if(started)targets.Add(Turn);
                 if(Finished){targets.Add(Choice(0));targets.Add(Choice(1));}
                 targets.Add(LeaveButton);
+                if(ShowAstraButton)targets.Add(AstraButton);
                 if(CanSave)targets.Add(SaveButton);
             }
             int index=targets.IndexOf(focus);
@@ -166,6 +167,7 @@ namespace Origami.Runtime.FirstPlayable
                 else if (confirmRestart) confirmRestart = false;
                 else if(menu!=Menu.None){focus=menu==Menu.Templates?Templates:Supplies;menu=Menu.None;}
                 else if (tool!=Tool.Fold) { CancelGesture(); ReturnTool(); }
+                else if (ReturnToChapter!=null && (!started || CanAdjustView)) LeaveWorkshop();
                 else CancelGesture();
                 return;
             }

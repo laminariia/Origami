@@ -65,7 +65,9 @@ namespace Origami.Tests.FirstPlayable
             for(int i=0;i<FrogWorkshop.StepCount;i++)
             {
                 Assert.AreEqual(i,app.StepIndex);
-                Assert.IsNotEmpty(app.ContextNote,"Instruction "+i);
+                // The fold commits in Update, then LateUpdate publishes the next instruction.
+                yield return null;
+                Assert.That(app.ContextNote,Is.Not.Null.And.Not.Empty,"Instruction "+i);
                 Assert.True(app.TryGetFoldGuide(Screen.width,Screen.height,out var guide));
                 Vector2 Point(Vector2 p)=>new Vector2(p.x,Screen.height-p.y);
                 Down(Point(guide.Start));

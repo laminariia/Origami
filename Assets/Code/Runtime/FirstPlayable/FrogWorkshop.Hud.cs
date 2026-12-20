@@ -45,7 +45,7 @@ namespace Origami.Runtime.FirstPlayable
         Rect Turn=>new Rect(W-180,18,162,47);
         Rect Choice(int i)=>new Rect(W-247+i*117,74,111,36);
         bool InHud(Vector2 p)=>ClaimOpen||naming||journal||leaving||!started||
-            (NotebookButton.Contains(p))||LeaveButton.Contains(p)||(Finished&&(SaveButton.Contains(p)||AstraButton.Contains(p)))||
+            (NotebookButton.Contains(p))||LeaveButton.Contains(p)||(Finished&&SaveButton.Contains(p))||(ShowAstraButton&&AstraButton.Contains(p))||
             helpOpen||confirmRestart||paletteOpen||Templates.Contains(p)||Supplies.Contains(p)||
             (menu!=Menu.None&&Page.Contains(p))||Turn.Contains(p)||(Finished&&(Choice(0).Contains(p)||Choice(1).Contains(p)))||
             (tool!=Tool.Fold&&Brush.Contains(p));
@@ -84,7 +84,7 @@ namespace Origami.Runtime.FirstPlayable
             }
             if(started&&!CanAdjustView)return true;
             if(LeaveButton.Contains(p)){LeaveWorkshop();return true;}
-            if(Finished&&AstraButton.Contains(p)){OpenAstraMain();return true;}
+            if(ShowAstraButton&&AstraButton.Contains(p)){OpenAstraMain();return true;}
             if(Finished&&SaveButton.Contains(p)){OpenNotebook(true);return true;}
             if(NotebookButton.Contains(p)){OpenNotebook(false);return true;}
             if((Templates.Contains(p)||Supplies.Contains(p))&&tool!=Tool.Fold)ReturnTool();
@@ -328,10 +328,10 @@ namespace Origami.Runtime.FirstPlayable
             }
             GUI.matrix=HudMatrix;
             Toolbar(NotebookButton,null,"Блокнот",false);
-            Button(LeaveButton,"Выйти из мастерской",false,!started||CanAdjustView,15);
+            Button(LeaveButton,LeaveLabel,false,!started||CanAdjustView,15);
             if(Finished)
             {
-                Button(AstraButton,"К столу",true,CanAdjustView,15);
+                if(ShowAstraButton)Button(AstraButton,"К столу",true,CanAdjustView,15);
                 if(CanSave)Round(Pad(SaveButton,4),Gold,12);
                 Button(SaveButton,"Сохранить оригами",true,CanSave,19);
             }

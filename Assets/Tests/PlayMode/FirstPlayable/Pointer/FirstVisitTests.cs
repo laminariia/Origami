@@ -61,6 +61,24 @@ namespace Origami.Tests.FirstPlayable
         }
 
         [UnityTest]
+        public IEnumerator FaceButtonsStayInWorkshopUntilTableIsClicked()
+        {
+            yield return Load();
+            app.StartFrog();
+            for(int i=0;i<FrogWorkshop.StepCount;i++)app.CommitCurrentStepImmediately();
+            yield return new WaitForSecondsRealtime(.65f);
+            Click(W-190,90);
+            Assert.False(app.InkSurfaces.EyesEnabled);
+            Click(W-70,90);
+            Assert.True(app.InkSurfaces.MouthEnabled);
+            yield return null;
+            Assert.AreEqual("FrogWorkshop",SceneManager.GetActiveScene().name);
+            Click(W-120,193);
+            yield return null;
+            Assert.AreEqual("AstraMain",SceneManager.GetActiveScene().name);
+        }
+
+        [UnityTest]
         public IEnumerator FinishedZoomReachesTheOriginalDeskAndReturnsToDetail()
         {
             yield return Load();

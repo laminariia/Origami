@@ -397,10 +397,23 @@ namespace Origami.Runtime.FirstPlayable
                 JournalClick(focus.center);
         }
 
+        internal Action ReturnToChapter;
+        internal string ChapterDestination;
+        float leaveDeadline;
+        string LeaveLabel => ReturnToChapter==null ? "Выйти из мастерской" :
+            Finished ? "Взять в отряд" : Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
+
         void LeaveWorkshop()
         {
             if(leaving)return;
+            if(ReturnToChapter!=null && started && !Finished && Time.unscaledTime>=leaveDeadline)
+            {
+                notice="Несохранённые сгибы пропадут. Нажми ещё раз для выхода.";
+                leaveDeadline=noticeUntil=Time.unscaledTime+3;
+                return;
+            }
             leaving=true;
+            if(ReturnToChapter!=null){ReturnToChapter();return;}
             const string main="Assets/Scenes/Main.unity";
 #if UNITY_EDITOR
             UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(main,new LoadSceneParameters(LoadSceneMode.Single));
