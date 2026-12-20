@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Origami.Core.Dice;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Origami.Runtime.Dice
 {
@@ -11,25 +13,25 @@ namespace Origami.Runtime.Dice
             new Rect(18,386,359,398), new Rect(400,454,427,280), new Rect(875,400,324,380),
             new Rect(12,811,399,410), new Rect(423,757,411,484), new Rect(834,805,407,424)
         };
-        readonly float[] emphasis = new float[6];
         readonly Sprite[] sprites = new Sprite[9];
-        readonly SpriteRenderer[] actors = new SpriteRenderer[6], shadows = new SpriteRenderer[6];
         SpriteRenderer scenery;
-        Sprite shade, portrait;
-        Texture2D shadowMap;
-        AudioSource speaker;
-        readonly AudioClip[] clips = new AudioClip[6];
-        float zoom, shift, viewTime = .15f, viewAmount = .085f;
-        const float WorldUnit = .01f;
-
-        SpriteRenderer Layer(string label, int order)
-        {
-            var o = new GameObject(label);
-            o.transform.SetParent(transform,false);
-            var sr = o.AddComponent<SpriteRenderer>();
-            sr.sortingOrder = order;
-            return sr;
-        }
+        Sprite portrait;
+        GameObject piazza;
+        Shader paperShader;
+        readonly Dictionary<string,Material> cityPaper = new Dictionary<string,Material>();
+        readonly Transform[] actors = new Transform[6];
+        readonly Vector3[] bases = new Vector3[6];
+        readonly Rect[] units = new Rect[6];
+        readonly float[] emphasis = new float[6];
+        readonly Vector4[] footprints = new Vector4[6];
+        Material pagePaper;
+        UniversalAdditionalCameraData artCamera;
+        Battle staged;
+        bool cityArc;
+        float viewTime = .2f, viewAmount = .085f;
+        float StageOpen { get; set; }
+        float focusSide,soloFocal=1480;
+        partial void DressFrog(GameObject frog);
 
         static Sprite Cut(Texture2D texture, Rect rect)
         {
@@ -39,7 +41,9 @@ namespace Origami.Runtime.Dice
         void BuildStage()
         {
             MakePlates();
-            scenery = Layer("Бумажная долина", -10);
+            var backdrop = new GameObject("Бумажная долина");
+            backdrop.transform.SetParent(transform,false);
+            scenery = backdrop.AddComponent<SpriteRenderer>();
             scenery.sprite = Cut(valley,new Rect(0,0,valley.width,valley.height));
             for (int i=0; i<Cuts.Length; i++)
             {
@@ -48,152 +52,207 @@ namespace Origami.Runtime.Dice
                 sprites[i] = Cut(cast,new Rect(Mathf.Round(r.x*ratio),Mathf.Round((1254-r.yMax)*ratio),
                     Mathf.Round(r.width*ratio),Mathf.Round(r.height*ratio)));
             }
-            shadowMap = new Texture2D(96,48,TextureFormat.RGBA32,false);
-            for (int y=0;y<48;y++) for (int x=0;x<96;x++)
-            {
-                float u = (x-47.5f)/48, v=(y-23.5f)/24;
-                float t = Mathf.Clamp01(1-u*u-v*v);
-                shadowMap.SetPixel(x,y,new Color(.22f,.1f,.06f,t*t*.44f));
-            }
-            shadowMap.Apply();
-            shade=Cut(shadowMap,new Rect(0,0,96,48));
-            for (int i=0;i<6;i++)
-            {
-                shadows[i] = Layer("Тень", -2);
-                shadows[i].sprite = shade;
-                actors[i] = Layer("Фигурка",i);
-            }
-            speaker = gameObject.AddComponent<AudioSource>();
-            speaker.playOnAwake=false;
-            var random = new System.Random(210);
-            for (int i=0;i<clips.Length;i++)
-            {
-                const int rate=24000;
-                int n = new[] { 1400,6200,3400,5400,7300,11500 }[i];
-                var samples = new float[n];
-                float rumble = 0;
-                for (int j=0;j<n;j++)
-                {
-                    float t=j/(float)rate;
-                    float a=j/(float)n;
-                    float env=Mathf.Min(1,t*400)*Mathf.Pow(1-a,3);
-                    rumble=.55f*rumble+.45f*((float)random.NextDouble()*2-1);
-                    if (i==1) env *= .18f+.82f*Mathf.Pow(Mathf.Abs(Mathf.Cos(t*47)),9);
-                    float note = i==0?652:i==1?330:i==2?196:i==3?136:i==4?660:523;
-                    float wave=Mathf.Sin(6.283185f*t*(note+(i==3?-52:60)*a));
-                    if (i>=4) wave+=Mathf.Sin(6.283185f*t*note*1.5f)*.54f;
-                    samples[j]=env*(rumble*(i<4?.7f:.13f)+wave*(i==1?.09f:.29f));
-                }
-                clips[i]=AudioClip.Create("Бумага "+i,n,1,rate,false);
-                clips[i].SetData(samples,0);
-            }
+            cityArc = Array.IndexOf(Environment.GetCommandLineArgs(), "-cityArc") >= 0;
+            artCamera = lens.GetUniversalAdditionalCameraData();
+            spotlight = new MaterialPropertyBlock();
+            artCamera.antialiasingQuality = AntialiasingQuality.High;
+            paperShader = Resources.Load<Shader>("City/Stage/CityPaper");
+            InitSound();
             UpdateStage();
         }
 
-        void Sound(int index)
+        void ApplyCityPaper(GameObject model)
         {
-            if (!quiet && speaker) speaker.PlayOneShot(clips[index],.65f);
+            foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var slots = mesh.sharedMaterials;
+                for (int i=0; i<slots.Length; i++)
+                {
+                    if (!slots[i]) continue;
+                    string name = slots[i].name;
+                    if (!name.StartsWith("City_",StringComparison.Ordinal) || name.Length<11) continue;
+                    if (!cityPaper.TryGetValue(name,out var mat))
+                    {
+                        if (!ColorUtility.TryParseHtmlString("#"+name.Substring(5,6),out var color)) continue;
+                        mat = new Material(paperShader) { name=name, color=color };
+                        cityPaper.Add(name,mat);
+                    }
+                    slots[i]=mat;
+                }
+                mesh.sharedMaterials=slots;
+            }
         }
 
         void RefreshFrog()
         {
             if (portrait) Destroy(portrait);
             if (madeFrog) portrait=Cut(madeFrog,new Rect(0,0,madeFrog.width,madeFrog.height));
+            staged=null;
         }
 
         void SetStage(bool enabled)
         {
-            scenery.enabled=enabled;
-            if (!enabled) for (int i=0;i<6;i++) actors[i].enabled=shadows[i].enabled=false;
+            scenery.enabled=enabled && !InFight;
+            if (piazza) piazza.SetActive(enabled && InFight);
         }
 
-        Rect UnitRect(bool foe,int index,int count)
+        void SetCast()
         {
-            float x = (foe ? 1075 : 350) + (index-(count-1)*.5f)*220;
-            float y = foe ? 32 : 593;
-            return new Rect(x-105,y,210,foe?161:202);
+            if (!piazza)
+            {
+                piazza = Instantiate(Resources.Load<GameObject>("City/Stage/Piazza"),transform);
+                ApplyCityPaper(piazza);
+                pagePaper = piazza.transform.Find("Page").GetComponent<MeshRenderer>().material;
+                pagePaper.SetFloat("_Board",1);
+                var light = new GameObject("Свет из окна").AddComponent<Light>();
+                light.transform.SetParent(piazza.transform,false);
+                light.transform.rotation = Quaternion.Euler(55,51,0);
+                light.type = LightType.Directional;
+                light.color = new Color(1,.956f,.88f);
+                light.intensity = 1;
+                light.shadows = LightShadows.Soft;
+                light.shadowStrength = .7f;
+                light.shadowBias = .045f;
+                light.shadowNormalBias = .12f;
+            }
+            staged=Field;
+            pressFrog=null;
+            StageOpen=focusSide=0;
+            int count=Math.Max(Field.heroes.Length,Field.foes.Length);
+            for (int i=0; i<6; i++)
+            {
+                if (actors[i]) Destroy(actors[i].gameObject);
+                if (rigs[i]!=null)
+                {
+                    Destroy(rigs[i].response.gameObject);
+                    rigs[i]=null;
+                }
+                emphasis[i]=0;
+                footprints[i]=Vector4.zero;
+                bool foe=i>=3;
+                var row=foe?Field.foes:Field.heroes;
+                int j=i%3;
+                if (j>=row.Length) continue;
+                var kind=row[j].kind;
+                string asset=kind==Kind.Pin?"Clip":kind.ToString();
+                var prefab=Resources.Load<GameObject>("City/Cast/"+asset);
+                var model=Instantiate(prefab,piazza.transform);
+                ApplyCityPaper(model);
+                if (kind==Kind.Frog) DressFrog(model);
+                actors[i]=model.transform;
+                BindMotion(i,model);
+                float slot=j-(row.Length-1)*.5f;
+                float x=count==1 ? (foe?.85f:-.85f) : slot*(foe?2.36f:1.84f);
+                float depth=count==1?1.95f:2.46f;
+                bases[i]=new Vector3(x,0,(foe?1:-1)*(depth-.17f*Mathf.Abs(slot)));
+            }
+        }
+
+        Rect UnitRect(bool foe,int index,int count) => units[(foe?3:0)+index];
+
+        void FrameCast(int count,float heel)
+        {
+            bool open=focus>=0 || inspecting>=0 || Field.enemy && (aiMove.HasValue || actorFx>=3 && impact>0);
+            float dt=FrameStep/Mathf.Max(.01f,viewTime);
+            StageOpen=Mathf.MoveTowards(StageOpen,open?1:0,dt*(open?1:1.65f));
+            float t=Mathf.SmoothStep(0,1,StageOpen);
+            float side=inspecting>=0 ? inspecting-(Field.foes.Length-1)*.5f :
+                focus>=0 ? focus-(Field.heroes.Length-1)*.5f : 0;
+            focusSide=Mathf.MoveTowards(focusSide,side,dt*2);
+            float pitch=(count==1?28:34)-t*3;
+            float yaw=(count==1?-17:-5)+(cityArc?t*(-14+focusSide*10):0);
+            float distance=(count==1?10:count==2?13.5f:14.8f)*(1-viewAmount*t);
+            var rot=Quaternion.Euler(pitch,yaw,0);
+            var pivot=new Vector3(t*focusSide*.16f,.33f,0);
+            lens.transform.SetPositionAndRotation(pivot-rot*Vector3.forward*distance,rot);
+            lens.orthographic=false;
+            float focal=count==1?Mathf.Lerp(soloFocal,1480,t):1540;
+            float left=float.MaxValue, right=float.MinValue, bottom=float.MinValue, top=float.MinValue;
+            for (int i=0; i<6; i++)
+            {
+                if (i%3 >= (i<3?Field.heroes:Field.foes).Length) continue;
+                var p=lens.transform.InverseTransformPoint(bases[i]);
+                left=Mathf.Min(left,p.x/p.z);
+                right=Mathf.Max(right,p.x/p.z);
+                bottom=Mathf.Max(bottom,-p.y/p.z);
+                if (i>=3)
+                {
+                    var head=lens.transform.InverseTransformPoint(bases[i]+Vector3.up*(1.35f*1.08f));
+                    top=Mathf.Max(top,head.y/head.z);
+                }
+            }
+            // Keep the aim above the enemy clear of the expanded hint (177) and its 31-unit chevron.
+            float baseline=628-heel;
+            focal=Mathf.Min(focal,Mathf.Min(536/(right-left),(baseline-210)/(top+bottom)));
+            float height=Screen.height/Scale;
+            lens.fieldOfView=2*Mathf.Atan(height/(2*focal))*Mathf.Rad2Deg;
+            var projection=Matrix4x4.Perspective(lens.fieldOfView,lens.aspect,lens.nearClipPlane,lens.farClipPlane);
+            float cx=Mathf.Lerp(Width/2,389,t)-focal*(left+right)*.5f;
+            float cy=baseline-focal*bottom;
+            projection.m02=(Width-2*cx)*Scale/Screen.width;
+            projection.m12=(2*cy-Height)*Scale/Screen.height;
+            lens.projectionMatrix=projection;
         }
 
         void UpdateStage()
         {
-            if (!lens || !lens.enabled) return;
-            bool fight = InFight;
-            int actor = fight && Field.enemy ? aiMove?.Actor ?? -1 : focus;
-            float ease = Mathf.Min(1,Time.unscaledDeltaTime / Mathf.Max(.01f,viewTime)*4);
-            float desired = fight && (actor >= 0 || Field.enemy) ? viewAmount : 0;
-            zoom = Mathf.Lerp(zoom,desired,ease);
-            shift = Mathf.Lerp(shift,desired == 0 ? 0 : Field.enemy ? 1 : -1,ease);
-            lens.orthographicSize = Screen.height / Scale * .005f / (1+zoom);
-            lens.transform.position=new Vector3(shift*.28f,shift*.13f,-10);
-            scenery.enabled = true;
-            float w=Screen.width/Scale, h=Screen.height/Scale;
-            scenery.transform.localScale = Vector3.one * Mathf.Max(w/valley.width,h/valley.height)*1.015f;
-            scenery.transform.position = new Vector3(0,0,3);
+            if (!lens || !lens.isActiveAndEnabled) return;
             if (madeFrog && !portrait) RefreshFrog();
-            for (int i=0;i<6;i++)
+            artCamera.renderPostProcessing=InFight || ShowingShop || ShowingLevel;
+            artCamera.antialiasing=artCamera.renderPostProcessing ?
+                AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None;
+            UpdateLevel();
+            if (ShowingLevel) return;
+            UpdateShop();
+            if (ShowingShop) return;
+            SetStage(true);
+            if (!InFight)
             {
-                bool foe = i>=3;
-                int index=i%3;
-                var row=fight ? (foe?Field.foes:Field.heroes) : null;
-                bool shown=fight && index<row.Length;
-                actors[i].enabled=shadows[i].enabled=shown;
-                if (!shown) { emphasis[i]=0; continue; }
-                var f=row[index];
-                var r=UnitRect(foe,index,row.Length);
-                var sprite = f.kind == Kind.Frog && portrait ? portrait : sprites[(int)f.kind];
-                actors[i].sprite=sprite;
-                bool chosenUnit = actor==index && foe==Field.enemy;
-                emphasis[i]=Mathf.Lerp(emphasis[i],chosenUnit?1:0,ease);
-                float amount = 1 + emphasis[i]*(foe?.045f:.11f);
-                if (!f.Alive) amount=.65f;
-                float height=(foe?104:92)*amount;
-                float foot = r.y + (foe?100:90);
-                float x=r.center.x, y=foot-height*.5f;
-                float phase=Time.unscaledTime*2.5f+i*1.21f;
-                float tilt=f.Alive?Mathf.Sin(phase)*1.8f:76;
-                float recoil=0;
-                if (f.Alive) y+=Mathf.Sin(phase)*2;
-                if (impact>0 && (affected & (1<<i))!=0)
-                {
-                    recoil=Mathf.Sin(impact*32)*impact;
-                    x+=recoil*16;
-                    tilt+=recoil*9;
-                }
-                if (i==actorFx && impact>0)
-                {
-                    float jump=Mathf.Sin((1-impact)*Mathf.PI);
-                    x+=jump*(foe?-36:36);
-                    y-=jump*(foe?-16:32);
-                    tilt+=jump*(foe?14:-14);
-                }
-                float scale=Mathf.Min(height/sprite.rect.height,184/sprite.rect.width)/(1+zoom);
-
-                var root=actors[i].transform;
-                root.localScale=Vector3.one*scale;
-                root.localRotation=Quaternion.Euler(0,0,tilt);
-                root.position=AtScreen(x,y,0);
-                actors[i].color=f.Alive?Color.white:new Color(.52f,.50f,.47f,.52f);
-                shadows[i].transform.position=AtScreen(x+6,foot-3,1);
-                shadows[i].transform.localScale=new Vector3(amount*1.75f,.68f,1);
+                lens.ResetProjectionMatrix();
+                lens.orthographic=true;
+                lens.orthographicSize=Screen.height/Scale*.005f;
+                lens.transform.SetPositionAndRotation(new Vector3(0,0,-10),Quaternion.identity);
+                float w=Screen.width/Scale, h=Screen.height/Scale;
+                scenery.transform.localScale=Vector3.one*Mathf.Max(w/valley.width,h/valley.height)*1.015f;
+                scenery.transform.position=new Vector3(0,0,3);
+                return;
             }
+            if (staged!=Field) SetCast();
+            int count=Math.Max(Field.heroes.Length,Field.foes.Length);
+            float heel=pressFrog==null ? 0 : count==1 ? 32 : 14;
+            FrameCast(count,heel);
+            int active = inspecting>=0 ? 3+inspecting :
+                Field.enemy ? (aiMove.HasValue?3+aiMove.Value.Actor:impact>0?actorFx:-1) : focus;
+            for (int i=0; i<6; i++)
+            {
+                bool foe=i>=3;
+                var row=foe?Field.foes:Field.heroes;
+                if (i%3>=row.Length) continue;
+                var figure=row[i%3];
+                float scale=foe?1.08f:.88f;
+                var foot=MousePoint(lens.WorldToScreenPoint(bases[i]));
+                var head=MousePoint(lens.WorldToScreenPoint(bases[i]+Vector3.up*1.35f*scale));
+                float clearance=(foe?.3f:.63f)*(head.y<foot.y?foot.y-head.y:0);
+                float gap=Mathf.Min(65,clearance)+(figure.kind==Kind.Frog?heel:0);
+                units[i]=new Rect(foot.x-90,head.y,180,foot.y-head.y+gap);
+                emphasis[i]=Mathf.MoveTowards(emphasis[i],active==i?1:0,FrameStep*7);
+                Pose(i,figure,scale);
+            }
+            pagePaper.SetVectorArray("_Footprints",footprints);
         }
-
-        Vector3 AtScreen(float x,float y,float z) => new Vector3(
-            lens.transform.position.x+(x-Width/2)*WorldUnit/(1+zoom),
-            lens.transform.position.y+(Height/2-y)*WorldUnit/(1+zoom),z);
 
         void OnDestroy()
         {
+            ClearSheet();
+            if (pagePaper) Destroy(pagePaper);
             foreach(var sprite in sprites) if(sprite) Destroy(sprite);
             if (portrait) Destroy(portrait);
             if (madeFrog) Destroy(madeFrog);
             if (scenery) Destroy(scenery.sprite);
-            if (shade) Destroy(shade);
-            if (shadowMap) Destroy(shadowMap);
             if (grain) Destroy(grain);
             if (glyphs) Destroy(glyphs);
             if (foldCorner) Destroy(foldCorner);
-            foreach(var clip in clips) if(clip) Destroy(clip);
+            foreach (var material in cityPaper.Values) Destroy(material);
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 namespace Origami.Core.Dice
 {
+    // Keep Prize at index 2 for saves made before the direct transition to Fork.
     public enum Page { Map, Battle, Prize, Fork, Upgrade, Market, Event, Lost, Crown, Won }
     public enum Tile { Rest, Press, Stall, Letter, Find }
 
@@ -10,9 +11,11 @@ namespace Origami.Core.Dice
     public sealed partial class Journey
     {
         public const int Last = 7;
+        public const int ShopPrice = 3;
         public const int Format = 2;
         public int version = Format;
         public int seed, stage, coins, crowns, folds;
+        public int lessons;
         public Page page;
         public string report = "";
         public List<Figure> party = new List<Figure>();
@@ -156,31 +159,29 @@ namespace Origami.Core.Dice
                 party.Add(join);
                 report += "Теперь с нами " + join.Name + "!";
             }
-            page = Page.Prize;
+            stage++;
+            page = Page.Fork;
             return true;
         }
 
         public Item Offer(int choice)
         {
-            if (stage == 0 && page == Page.Prize) return choice == 0 ? Item.Stitch : Item.Pinwheel;
             int count = stage < 2 ? 4 : stage < 4 ? 8 : Book.Loot.Length;
             int start = Battle.Roll(seed, stage + 10, false, page == Page.Market ? 42 : 24, count);
             return Book.Loot[(start + choice) % count];
         }
         public bool Take(int choice)
         {
-            bool shop = page == Page.Market;
-            if (page != Page.Prize && !shop) return false;
-            if (choice < 0 || choice > 2 || (shop && choice < 2 && coins < 3)) return false;
+            if (page != Page.Market || choice < 0 || choice > 2) return false;
             if (choice < 2)
             {
+                if (coins < ShopPrice) return false;
                 box.Add(new Piece(Offer(choice)));
-                if (shop) coins -= 3;
+                coins -= ShopPrice;
+                report = "Покупка в рюкзаке. Её можно надеть в мастерской.";
             }
-            else if (!shop) coins++;
-            if (shop) report=choice<2?"Покупка в рюкзаке. Её можно надеть в мастерской.":"Прошли мимо лавки.";
-            if (!shop) stage++;
-            page = shop ? Page.Map : Page.Fork;
+            else report = "Прошли мимо лавки.";
+            page = Page.Map;
             return true;
         }
 

@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -62,7 +63,7 @@ namespace Origami.Runtime.FirstPlayable
             menu=Menu.None;
             focus=ClaimButton;
             Hover(null);
-            Sound(finishSound);
+            Sound(Fx.Level);
         }
 
         void ClaimAward()
@@ -75,7 +76,7 @@ namespace Origami.Runtime.FirstPlayable
                 using(File.Open(ClaimPath,FileMode.CreateNew,FileAccess.Write,FileShare.None)){}
                 toastAt=Time.unscaledTime;
                 toastUntil=toastAt+3.1f;
-                Sound(tick);
+                Sound(Fx.Equip);
             }
             catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
             {
@@ -83,6 +84,7 @@ namespace Origami.Runtime.FirstPlayable
                 {
                     Debug.LogWarning("Блокнот: "+e.Message);
                     claimFailed=true;
+                    Sound(Fx.Reject);
                     ScrollAward(0);
                     return;
                 }

@@ -45,16 +45,8 @@ static class Routes
             }
             string tile="-";
             bool savesRest=result.win>0 && !wouldRest && ending.Any(x=>x.hp*2<=x.max);
-            if (j.page==Page.Prize)
+            if (j.page==Page.Fork)
             {
-                if (!j.Take(0)) throw new Exception("prize");
-                var item=j.box.Last();
-                foreach(var f in j.party.OrderByDescending(x=>x.Room))
-                {
-                    for(int slot=0;slot<4 && item.slot<0;slot++)
-                        j.Place(j.party.IndexOf(f),item,slot);
-                    if (item.slot>=0) break;
-                }
                 if ((mode!="press" && NeedRest(j)) || mode=="rest")
                 {
                     tile="rest";j.Visit(0);
@@ -72,7 +64,7 @@ static class Routes
                         if (!j.Visit(1) || !j.Improve(upgraded)) throw new Exception("press");
                     }
                 }
-                replay?.WriteLine($"loot={item.id} slot={item.slot} choice={tile} team="+
+                replay?.WriteLine($"choice={tile} team="+
                     string.Join(" ",j.party.Select(f=>$"{f.kind}/{f.hp}/{f.level}/{f.xp}")));
             }
             table.WriteLine($"{seed},{mode},{stage},{hp},{result.win},{result.turns},{post},{injuries},{levels},{late},{(savesRest?1:0)},{tile},{result.by[0]},{result.by[1]},{result.by[2]}");
@@ -94,7 +86,7 @@ static class Routes
             j.battle.heroes[0].hp=12;
             j.battle.heroes[1].hp=15;
             j.battle.heroes[2].hp=0;
-            j.Finish();j.Take(2);
+            j.Finish();
             if(recovery=="letter"){j.Visit(2);j.Letter(true);}
             else if(recovery=="rest")j.Visit(0);
             else
@@ -144,7 +136,7 @@ static class Routes
                 var lion=j.party[2];
                 table.WriteLine($"{seed},{level},{step},{s.win},{s.turns},{s.by[0]},{s.by[1]},{s.by[2]},{lion.level},{lion.xp},{lion.hp}");
                 if (s.win==0) break;
-                j.Take(2);j.Visit(0);
+                j.Visit(0);
             }
         }
     }

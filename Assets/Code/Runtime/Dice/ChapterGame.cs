@@ -84,6 +84,8 @@ namespace Origami.Runtime.Dice
         void Resume()
         {
             title = confirm = pause = manual = wardrobe = false;
+            openingCount=openingIndex=0;
+            checkout=0;
             selectedHero = 0;
             chosen = null;
             if (InFight) StartView();
@@ -125,7 +127,12 @@ namespace Origami.Runtime.Dice
             {
                 // Let the workshop apply its last ink changes in LateUpdate before rendering the portrait.
                 yield return null;
-                SavePortrait(workshop);
+                if (!TrySavePortrait(workshop))
+                {
+                    loading=false;
+                    workshop.RetryChapterReturn();
+                    yield break;
+                }
             }
             SceneManager.SetActiveScene(gameObject.scene);
             var scene = workshop.gameObject.scene;
@@ -152,14 +159,14 @@ namespace Origami.Runtime.Dice
             { Say("Портрет не найден"); }
         }
 
-        void SavePortrait(FrogWorkshop desk)
+        bool TrySavePortrait(FrogWorkshop desk)
         {
             var cam = desk.GetComponentInChildren<Camera>();
             if (!cam) foreach (var cameraInScene in Camera.allCameras)
                 if (cameraInScene.gameObject.scene == desk.gameObject.scene) cam = cameraInScene;
-            if (!cam) return;
+            if (!cam) return false;
             var meshes = desk.PaperTransform.GetComponentsInChildren<MeshRenderer>();
-            if (meshes.Length == 0) return;
+            if (meshes.Length == 0) return false;
             var bounds = meshes[0].bounds;
             foreach (var mesh in meshes) bounds.Encapsulate(mesh.bounds);
             var snap = new GameObject("Оттиск").AddComponent<Camera>();
@@ -178,28 +185,37 @@ namespace Origami.Runtime.Dice
             snap.farClipPlane = 2;
             var rt = RenderTexture.GetTemporary(384,384,24,RenderTextureFormat.ARGB32);
             var prev = RenderTexture.active;
+            Texture2D tex=null;
             try
             {
                 snap.targetTexture = rt;
                 snap.Render();
                 RenderTexture.active = rt;
-                var tex = new Texture2D(384,384,TextureFormat.RGBA32,false);
+                tex = new Texture2D(384,384,TextureFormat.RGBA32,false);
                 tex.ReadPixels(new Rect(0,0,384,384),0,0);
                 tex.Apply();
+                SaveArtwork(tex,desk.InkSurfaces);
                 if (madeFrog) Destroy(madeFrog);
                 madeFrog = tex;
-                File.WriteAllBytes(portraitPath,tex.GetRawTextureData());
+                tex = null;
+                ClearSheet();
                 RefreshFrog();
+                return true;
             }
-            catch (Exception e) { Say("Не удалось сохранить портрет"); Debug.LogWarning(e.Message); }
+            catch (Exception e) { Debug.LogWarning(e.Message); return false; }
             finally
             {
+                if (tex) Destroy(tex);
                 RenderTexture.active = prev;
                 snap.targetTexture = null;
                 RenderTexture.ReleaseTemporary(rt);
                 Destroy(snap.gameObject);
             }
         }
+
+        // Offline capture has a fixed simulation step even if writing a frame takes longer.
+        static float FrameStep => Time.captureFramerate>0 ? Time.deltaTime : Time.unscaledDeltaTime;
+        static float ViewTime => Time.captureFramerate>0 ? Time.time : Time.unscaledTime;
 
         void Update()
         {
@@ -215,7 +231,7 @@ namespace Origami.Runtime.Dice
                 padSpot=-1;
             }
             bool playing=!pause && !manual && !settings;
-            if (playing && InFight) TickBattle(Time.unscaledDeltaTime);
+            if (playing && InFight) TickBattle(FrameStep);
             if (playing || resized) UpdateStage();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) return;
@@ -228,10 +244,22 @@ namespace Origami.Runtime.Dice
                 if (!pause && !manual && !settings && mouse.scroll.ReadValue().y != 0 && (wardrobe || (!title && run?.page == Page.Upgrade)))
                     Scroll(mouse.scroll.ReadValue().y > 0 ? -1 : 1);
             }
-            var touch = Touchscreen.current?.primaryTouch;
+            ReadTouch(Touchscreen.current);
+            Keys(Keyboard.current,Gamepad.current);
+        }
+
+        void ReadTouch(Touchscreen screen)
+        {
+            var touch=screen?.primaryTouch;
             if (touch != null && (touch.press.isPressed || touch.press.wasReleasedThisFrame))
-                Pointer(MousePoint(touch.position.ReadValue()),touch.press.wasPressedThisFrame,touch.press.wasReleasedThisFrame,false);
-            Keys();
+            {
+                if (touch.phase.ReadValue()==UnityEngine.InputSystem.TouchPhase.Canceled) pressed=default;
+                else
+                {
+                    if(touch.press.wasPressedThisFrame) Pointer(MousePoint(touch.startPosition.ReadValue()),true,false,false);
+                    Pointer(MousePoint(touch.position.ReadValue()),false,touch.press.wasReleasedThisFrame,false);
+                }
+            }
         }
 
         // Press and release may share an Update, with different pointer positions.
@@ -240,7 +268,7 @@ namespace Origami.Runtime.Dice
         void OnEnable()
         {
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
-            if (Probe) return;
+            if (Probe && !Film) return;
 #endif
             mousePress = new InputAction(type: InputActionType.PassThrough, binding: "<Mouse>/leftButton");
             mousePress.performed += OnMousePress;
@@ -285,6 +313,7 @@ namespace Origami.Runtime.Dice
             else if (!workshop)
             {
                 if (title) DrawTitle();
+                else if (ShowingLevel) DrawLevel();
                 else if (wardrobe) DrawPack();
                 else if (InFight) DrawBattle();
                 else DrawJourney();
@@ -293,7 +322,7 @@ namespace Origami.Runtime.Dice
             }
             if (!string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {
-                var r = InFight && !pause && !manual ? new Rect(700,741,697,48) : new Rect(340,101,760,31);
+                var r = InFight && !pause && !manual ? new Rect(25,82,700,70) : new Rect(340,101,760,31);
                 Box(r,Ink,15);
                 Label(r,notice,19,Cream,strong);
             }
@@ -303,6 +332,9 @@ namespace Origami.Runtime.Dice
                 Box(new Rect(r.x,r.yMax+3,r.width,5),Gold,2);
             }
             if (!settings && tip!=Sign.None) DrawTip();
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (Film) DrawPointer();
+#endif
             GUI.color = old;
             GUI.matrix = matrix;
 #if DEVELOPMENT_BUILD || UNITY_EDITOR

@@ -19,6 +19,48 @@ static class Rules
         return b;
     }
 
+    static void MarketRoute(int bonus)
+    {
+        var j=new Journey(9001);
+        for(int stage=0;stage<=Journey.Last;stage++)
+        {
+            Assert(j.stage==stage && j.Enter() && Sim.Fight(j.battle).win==1,"market route fight "+stage);
+            Assert(j.Finish() && !j.Finish(),"settle market route once");
+            if(stage==Journey.Last) break;
+            Assert(j.page==Page.Fork && j.stage==stage+1,"next fork");
+            j.coins+=bonus; // Only the seven old prize stops offered a coin.
+            switch(j.stage)
+            {
+                case 1:
+                    Assert(j.Visit(1) && j.Improve(j.party[0].At(0)),"improve Hop");
+                    break;
+                case 2:
+                    Assert(j.Visit(2) && j.Letter(false) && j.box.Single().id==Item.Scissors,"letter with scissors");
+                    break;
+                case 3: case 6:
+                    bool first=j.stage==3;
+                    int before=(first?6:9)+bonus*j.stage;
+                    Assert(j.Visit(2) && j.coins==before && j.Take(first?0:1) && j.coins==before-3 &&
+                        j.box.Last().id==(first?Item.Stitch:Item.Bandage),"purchase on route");
+                    if(!first)
+                    {
+                        var frog=j.party[0];
+                        var turtle=j.party[1];
+                        Assert(frog.level==4 && turtle.level==4 && frog.hp==frog.max && turtle.hp==turtle.max &&
+                            frog.kit.Last().id==Item.Splash && turtle.kit.Last().id==Item.Canopy &&
+                            frog.kit.Last().slot<0 && turtle.kit.Last().slot<0,"two unlocks without space");
+                    }
+                    break;
+                default:
+                    Assert(j.Visit(0),"rest between shops");
+                    break;
+            }
+        }
+        Assert(j.page==Page.Crown && j.coins==10+7*bonus && j.box.Count==3,"castle wallet and equipment");
+        Assert(j.FoldCrown() && j.FoldCrown() && j.FoldCrown() && j.Continue() && j.Toggle(3) &&
+            j.Visit(0) && j.Enter() && j.battle.heroes.Any(f=>f.kind==Kind.Lion),"continue with lion");
+    }
+
     public static void Run()
     {
         foreach(int a in Enumerable.Range(1,3))
@@ -318,13 +360,29 @@ static class Rules
         var flow=new Journey(49);
         flow.Enter();
         flow.battle.foes[0].hp=0;
-        Assert(flow.Finish() && !flow.Finish() && flow.coins==2,"single reward");
-        Assert(flow.Take(0) && !flow.Take(0) && flow.box.Count==1,"single loot");
-        Assert(flow.Visit(1) && flow.Improve(flow.box[0]) && flow.Enter(),"next battle");
+        Assert(flow.Finish() && !flow.Finish() && flow.coins==2 && flow.stage==1 && flow.page==Page.Fork,"single advance to fork");
+        Assert(!flow.Take(0) && !flow.Take(2) && flow.coins==2 && flow.box.Count==0,"no post-battle loot");
+        Assert(flow.Visit(1) && flow.Improve(flow.party[0].At(0)) && flow.Enter(),"next battle");
         flow.battle.heroes[0].hp=0;flow.battle.foes[0].hp=0;flow.Finish();
         Assert(flow.party[0].hp==0 && flow.party[0].pendingXp>0,"pending XP");
-        flow.Take(0);flow.Visit(2);flow.Letter(true);
+        Assert(flow.Visit(2) && flow.Letter(true),"help from neighbors");
         Assert(flow.party[0].Alive && flow.party[0].pendingXp==0,"letter");
+        var stall=new Journey(49){stage=3,page=Page.Fork,coins=2};
+        Assert(stall.Visit(2) && !stall.Take(0) && !stall.Take(1) && stall.coins==2 &&
+            stall.box.Count==0 && stall.page==Page.Market,"insufficient funds");
+        stall.coins=3;
+        var offer=stall.Offer(1);
+        Assert(stall.Take(1) && !stall.Take(1) && stall.page==Page.Map && stall.coins==0 &&
+            stall.box.Single().id==offer && stall.stage==3,"last coins buy one item");
+        var skip=new Journey(49){stage=6,page=Page.Fork,coins=3};
+        Assert(skip.Visit(2) && skip.Take(2) && skip.page==Page.Map && skip.coins==3 && skip.box.Count==0,"leave stall");
+        var find=new Journey(49){stage=1,page=Page.Fork};
+        var found=find.Offer(2);
+        Assert(find.Visit(2) && find.box.Single().id==found && !find.Visit(2),"find once");
+        var loss=new Journey(49);
+        loss.Enter();
+        loss.battle.heroes[0].hp=0;
+        Assert(loss.Finish() && loss.page==Page.Lost && loss.coins==0 && loss.stage==0 && !loss.Finish(),"no reward on defeat");
         int successful=0;
         for(int i=0;i<5;i++)
         {
@@ -343,10 +401,12 @@ static class Rules
                     Assert(end.Continue() && end.Visit(0) && end.Toggle(0) && end.Toggle(3) && end.Enter(),"lion");
                     break;
                 }
-                end.Take(0);end.Visit(0);
+                Assert(end.Visit(0),"rest after victory");
             }
         }
         Assert(successful>0,"complete route");
+        MarketRoute(0);
+        MarketRoute(1);
         Console.WriteLine(checks+" rule checks passed.");
     }
 }

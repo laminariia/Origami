@@ -45,6 +45,13 @@ namespace Origami.Runtime.Dice
             bool legacy = r != null && r.version == 1;
             if (legacy) r.version = Journey.Format;
             Validate(r, legacy);
+            if (r.page == Page.Prize)
+            {
+                // Finish already paid coins and XP and added any new hero.
+                if (r.stage == Journey.Last) throw new InvalidDataException("После замка нет развилки");
+                r.stage++;
+                r.page = Page.Fork;
+            }
             if (r.page != Page.Battle && r.page != Page.Lost) r.battle = null;
             if (legacy)
             {

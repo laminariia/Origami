@@ -57,6 +57,462 @@ namespace Origami.PlayTests
             return j;
         }
 
+        [UnityTest]
+        public IEnumerator SecondBattleLightsTheNewFigurinesAfterReturningToTheMap()
+        {
+            Reset(Crowd());
+            yield return null;
+            Reset(new Journey(87));
+            yield return null;
+            Assert.IsFalse(Get<GameObject>("piazza").activeInHierarchy);
+            Reset(Crowd());
+            yield return null;
+            Click("Ally",2);
+            yield return new WaitForSecondsRealtime(.25f);
+            var crane=Get<Transform[]>("actors")[2];
+            var lit=new MaterialPropertyBlock();
+            var wings=0;
+            foreach(var part in crane.GetComponentsInChildren<MeshRenderer>())
+            {
+                if(!part.name.StartsWith("wing_")) continue;
+                part.GetPropertyBlock(lit);
+                Assert.Greater(lit.GetFloat("_Lift"),.4f,part.name);
+                wings++;
+            }
+            Assert.That(wings,Is.GreaterThanOrEqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator FocusKeepsAimBelowTheLongestHint()
+        {
+            for(int count=1;count<=3;count++)
+            {
+                var j=new Journey(164){stage=count==1?0:count==2?3:4};
+                if(count>=2) j.party.Add(new Figure(Kind.Turtle));
+                if(count>=3) j.party.Add(new Figure(Kind.Crane));
+                j.Enter();
+                Reset(j);
+                yield return null;
+                Click("Foe",0);
+                Click("Ally",0);
+                yield return new WaitForSecondsRealtime(.26f);
+                for(int i=0;i<j.battle.foes.Length;i++)
+                {
+                    float tip=Get<Rect[]>("units")[i+3].yMin-31;
+                    Assert.Greater(tip,177,"Target under expanded hint, team size "+count);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MousePlaysSplitAndStrikeOnTheThreeByThreeStage()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            b.dice=new[]{2,5,3,5,0,0};
+            b.foes[1].shield=2;
+            Reset(j);
+            yield return null;
+            var actors=Get<Transform[]>("actors");
+            Assert.False(game.lens.orthographic);
+            Assert.AreEqual(6,Array.FindAll(actors,actor=>actor && actor.GetComponentInChildren<MeshRenderer>()).Length);
+            var settings=InputSystem.settings;
+            var focus=settings.editorInputBehaviorInPlayMode;
+            var background=settings.backgroundBehavior;
+            Mouse mouse=null;
+            try
+            {
+                settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                mouse=InputSystem.AddDevice<Mouse>();
+                void Choose(string cmd,int n,Rect area)
+                {
+                    var action=Enum.Parse(Type.GetNestedType("Cmd",BindingFlags.NonPublic),cmd);
+                    Call("Add",area,action,n,null);
+                    float scale=Mathf.Min(Screen.width/1440f,Screen.height/900f);
+                    var p=area.center-new Vector2(720,450);
+                    var point=new Vector2(Screen.width/2f+p.x*scale,Screen.height/2f-p.y*scale);
+                    InputSystem.QueueStateEvent(mouse,new MouseState{position=point}.WithButton(MouseButton.Left));
+                    InputSystem.QueueStateEvent(mouse,new MouseState{position=point});
+                    InputSystem.Update();
+                }
+                Rect Body(int i)=>Get<Rect[]>("units")[i];
+                Rect Die(int i)=>(Rect)Call("DieRect",i);
+                Rect Gear(int slot)=>(Rect)Call("CardRect",slot,b.heroes[0].At(slot).Card.Size);
+                Choose("Ally",0,Body(0));
+                yield return null;
+                Choose("Foe",1,Body(4));
+                Choose("InspectFoe",0,Body(3));
+                Assert.AreEqual(0,Get<int>("inspecting"));
+                Choose("Return",0,new Rect(1221,101,186,42));
+                Assert.AreEqual(1,b.priority);
+                Assert.AreEqual(0,Get<int>("focus"));
+                Call("TickBattle",.5f);
+                Choose("Die",1,Die(1));
+                Choose("Card",2,Gear(2));
+                CollectionAssert.AreEqual(new[]{2,3,3,5,2,0},b.dice);
+                Call("TickBattle",.4f);
+                Choose("Die",1,Die(1));
+                Choose("Card",0,Gear(0));
+                Assert.AreEqual(0,b.dice[1]);
+                Assert.AreEqual(3,b.dice[2]);
+                Assert.AreEqual(b.foes[1].max-1,b.foes[1].hp);
+                Assert.AreEqual(0,b.foes[1].shield);
+                Assert.AreEqual(1,b.priority);
+                Assert.AreEqual(JsonUtility.ToJson(j),JsonUtility.ToJson(Get<ChapterSave>("file").Load()));
+            }
+            finally
+            {
+                if(mouse!=null) InputSystem.RemoveDevice(mouse);
+                settings.backgroundBehavior=background;
+                settings.editorInputBehaviorInPlayMode=focus;
+            }
+        }
+
+        [TestCase(5,3,2)]
+        [TestCase(6,3,3)]
+        public void ScissorsKeepUnrelatedDiceStillAndTheNewDieIsPlayable(int input,int larger,int smaller)
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            b.dice=new[]{2,input,3,5,0,0};
+            Reset(j);
+            Call("TickBattle",.5f);
+            var positions=Get<Vector2[]>("places");
+            Spot("Die",0,100);
+            Press(100,true,false);
+            Press(255,false,true);
+            Assert.AreEqual(new Vector2(255,90),positions[0]);
+            var before=(Vector2[])positions.Clone();
+            Click("Ally",2);Click("Ally",0);
+            Click("Die",1);Click("Card",2);
+            CollectionAssert.AreEqual(new[]{2,larger,3,5,smaller,0},b.dice);
+            foreach(int i in new[]{0,2,3})
+            {
+                Assert.AreEqual(before[i],positions[i]);
+                Assert.Zero(Get<float[]>("tumble")[i]);
+                Assert.Zero(Get<float[]>("birth")[i]);
+            }
+            Assert.Greater(Get<float[]>("birth")[1],0);
+            Assert.Greater(Get<float[]>("birth")[4],0);
+            Assert.That(Vector2.Distance(positions[1],positions[4]),Is.InRange(73f,110f));
+            Click("Die",1);Click("Card");
+            Assert.Zero(b.dice[1]);
+            Assert.AreEqual(3,b.dice[2]);
+            Assert.AreEqual(smaller,b.dice[4]);
+        }
+
+        [Test]
+        public void InspectingAnotherEnemyKeepsHeroTargetAndPayment()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Compass);
+            b.dice[1]=6;
+            Reset(j);
+            Click("Ally");Click("Foe",2);Click("Die");
+            string before=JsonUtility.ToJson(j);
+            Click("InspectFoe",1);
+            Assert.AreEqual(1,Get<int>("inspecting"));
+            Click("Return");
+            Assert.AreEqual(0,Get<int>("die"));
+            Click("Card",2);Click("Die",1);Click("InspectFoe");
+            Call("Back");
+            Assert.AreEqual(-1,Get<int>("inspecting"));
+            Assert.AreEqual(0,Get<int>("focus"));
+            Assert.AreEqual(0,Get<int>("held"));
+            Assert.AreEqual(1,Get<int>("die"));
+            Assert.AreEqual(2,Get<int>("heldSlot"));
+            Assert.AreEqual(2,b.priority);
+            Assert.AreEqual(before,JsonUtility.ToJson(j));
+            Click("Card",2);
+            Assert.AreEqual(2,b.Left);
+            Assert.AreEqual(b.foes[2].max-15,b.foes[2].hp);
+        }
+
+        [Test]
+        public void DiceCanStackAtAnEdgeAndBeRetrievedWithoutSpending()
+        {
+            var j=Crowd();
+            Reset(j);
+            var before=JsonUtility.ToJson(j);
+            var positions=Get<Vector2[]>("places");
+            for(int i=0;i<3;i++)
+            {
+                Spot("Die",i,100+i*100);
+                Press(100+i*100,true,false);
+                Press(-80,false,true);
+                Assert.AreEqual(new Vector2(36,90),positions[i]);
+            }
+            foreach(int i in new[]{2,1,0})
+            {
+                foreach(int d in Get<int[]>("layers")) if (d<3) Spot("Die",d,36);
+                Press(36);
+                Assert.AreEqual(i,Get<int>("die"));
+            }
+            Assert.AreEqual(before,JsonUtility.ToJson(j));
+        }
+
+        [Test]
+        public void AFullHandRefusesSplittingAndRerollMovesOnlyOneDie()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            b.dice=new[]{6,5,3,2,1,1};
+            Reset(j);
+            Call("TickBattle",.5f);
+            var before=JsonUtility.ToJson(j);
+            Click("Ally");Click("Die");Click("Card",2);
+            Assert.AreEqual(before,JsonUtility.ToJson(j));
+            StringAssert.Contains("Нет места",Get<string>("notice"));
+            var positions=(Vector2[])Get<Vector2[]>("places").Clone();
+            Click("Die",5);Click("Reroll");
+            CollectionAssert.AreEqual(positions,Get<Vector2[]>("places"));
+            var times=Get<float[]>("tumble");
+            for(int i=0;i<5;i++) Assert.Zero(times[i]);
+            Assert.Greater(times[5],0);
+        }
+
+        [TestCase(0,6,0)]
+        [TestCase(2,4,0)]
+        [TestCase(8,0,2)]
+        public void ContactUsesActualDamageAndRemainingShield(int shield,int lost,int remaining)
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.foes[1].shield=shield;
+            Reset(j);
+            Click("Ally");Click("Foe",1);Click("Die");Click("Card");
+            var old=Get<Battle>("hitBefore").foes[1];
+            Assert.AreEqual(shield,old.shield);
+            Assert.AreEqual(lost,old.hp-b.foes[1].hp);
+            Assert.AreEqual(remaining,b.foes[1].shield);
+            Assert.AreEqual(1<<4,Get<int>("affected"));
+            if(shield>0) StringAssert.Contains("Щит −"+(shield-remaining),Get<string>("lastAction"));
+            Call("TickBattle",.19f);
+            Assert.Less(Get<float>("impact"),.66f);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void QuickEndKeepsImpactVisibleAtEitherSpeed(bool rapid)
+        {
+            var j=Crowd();
+            Reset(j);
+            Set("fast",rapid);
+            Click("Ally");Click("Foe",1);Click("Die");Click("Card");
+            Call("EndPlayer");
+            Call("TickBattle",.25f);
+            var life=Get<float[]>("resultLife");
+            Assert.Greater(life[4],0,"The new turn interrupted the hit");
+            Assert.Zero(life[3]);
+            Reset(Crowd());
+            CollectionAssert.AreEqual(new float[6],life);
+        }
+
+        [Test]
+        public void RapidHitsKeepBothResultsAndExpireInRealTime()
+        {
+            Reset(Crowd());
+            Click("Ally");Click("Foe",1);Click("Die");Click("Card");
+            Click("Foe",2);Click("Die",1);Click("Card");
+            Call("TickBattle",.21f);
+            var life=Get<float[]>("resultLife");
+            Assert.Greater(life[4],0);
+            Assert.Greater(life[5],life[4]);
+            Call("TickBattle",.38f);
+            Assert.Greater(life[5],0);
+            Call("TickBattle",.55f);
+            CollectionAssert.AreEqual(new float[6],life);
+        }
+
+        [Test]
+        public void PressOnFlyingDieKeepsTheOriginalIndexWhenItLands()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            b.dice=new[]{2,5,3,5,0,0};
+            Reset(j);
+            Click("Ally");Click("Die",1);Click("Card",2);
+            Call("TickBattle",.06f);
+            Assert.Greater(Get<float[]>("birth")[1],0);
+            Spot("Die",1,180);
+            Press(180,true,false);
+            Get<IList>("spots").Clear();
+            Spot("Die",1,275);
+            Spot("Die",4,180);
+            Press(180,false,true);
+            Assert.AreEqual(1,Get<int>("die"));
+            Click("Card");
+            CollectionAssert.AreEqual(new[]{2,0,3,5,2,0},b.dice);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void InterruptedOrOutsideTouchCannotBuy(bool interrupted)
+        {
+            var j=new Journey(5){page=Page.Market,stage=3,coins=3};
+            Reset(j);
+            Call("Update");
+            Spot("Pick",0,400);
+            var settings=InputSystem.settings;
+            var oldFocus=settings.editorInputBehaviorInPlayMode;
+            var background=settings.backgroundBehavior;
+            Touchscreen screen=null;
+            try
+            {
+                settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                screen=InputSystem.AddDevice<Touchscreen>();
+                float scale=Mathf.Min(Screen.width/1440f,Screen.height/900f);
+                var buy=new Vector2(Screen.width/2f-320*scale,Screen.height/2f+360*scale);
+                var start=interrupted?buy:buy-100*scale*Vector2.right;
+                InputSystem.QueueStateEvent(screen,new TouchState{touchId=1,position=start,phase=UnityEngine.InputSystem.TouchPhase.Began});
+                if(interrupted)
+                {
+                    InputSystem.Update();
+                    Call("Update");
+                    Assert.True(screen.primaryTouch.press.isPressed);
+                    Assert.AreEqual(buy,screen.primaryTouch.position.ReadValue());
+                }
+                var end=interrupted?UnityEngine.InputSystem.TouchPhase.Canceled:UnityEngine.InputSystem.TouchPhase.Ended;
+                InputSystem.QueueStateEvent(screen,new TouchState{touchId=1,position=buy,phase=end});
+                InputSystem.Update();
+                Call("Update");
+                Assert.AreEqual(3,j.coins);
+                Assert.IsEmpty(j.box);
+                Assert.AreEqual(Page.Market,j.page);
+                InputSystem.QueueStateEvent(screen,new TouchState{touchId=2,position=buy,phase=UnityEngine.InputSystem.TouchPhase.Began});
+                InputSystem.Update();
+                Call("Update");
+                Assert.True(screen.primaryTouch.press.wasPressedThisFrame,"Missing intentional tap");
+                Assert.AreEqual(1,Get<IList>("spots").Count,"Market hit area lost");
+                Assert.That(Get<Vector2>("pointer").x,Is.EqualTo(400).Within(1));
+                InputSystem.QueueStateEvent(screen,new TouchState{touchId=2,position=buy,phase=UnityEngine.InputSystem.TouchPhase.Ended});
+                InputSystem.Update();
+                Call("Update");
+                Assert.True(screen.primaryTouch.press.wasReleasedThisFrame);
+                Assert.AreEqual(0,j.coins,"A deliberate purchase must still work");
+                Assert.AreEqual(1,j.box.Count);
+            }
+            finally
+            {
+                if(screen!=null) InputSystem.RemoveDevice(screen);
+                settings.backgroundBehavior=background;
+                settings.editorInputBehaviorInPlayMode=oldFocus;
+            }
+        }
+
+        string Lesson() => (string)Call("LessonText");
+
+        [Test]
+        public void StepsFollowRealMovesAndCanBeSkippedAndReopened()
+        {
+            var j=new Journey(608);
+            j.Enter();
+            j.battle.dice=new[]{2,6,0,0,0,0};
+            Reset(j);
+            Call("TickBattle",.5f);
+            string start=JsonUtility.ToJson(j.battle);
+            StringAssert.Contains("Лягушку",Lesson());
+            Click("Ally");
+            StringAssert.Contains("кубик",Lesson());
+            Click("Card");
+            Assert.AreEqual(start,JsonUtility.ToJson(j.battle));
+            Click("SkipTips");
+            Assert.IsNull(Lesson());
+            Reset(Get<ChapterSave>("file").Load());
+            Assert.IsNull(Lesson());
+            Click("Manual");
+            Click("ReplayTips");
+            Assert.False(Get<bool>("manual"));
+            StringAssert.Contains("Лягушку",Lesson());
+            Click("Ally");
+            Click("Die");
+            StringAssert.Contains("Пружинку",Lesson());
+            StringAssert.Contains("сгиб",Lesson());
+            Click("Card");
+            Assert.IsNull(Lesson());
+            Call("TickBattle",1f);
+            StringAssert.Contains("+2",Lesson());
+            Click("Die",1);
+            Click("Card");
+            Assert.AreEqual(3,Get<Journey>("run").battle.foes[0].hp);
+            Assert.IsNull(Lesson());
+        }
+
+        [Test]
+        public void NoFoldOnHighFacesOrTargetHintWithOneFoe()
+        {
+            var j=new Journey(608);
+            j.Enter();
+            j.battle.dice=new[]{5,6,0,0,0,0};
+            Reset(j);
+            Click("Ally");
+            Click("Die");
+            StringAssert.Contains("Пружинку",Lesson());
+            StringAssert.DoesNotContain("сгиб",Lesson());
+            Click("Card");
+            Call("TickBattle",1f);
+            Assert.IsNull(Lesson());
+        }
+
+        [Test]
+        public void TargetPracticeAndUsableScissorsRespectTheNextChoice()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            b.dice=new[]{2,5,3,5,0,0};
+            Reset(j);
+            StringAssert.Contains("прицел",Lesson());
+            Click("Foe",2);
+            Click("Ally");
+            Click("Die",1);
+            StringAssert.Contains("Ножницы",Lesson());
+            Click("Card",2);
+            Call("TickBattle",.26f);
+            StringAssert.Contains("новый кубик 3",Lesson());
+            Click("Die",1);
+            Assert.AreEqual(1,Get<int>("die"));
+            Click("Card");
+            Call("TickBattle",1f);
+            Click("Foe",1);
+            Assert.AreEqual(1,b.priority);
+            Click("Foe",1);
+            Assert.AreEqual(-1,b.priority);
+            Assert.IsNull(Lesson());
+
+            var next=Get<ChapterSave>("file").Load();
+            next.page=Page.Map;
+            next.stage++;
+            next.Enter();
+            Reset(next);
+            Assert.IsNull(Lesson(),"Let the player pick and clear a target independently");
+            Click("Foe",1);Click("Foe");Click("Foe");
+            Assert.AreEqual(-1,next.battle.priority);
+        }
+
+        [Test]
+        public void ScissorsTipOnlyAppearsWithAFreeSlotAndLegalDie()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            Reset(j);
+            Click("Foe");
+            Click("Ally");
+            b.dice=new[]{6,5,4,5,4,4};
+            Assert.IsNull(Lesson());
+            b.dice=new[]{1,1,2,3,0,0};
+            Click("Die",2);
+            StringAssert.DoesNotContain("Ножницы",Lesson()??"");
+        }
+
         [UnitySetUp]
         public IEnumerator LoadScene()
         {
@@ -72,8 +528,273 @@ namespace Origami.PlayTests
         {
             if (game) game.enabled=false;
             if (path==null) return;
-            foreach (var suffix in new[]{"",".tmp",".bak",".rgba"})
+            foreach (var suffix in new[]{"",".tmp",".bak",".rgba",".rgba.tmp",".rgba.bak",".rgba.sheet",".rgba.sheet.tmp"})
                 if (File.Exists(path+suffix)) File.Delete(path+suffix);
+        }
+
+        [TestCase(Item.Stamp,3)]
+        [TestCase(Item.Scissors,6)]
+        public void DuplicateThreesAvoidParkedDiceAndIgnoreTheSourceEdge(Item item,int face)
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(item);
+            b.dice=new[]{2,face,3,5,0,0};
+            Reset(j);
+            Call("TickBattle",.5f);
+            Call("ParkDie",1,new Vector2(1440,900));
+            Call("ParkDie",3,new Vector2(1197,630));
+            var pos=Get<Vector2[]>("places");
+            Assert.AreEqual(new Vector2(1404,864),pos[1]);
+            Click("Ally");Click("Die",1);Click("Card",2);
+            CollectionAssert.AreEqual(new[]{2,3,3,5,3,0},b.dice);
+            foreach(int i in new[]{1,4})
+            {
+                Assert.Greater(Get<float[]>("birth")[i],0);
+                Assert.That(pos[i].x,Is.InRange(36,1404));
+                Assert.That(pos[i].y,Is.InRange(36,864));
+                for(int n=0;n<5;n++) if(n!=i)
+                    Assert.False(((Rect)Call("DieRect",i)).Overlaps((Rect)Call("DieRect",n)));
+            }
+            Assert.Zero(Get<float[]>("birth")[2]);
+            Assert.AreEqual(new Vector2(1197,630),pos[3]);
+            Click("Die",4);Click("Card");
+            CollectionAssert.AreEqual(new[]{2,3,3,5,0,0},b.dice);
+        }
+
+        [TestCase(Item.Pencil)]
+        [TestCase(Item.Pinwheel)]
+        [TestCase(Item.Spring)]
+        public void TransformTouchesOnlyItsOriginalSlot(Item item)
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(item);
+            b.dice[0]=3;
+            Reset(j);
+            Call("TickBattle",.5f);
+            Call("ParkDie",0,new Vector2(127,277));
+            var pos=(Vector2[])Get<Vector2[]>("places").Clone();
+            var expected=b.Preview(new Move(b.revision,0,2,0,b.DefaultTarget));
+            Click("Ally");Click("Die");Click("Card",2);
+            Assert.AreEqual(JsonUtility.ToJson(expected),JsonUtility.ToJson(b));
+            CollectionAssert.AreEqual(pos,Get<Vector2[]>("places"));
+            var timers=Get<float[]>("tumble");
+            Assert.Greater(timers[0],0);
+            for(int i=1;i<6;i++) Assert.Zero(timers[i]);
+        }
+
+        [Test]
+        public void FeedbackReportsOnlyEffectiveHealingAndIndividualGroupResults()
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[1].Learn(Item.Patch);
+            b.heroes[0].hp--;
+            b.heroes[0].blot=3;
+            b.foes[0].shield=1;
+            b.foes[1].shield=4;
+            b.foes[2].hp=2;
+            Reset(j);
+            Click("Ally",1);Click("Die",1);Click("Card",1);Click("Ally",0);
+            Assert.AreEqual(1,Get<int>("affected"));
+            StringAssert.StartsWith("+1",Get<string[]>("floats")[0]);
+            Assert.AreEqual(0,b.heroes[0].blot);
+            Call("TickBattle",.6f);
+            Click("Ally",2);Click("Die",0);Click("Card",0);
+            Assert.AreEqual(56,Get<int>("affected"));
+            var before=Get<Battle>("hitBefore");
+            Assert.AreEqual(3,before.foes[0].hp-b.foes[0].hp);
+            Assert.AreEqual(0,before.foes[1].hp-b.foes[1].hp);
+            Assert.AreEqual(0,b.foes[1].shield);
+            Assert.AreEqual(2,before.foes[2].hp-b.foes[2].hp);
+        }
+
+        [TestCase("keyboard")]
+        [TestCase("gamepad")]
+        [TestCase("touch")]
+        public void InputDevicesCanInspectReturnSplitAndChooseTheNewDie(string device)
+        {
+            var j=Crowd();
+            var b=j.battle;
+            b.heroes[0].Learn(Item.Scissors);
+            b.dice=new[]{2,5,3,5,0,0};
+            b.foes[1].shield=2;
+            Reset(j);
+            Call("TickBattle",.5f);
+            var settings=InputSystem.settings;
+            var focus=settings.editorInputBehaviorInPlayMode;
+            var background=settings.backgroundBehavior;
+            Call("Update"); // Populate the camera layout before injecting the first hit area.
+            Keyboard keys=null;
+            Gamepad pad=null;
+            Touchscreen screen=null;
+            try
+            {
+                settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                if(device=="keyboard") keys=InputSystem.AddDevice<Keyboard>();
+                if(device=="gamepad") pad=InputSystem.AddDevice<Gamepad>();
+                if(device=="touch") screen=InputSystem.AddDevice<Touchscreen>();
+                void Step()
+                {
+                    InputSystem.Update();
+                    Call("Update");
+                }
+                void Push(GamepadButton button)
+                {
+                    InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+                    Step();
+                    InputSystem.QueueStateEvent(pad,new GamepadState());
+                    Step();
+                }
+                void Choose(string cmd,int n,Key key)
+                {
+                    if(keys!=null)
+                    {
+                        InputSystem.QueueStateEvent(keys,new KeyboardState(key));
+                        Step();
+                        InputSystem.QueueStateEvent(keys,new KeyboardState());
+                        Step();
+                    }
+                    else
+                    {
+                        Spot(cmd,n,400);
+                        if(pad!=null)
+                        {
+                            Push(GamepadButton.DpadRight);
+                            Push(GamepadButton.South);
+                        }
+                        else
+                        {
+                            var scale=Mathf.Min(Screen.width/1440f,Screen.height/900f);
+                            var p=new Vector2(Screen.width/2f-320*scale,Screen.height/2f+360*scale);
+                            InputSystem.QueueStateEvent(screen,new TouchState{touchId=1,position=p,phase=UnityEngine.InputSystem.TouchPhase.Began});
+                            Step();
+                            InputSystem.QueueStateEvent(screen,new TouchState{touchId=1,position=p,phase=UnityEngine.InputSystem.TouchPhase.Ended});
+                            Step();
+                        }
+                    }
+                }
+                Choose("Ally",0,Key.E);
+                Assert.AreEqual(0,Get<int>("focus"),device+" hero");
+                Choose("Foe",1,Key.F2);
+                Assert.AreEqual(1,b.priority,device+" priority");
+                Choose("Die",1,Key.Digit2);
+                Choose("InspectFoe",1,Key.I);
+                Assert.AreEqual(1,Get<int>("inspecting"));
+                Choose("Return",0,Key.I);
+                Assert.AreEqual(-1,Get<int>("inspecting"));
+                Assert.AreEqual(1,Get<int>("die"));
+                Choose("Card",2,Key.S);
+                CollectionAssert.AreEqual(new[]{2,3,3,5,2,0},b.dice);
+                Choose("Die",1,Key.Digit2);
+                Choose("Card",0,Key.A);
+                CollectionAssert.AreEqual(new[]{2,0,3,5,2,0},b.dice);
+                Assert.AreEqual(1,b.priority);
+                Assert.AreEqual(b.foes[1].max-1,b.foes[1].hp);
+                Assert.Zero(b.foes[1].shield);
+            }
+            finally
+            {
+                if(keys!=null) InputSystem.RemoveDevice(keys);
+                if(pad!=null) InputSystem.RemoveDevice(pad);
+                if(screen!=null) InputSystem.RemoveDevice(screen);
+                settings.backgroundBehavior=background;
+                settings.editorInputBehaviorInPlayMode=focus;
+            }
+        }
+
+        [TestCase(3,0)]
+        [TestCase(5,1)]
+        public void ShopPersistsOnePurchaseAndBlocksDoubleClick(int balance,int choice)
+        {
+            var j=new Journey(5){page=Page.Market,stage=3,coins=balance};
+            Reset(j);
+            var expected=j.Offer(choice);
+            Click("Pick",choice);
+            Assert.AreEqual(balance-3,j.coins);
+            Assert.AreEqual(1,j.box.Count);
+            Assert.AreEqual(Page.Map,j.page);
+            Assert.AreEqual(expected,j.box[0].id);
+            Assert.Greater(Get<float>("checkout"),0);
+            Click("Pick",choice);
+            Click("Pick",1-choice);
+            Assert.AreEqual(balance-3,j.coins);
+            Assert.AreEqual(1,j.box.Count);
+            var loaded=Get<ChapterSave>("file").Load();
+            Assert.AreEqual(JsonUtility.ToJson(j),JsonUtility.ToJson(loaded));
+            Reset(loaded);
+            Assert.Zero(Get<float>("checkout"));
+        }
+
+        [Test]
+        public void InsufficientFundsAndLeavingTheMarketKeepTheBackpack()
+        {
+            var j=new Journey(5){page=Page.Market,stage=3,coins=2};
+            Reset(j);
+            var before=JsonUtility.ToJson(j);
+            Click("Pick",1);
+            Assert.AreEqual(before,JsonUtility.ToJson(j));
+            Click("Pick",2);
+            Assert.AreEqual(Page.Map,j.page);
+            Assert.AreEqual(2,j.coins);
+            Assert.IsEmpty(j.box);
+            Assert.AreEqual(3,j.stage);
+            Assert.AreEqual(Page.Map,Get<ChapterSave>("file").Load().page);
+        }
+
+        [Test]
+        public void LevelsWaitForEachHeroAndKeepTheSavedForkWhenSlotsAreFull()
+        {
+            var j=new Journey(7){stage=3};
+            var frog=j.party[0];
+            frog.Learn(Item.Pinwheel);
+            frog.Learn(Item.Scissors);
+            var turtle=new Figure(Kind.Turtle);
+            j.party.Add(turtle);
+            Assert.True(j.Enter());
+            Reset(j);
+            foreach(var e in j.battle.foes) e.hp=0;
+            Call("TickBattle",.85f);
+            Assert.AreEqual(Page.Fork,j.page);
+            Assert.AreEqual(4,j.stage);
+            Assert.AreEqual(2,j.coins);
+            Assert.AreEqual(2,frog.level);
+            Assert.AreEqual(2,turtle.level);
+            Assert.AreEqual(-1,frog.kit[^1].slot);
+            Assert.AreEqual(1,turtle.kit[^1].slot);
+            Assert.AreEqual(2,Get<int>("openingCount"));
+            Assert.AreEqual(0,Get<int>("openingIndex"));
+            string after=JsonUtility.ToJson(j);
+            Click("Level");
+            Assert.AreEqual(1,Get<int>("openingIndex"));
+            Click("Level");
+            Assert.Zero(Get<int>("openingCount"));
+            Assert.AreEqual(after,JsonUtility.ToJson(Get<ChapterSave>("file").Load()));
+            Assert.AreEqual(after,JsonUtility.ToJson(j));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PendingExperienceOpensThePersonalCardOnRecovery(bool letter)
+        {
+            var j=new Journey(15){stage=2,page=letter?Page.Event:Page.Fork};
+            var frog=j.party[0];
+            frog.hp=0;
+            frog.active=false;
+            frog.pendingXp=2;
+            j.party.Add(new Figure(Kind.Turtle));
+            Reset(j);
+            Click(letter?"Letter":"Fork",0);
+            Assert.AreEqual(Page.Map,j.page);
+            Assert.AreEqual(1,Get<int>("openingCount"));
+            Assert.AreEqual(2,frog.level);
+            Assert.Zero(frog.pendingXp);
+            Assert.AreEqual(Item.Tongue,frog.At(1).id);
+            Call("Back");
+            Assert.AreEqual(0,Get<int>("openingCount"));
+            Assert.False(Get<bool>("pause"));
         }
 
         [Test]
@@ -121,7 +842,7 @@ namespace Origami.PlayTests
             Assert.AreEqual(2,f.blot);
             Assert.AreEqual(0,f.shield);
             StringAssert.Contains("−3",Get<string[]>("floats")[3]);
-            StringAssert.Contains("Клякса 2",Get<string[]>("floats")[3]);
+            StringAssert.Contains("Клякса −1",Get<string[]>("floats")[3]);
             Assert.AreEqual(8,Get<int>("affected"));
             Assert.Greater(Get<float>("impact"),0);
         }
@@ -483,6 +1204,51 @@ namespace Origami.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator FailedPortraitWriteKeepsTheWorkshopAndPreviousArtwork()
+        {
+            var j=new Journey(72);
+            string portrait=path+".rgba", sheet=portrait+".sheet";
+            Set("portraitPath",portrait);
+            var prior=new byte[]{4,5,6};
+            File.WriteAllBytes(portrait,prior);
+            File.WriteAllBytes(sheet,prior);
+            var previous=Get<Texture2D>("madeFrog");
+            Reset(j); Click("Desk");
+            yield return WaitForTransition();
+            var desk=UnityEngine.Object.FindFirstObjectByType<FrogWorkshop>();
+            desk.StartFrog();
+            for(int i=0;i<FrogWorkshop.StepCount;i++) desk.CommitCurrentStepImmediately();
+            yield return new WaitForSecondsRealtime(.65f);
+            var painted=desk.InkSurfaces.Texture(true).GetRawTextureData();
+
+            foreach(var blocked in new[]{sheet+".tmp",sheet})
+            {
+                if(blocked==sheet) File.Delete(sheet);
+                Directory.CreateDirectory(blocked);
+                try
+                {
+                    DeskClick(desk,120,140);
+                    yield return WaitForTransition();
+                    Assert.True(desk && desk.Finished,"Keep the finished sheet on the table after an I/O failure");
+                    Assert.AreSame(j,Get<Journey>("run"));
+                    Assert.AreSame(previous,Get<Texture2D>("madeFrog"));
+                    CollectionAssert.AreEqual(prior,File.ReadAllBytes(portrait));
+                    if(blocked!=sheet) CollectionAssert.AreEqual(prior,File.ReadAllBytes(sheet));
+                    Assert.True(System.Linq.Enumerable.SequenceEqual(painted,desk.InkSurfaces.Texture(true).GetRawTextureData()));
+                }
+                finally { Directory.Delete(blocked); }
+            }
+
+            File.WriteAllBytes(sheet,prior);
+            DeskClick(desk,120,140);
+            yield return WaitForTransition();
+            Assert.IsFalse(SceneManager.GetSceneByName("FrogWorkshop").isLoaded);
+            Assert.AreEqual(painted.Length,new FileInfo(portrait).Length);
+            Assert.AreEqual(2*painted.Length,new FileInfo(sheet).Length);
+            Assert.False(File.Exists(portrait+".tmp") || File.Exists(sheet+".tmp"));
+        }
+
+        [UnityTest]
         public IEnumerator FinishedFrogReturnsToMapWithPortrait()
         {
             var j=new Journey(72);
@@ -495,6 +1261,14 @@ namespace Origami.PlayTests
             yield return new WaitForSecondsRealtime(.65f);
             DeskClick(desk,190,90);
             Assert.False(desk.InkSurfaces.EyesEnabled);
+            var front=new Color32(226,31,34,255);
+            var back=new Color32(30,85,220,255);
+            foreach(bool face in new[]{true,false})
+                desk.InkSurfaces.Stroke(face,new Vector2(.42f,.5f),new Vector2(.58f,.5f),
+                    PaperInk.Tool.Marker,face?front:back,2);
+            desk.InkSurfaces.Apply();
+            var frontBytes=desk.InkSurfaces.Texture(true).GetPixels32();
+            var backBytes=desk.InkSurfaces.Texture(false).GetPixels32();
             DeskClick(desk,120,193);
             yield return null;
             Assert.True(desk && desk.CanAdjustView,"The standalone table must not replace the chapter");
@@ -505,6 +1279,51 @@ namespace Origami.PlayTests
             Assert.IsFalse(SceneManager.GetSceneByName("FrogWorkshop").isLoaded);
             Assert.AreEqual(384*384*4,new FileInfo(path+".rgba").Length);
             Assert.True(Array.Exists(Get<Texture2D>("madeFrog").GetPixels32(),p=>p.a>100));
+            Assert.AreEqual(4*(frontBytes.Length+backBytes.Length),new FileInfo(path+".rgba.sheet").Length);
+            Click("Enter");
+            yield return null;
+            var materials=Get<Material[]>("frogPaper");
+            foreach(int i in new[]{0,1})
+            {
+                var texture=(Texture2D)materials[i].mainTexture;
+                var raw=i==0?frontBytes:backBytes;
+                var painted=texture.GetPixels32(0);
+                Assert.True(System.Linq.Enumerable.SequenceEqual(raw,painted));
+            }
+            var actor=Get<Transform[]>("actors")[0];
+            var paper=actor.Find("Лист из мастерской");
+            Assert.IsTrue(paper && paper.childCount>8);
+            Assert.IsEmpty(paper.GetComponentsInChildren<MeshCollider>());
+            float lowest=0;
+            foreach(var part in paper.GetComponentsInChildren<MeshFilter>())
+                foreach(var vertex in part.sharedMesh.vertices)
+                {
+                    Vector2 screen=game.lens.WorldToScreenPoint(part.transform.TransformPoint(vertex));
+                    lowest=Mathf.Max(lowest,((Vector2)Call("MousePoint",screen)).y);
+                }
+            Assert.That(Get<Rect[]>("units")[0].yMax-lowest,Is.GreaterThan(3),"Leave room for the name highlight under the nearest foot");
+            var ply=paper.GetComponentInChildren<MeshFilter>().sharedMesh.bounds.size.y;
+            Assert.That(ply,Is.EqualTo(FrogPaper.LayerGap).Within(1e-8f),"Gaps between plies shimmer in close-ups");
+            var skin=paper.GetComponentInChildren<MeshRenderer>().sharedMaterials;
+            Assert.AreSame(skin[2],skin[3],"Both halves of a cut edge show the same paper core");
+            Assert.AreNotSame(skin[0],skin[2]);
+            Assert.AreNotSame(skin[1],skin[2]);
+            var press=Get<Action<float>>("pressFrog");
+            var point=paper.GetChild(0);
+            var before=point.localRotation;
+            press(1);
+            press(0);
+            Assert.That(Quaternion.Angle(before,point.localRotation),Is.LessThan(.1f));
+
+            Reset(new Journey(72));
+            yield return null;
+            Reset(Crowd());
+            yield return null;
+            var again=Get<Transform[]>("actors")[0];
+            var folded=again.Find("Лист из мастерской");
+            Assert.IsTrue(folded);
+            foreach(var part in again.GetComponentsInChildren<MeshRenderer>())
+                Assert.True(!part.enabled || part.transform.IsChildOf(folded),"Second battle shows original "+part.name);
         }
 
         [UnityTest]

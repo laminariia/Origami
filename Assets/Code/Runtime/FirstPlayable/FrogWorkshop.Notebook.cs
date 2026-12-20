@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -85,7 +86,7 @@ namespace Origami.Runtime.FirstPlayable
                     overlayKeyFrame=Time.frameCount;
                     pendingOverlayKey=KeyCode.None;
                     focus=NameBox;
-                    Sound(tick);
+                    Sound(Fx.Tap);
                     return;
                 }
                 ShowEntries(false);
@@ -125,7 +126,7 @@ namespace Origami.Runtime.FirstPlayable
             firstRow=0;
             SelectPiece(entries.Count==0?-1:0);
             focus=selected<0?CloseBook:BookRow(0);
-            Sound(tick);
+            Sound(saved?Fx.Equip:Fx.Page);
         }
 
         void NamingKeys(KeyCode action,bool back)
@@ -245,6 +246,7 @@ namespace Origami.Runtime.FirstPlayable
 
         void JournalError(Exception error)
         {
+            Sound(Fx.Reject);
             Debug.LogWarning("Блокнот: "+error.Message);
             if(naming){saveFailed=true;return;}
             notice="Не удалось обновить блокнот. Проверь место на диске.";
@@ -254,6 +256,7 @@ namespace Origami.Runtime.FirstPlayable
         void CloseNotebook()
         {
             journal=deletePrompt=dragRail=false;
+            Sound(Fx.Page);
             focus=openedBySave?SaveButton:NotebookButton;
             Hover(null);
         }
@@ -273,18 +276,18 @@ namespace Origami.Runtime.FirstPlayable
                     entries.RemoveAt(selected);
                     SelectPiece(Mathf.Min(selected,entries.Count-1));
                     focus=selected<0?CloseBook:BookRow(selected-firstRow*Columns);
-                    Sound(tick);
+                    Sound(Fx.Clear);
                 }
                 return;
             }
             if(CloseBook.Contains(point)){CloseNotebook();return;}
             if(MaxFirst>0&&Rail.Contains(point)){dragRail=true;ScrollRail(point);return;}
             for(int i=0;i<prints.Length&&firstRow*Columns+i<entries.Count;i++)
-                if(BookRow(i).Contains(point)){SelectPiece(firstRow*Columns+i);focus=BookRow(i);Sound(tick);return;}
+                if(BookRow(i).Contains(point)){SelectPiece(firstRow*Columns+i);focus=BookRow(i);Sound(Fx.Tap);return;}
             if(selected<0)return;
             if(Trash.Contains(point)){deletePrompt=true;focus=CancelDelete;return;}
             if(!SquadButton.Contains(point))return;
-            try {SelectedPiece.ToggleSquad();Sound(tick);focus=SquadButton;}
+            try {SelectedPiece.ToggleSquad();Sound(Fx.Equip);focus=SquadButton;}
             catch(IOException e){JournalError(e);}
             catch(UnauthorizedAccessException e){JournalError(e);}
         }
@@ -402,6 +405,13 @@ namespace Origami.Runtime.FirstPlayable
         float leaveDeadline;
         string LeaveLabel => ReturnToChapter==null ? "Выйти из мастерской" :
             Finished ? "Взять в отряд" : Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
+
+        internal void RetryChapterReturn()
+        {
+            leaving=false;
+            notice="Не удалось сохранить Лягушку. Попробуй ещё раз.";
+            noticeUntil=Time.unscaledTime+5;
+        }
 
         void LeaveWorkshop()
         {

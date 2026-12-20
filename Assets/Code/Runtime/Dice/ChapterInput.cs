@@ -11,7 +11,7 @@ namespace Origami.Runtime.Dice
         enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
             Settings, WindowMode, Resolution, ApplyDisplay,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
-            Die, Card, Ally, Foe, Shift, Overview, Reroll, End, Speed, Cancel, Retry, Back, Pack }
+            Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
         readonly struct Spot
         {
             public readonly Rect rect;
@@ -29,6 +29,8 @@ namespace Origami.Runtime.Dice
         void Add(Rect rect,Cmd action,int id=0,Piece piece=null) => spots.Add(new Spot(rect,action,id,piece));
         bool Dragging => pressed.cmd==Cmd.Die && Vector2.SqrMagnitude(pointer-origin)>64;
         int pressVersion;
+        int inspecting=-1;
+        Vector2 grabOffset;
         void Pointer(Vector2 at,bool down,bool up,bool cancel)
         {
             pointer=at;
@@ -37,6 +39,13 @@ namespace Origami.Runtime.Dice
             {
                 pressed=Hit(at);
                 origin=at;
+                if (pressed.cmd==Cmd.Die)
+                {
+                    grabOffset=pressed.rect.center-at;
+                    RaiseDie(pressed.id);
+                    birth[pressed.id]=tumble[pressed.id]=0;
+                    Sound(Cue.Pick);
+                }
                 pressVersion=Field?.revision??-1;
             }
             if (!up) return;
@@ -62,16 +71,37 @@ namespace Origami.Runtime.Dice
                     Activate(here.id,-1,at);
                 }
                 else if (InFight && here.cmd==Cmd.Reroll) { die=start.id; Reroll(); }
-                else CancelAim();
+                else if (InFight && !Field.enemy && !Field.Done)
+                {
+                    ParkDie(start.id,at+grabOffset);
+                    die=pending=-1;
+                    previewKey=null;
+                    Sound(Cue.Drop);
+                }
                 return;
             }
-            if (start.cmd==here.cmd && start.id==here.id && start.piece==here.piece) Dispatch(here);
+            // The die may have landed between press and release. Keep its identity.
+            if(start.cmd==Cmd.Die)
+            {
+                if(!InFight || Field.enemy || Field.Done || inspecting>=0 || pause || manual || settings) return;
+                here=start;
+            }
+            else if(start.cmd!=here.cmd || start.id!=here.id || start.piece!=here.piece) return;
+            if (start.cmd==Cmd.Die && start.id==die)
+            {
+                int next=UnderDie(die,at);
+                if(next!=die)
+                {
+                    System.Array.Copy(layers,0,layers,1,layers.Length-1);
+                    layers[0]=die;
+                    here=new Spot(DieRect(next),Cmd.Die,next);
+                }
+            }
+            Dispatch(here);
         }
 
-        void Keys()
+        void Keys(Keyboard k,Gamepad pad)
         {
-            var k=Keyboard.current;
-            var pad=Gamepad.current;
             if (k?.escapeKey.wasPressedThisFrame==true || pad?.buttonEast.wasPressedThisFrame==true)
             { Back();return; }
             if (pad!=null)
@@ -81,11 +111,49 @@ namespace Origami.Runtime.Dice
                 if (pad.dpad.left.wasPressedThisFrame || pad.dpad.up.wasPressedThisFrame) Cycle(-1);
                 if (pad.buttonSouth.wasPressedThisFrame && padSpot>=0 && padSpot<spots.Count) { Dispatch(spots[padSpot]);return; }
             }
+            if(ShowingLevel && (k?.spaceKey.wasPressedThisFrame==true || k?.enterKey.wasPressedThisFrame==true))
+            { NextLevel(); return; }
+            if(ShowingShop && ShopKeys(k)) return;
+            if(k!=null)
+            {
+                if(k.upArrowKey.wasPressedThisFrame) { Cycle(-1); return; }
+                if(k.downArrowKey.wasPressedThisFrame || !InFight && k.tabKey.wasPressedThisFrame) { Cycle(1); return; }
+                if(k.enterKey.wasPressedThisFrame && padSpot>=0 && padSpot<spots.Count)
+                { Dispatch(spots[padSpot]); return; }
+            }
             if (settings || pause || confirm || manual || !InFight || Field.enemy || Field.Done) return;
+            if (k?.tabKey.wasPressedThisFrame==true) { inspecting=-1; Focus(-1); return; }
+            if (k?.iKey.wasPressedThisFrame==true)
+            {
+                Dispatch(inspecting>=0?new Spot(default,Cmd.Return):new Spot(default,Cmd.InspectFoe,Field.DefaultTarget));
+                return;
+            }
+            if(inspecting>=0)
+            {
+                int count=Field.foes.Length;
+                if(k?.leftArrowKey.wasPressedThisFrame==true || pad?.leftShoulder.wasPressedThisFrame==true)
+                    Dispatch(new Spot(default,Cmd.InspectFoe,(inspecting+count-1)%count));
+                if(k?.rightArrowKey.wasPressedThisFrame==true || pad?.rightShoulder.wasPressedThisFrame==true)
+                    Dispatch(new Spot(default,Cmd.InspectFoe,(inspecting+1)%count));
+                return;
+            }
             if (k?.leftArrowKey.wasPressedThisFrame==true || k?.qKey.wasPressedThisFrame==true || pad?.leftShoulder.wasPressedThisFrame==true) Shift(-1);
             if (k?.rightArrowKey.wasPressedThisFrame==true || k?.eKey.wasPressedThisFrame==true || pad?.rightShoulder.wasPressedThisFrame==true) Shift(1);
             if (k==null) return;
-            if (k.tabKey.wasPressedThisFrame) Focus(-1);
+            for(int i=0;i<Field.foes.Length;i++)
+                if(k[(Key)((int)Key.F1+i)].wasPressedThisFrame && Field.foes[i].Alive)
+                { Dispatch(new Spot(default,Cmd.Foe,i));return; }
+            if(focus>=0)
+            {
+                int at=k.aKey.wasPressedThisFrame?0:k.zKey.wasPressedThisFrame?1:
+                    k.sKey.wasPressedThisFrame?2:k.xKey.wasPressedThisFrame?3:-1;
+                if(at>=0)
+                {
+                    var item=Field.heroes[focus].At(at);
+                    if(item!=null) Activate(item.slot);
+                    return;
+                }
+            }
             if (k.spaceKey.wasPressedThisFrame) { EndPlayer();return; }
             if (k.rKey.wasPressedThisFrame) Reroll();
             for (int i=0;i<6;i++)
@@ -107,9 +175,12 @@ namespace Origami.Runtime.Dice
             if (settings) settings=false;
             else if (manual) manual=false;
             else if (pause || confirm) { pause=confirm=false; }
+            else if (ShowingLevel) NextLevel();
+            else if (ShowingShop) { Dispatch(new Spot(default,Cmd.Pick,2));return; }
             else if (wardrobe && chosen!=null) chosen=null;
             else if (wardrobe) wardrobe=false;
             else if (!title && run?.page==Page.Upgrade) { Dispatch(new Spot(default,Cmd.Pack));return; }
+            else if (InFight && inspecting>=0) inspecting=-1;
             else if (InFight && (die>=0 || pending>=0 || held>=0)) CancelAim();
             else if (InFight && focus>=0 && !Field.enemy) Focus(-1);
             else if (!title) pause=true;
@@ -120,7 +191,11 @@ namespace Origami.Runtime.Dice
         {
             int i=hit.id;
             bool changed=false;
-            Sound(0);
+            if (hit.cmd!=Cmd.Die && hit.cmd!=Cmd.Card && hit.cmd!=Cmd.Reroll &&
+                hit.cmd!=Cmd.InspectFoe && hit.cmd!=Cmd.Foe && hit.cmd!=Cmd.Ally &&
+                hit.cmd!=Cmd.Quiet && hit.cmd!=Cmd.Fold && hit.cmd!=Cmd.Enter &&
+                hit.cmd!=Cmd.Pick && hit.cmd!=Cmd.Level && hit.cmd!=Cmd.Improve)
+                Sound(hit.cmd==Cmd.Fork || hit.cmd==Cmd.Manual || hit.cmd==Cmd.Team || hit.cmd==Cmd.Next?Cue.Page:Cue.Tap);
             switch (hit.cmd)
             {
                 case Cmd.New:
@@ -145,23 +220,37 @@ namespace Origami.Runtime.Dice
                     else pause=manual=confirm=false;
                     break;
                 case Cmd.Manual: manual=true; break;
+                case Cmd.SkipTips: run.lessons|=SkipGuidance; changed=true; break;
+                case Cmd.ReplayTips:
+                    run.lessons=0;
+                    pause=manual=false;
+                    notice=null;
+                    changed=true;
+                    break;
                 case Cmd.Title: title=true; pause=wardrobe=manual=false; break;
                 case Cmd.Quit: Application.Quit(); break;
                 case Cmd.Quiet:
-                    quiet=!quiet; PlayerPrefs.SetInt("Origami.Dice.Quiet",quiet?1:0); break;
+                    SetQuiet(!quiet); break;
                 case Cmd.Enter:
                     if (run.Enter()) { StartView(); changed=true; }
                     else Say(run.Blocked());
                     break;
-                case Cmd.Pick: changed=run.Take(i); break;
+                case Cmd.Pick: changed=ShopPick(i); break;
+                case Cmd.Level: NextLevel(); break;
                 case Cmd.Fork:
                     chosen=null;
+                    RememberLevels();
                     changed=run.Visit(i);
+                    if(changed) ShowLevels();
                     if (!changed) Say("Всё уже улучшено");
                     else if (run.page==Page.Upgrade) OpenPress();
                     break;
-                case Cmd.Letter: changed=run.Letter(i==0); break;
-                case Cmd.Fold: changed=run.FoldCrown(); Sound(5); break;
+                case Cmd.Letter:
+                    RememberLevels();
+                    changed=run.Letter(i==0);
+                    if(changed) ShowLevels();
+                    break;
+                case Cmd.Fold: changed=run.FoldCrown(); Sound(Cue.Fold); break;
                 case Cmd.More: changed=run.Continue(); break;
                 case Cmd.Team: wardrobe=true; chosen=null; RefreshPack(0); break;
                 case Cmd.Hero:
@@ -184,7 +273,7 @@ namespace Origami.Runtime.Dice
                     break;
                 case Cmd.Next: Scroll(i);break;
                 case Cmd.Improve:
-                    if (run.Improve(chosen)) { changed=true; chosen=null; Sound(5); }
+                    if (run.Improve(chosen)) { changed=true; chosen=null; Sound(Cue.Equip); }
                     break;
                 case Cmd.Back: wardrobe=false; chosen=null; break;
                 case Cmd.Pack: run.page=Page.Fork; chosen=null; changed=true; break;
@@ -192,10 +281,21 @@ namespace Origami.Runtime.Dice
                 case Cmd.Retry:
                     run.battle=null;run.page=Page.Map; chosen=null; changed=true;
                     break;
+                case Cmd.InspectFoe:
+                    if (InFight && !Field.enemy && !Field.Done && i>=0 && i<Field.foes.Length)
+                    {
+                        inspecting=i;
+                        notice=null;
+                        Sound(Cue.Inspect);
+                    }
+                    break;
+                case Cmd.Return: inspecting=-1; break;
                 case Cmd.Foe:
                     if (Battle.Valid(Field.foes,i))
                     {
                         Field.priority=Field.priority==i?-1:i;
+                        if(Field.Living(Field.foes)>1) run.lessons|=TriedAim;
+                        Sound(Field.priority<0?Cue.Clear:Cue.Target);
                         previewKey=null;
                         changed=true;
                     }
@@ -205,7 +305,7 @@ namespace Origami.Runtime.Dice
                     else Focus(i);
                     break;
                 case Cmd.Shift: Shift(i);break;
-                case Cmd.Overview: Focus(-1);break;
+                case Cmd.Overview: inspecting=-1; Focus(-1);break;
                 case Cmd.Die: SelectDie(i);break;
                 case Cmd.Card: Activate(i);break;
                 case Cmd.Reroll: Reroll();break;
@@ -229,25 +329,26 @@ namespace Origami.Runtime.Dice
                 padSpot=-1;
             }
         }
-        void StartView()
+        void StartView(bool newBattle=true)
         {
+            if(newBattle) Array.Clear(resultLife,0,resultLife.Length);
             CancelAim();
-            focus=-1;
+            focus=inspecting=splitResult=-1;
             pressed=default; spots.Clear();
             checkedField=null;
             aiMove=null; aiStep=0; aiTime=0;
-            impact=snap=cardOpen=0; rolling=.38f; resultTime=0;
-            poolSize=0;
+            impact=snap=resultTime=0;
+            ArrangeHand();
             lastAction="";
-            if (!Field.Done) Sound(1);
+            if (!Field.Done) Sound(Cue.Roll);
             if (Field.enemy) aiTime=.56f;
         }
         int focus=-1,die=-1,held=-1,pending=-1,heldSlot=-1;
-        float rolling,resultTime,impact,aiTime,cardOpen,snap;
+        float resultTime,impact,aiTime,snap,snapDuration;
         int actorFx=-1,affected,aiStep;
         Vector2 snapFrom,snapTo;
         int snapValue;
-        string lastAction="";
+        string lastAction="",windup="";
         Move? aiMove;
         void CancelAim()
         {
@@ -261,7 +362,8 @@ namespace Origami.Runtime.Dice
             if (pressed.cmd==Cmd.Card) pressed=default;
             pending=held=heldSlot=-1;
             previewKey=null;
-            focus=i;cardOpen=.13f;
+            focus=i;
+            if(i>=0) Sound(Cue.Select);
             notice=null;
         }
         void Shift(int dir)
@@ -280,13 +382,15 @@ namespace Origami.Runtime.Dice
             if (i==held) { CancelAim();return; }
             pending=-1;
             die=die==i?-1:i;
+            if(die==splitResult) splitResult=-1;
+            if(die>=0) RaiseDie(i);
             if (focus<0 && Field.Living(Field.heroes)==1) Shift(1);
         }
         void Reroll()
         {
             if (die>=0 && !Field.enemy && Field.Reroll(die,Field.revision))
             {
-                rolling=.26f; Sound(1);CancelAim();Save();
+                tumble[die]=.26f; birth[die]=0; Sound(Cue.Reroll);CancelAim();Save();
             }
             else Say("Выбери свободный кубик для переброса");
         }
@@ -312,7 +416,7 @@ namespace Origami.Runtime.Dice
                     CancelAim();return;
                 }
                 held=die; heldSlot=slot; die=-1; pending=-1;
-                Say("Теперь добавь второй кубик");return;
+                Sound(Cue.Socket); Say("Теперь добавь второй кубик");return;
             }
             var action=ForCard(slot,ally,die);
             string why=Field.Check(action);
@@ -320,7 +424,7 @@ namespace Origami.Runtime.Dice
             {
                 if (piece.Card.Aim==Aim.Friend && ally<0 && Field.Check(ForCard(slot,focus,die))==null)
                 { pending=slot; return; }
-                Say(why); CancelAim();return;
+                Sound(Cue.Reject); Say(why); CancelAim();return;
             }
             if (piece.Card.Aim==Aim.Friend && ally<0) return;
             ResolveMove(action);
@@ -335,22 +439,39 @@ namespace Origami.Runtime.Dice
             var before=b.Copy();
             var savedDie=DieRect(m.Die).center;
             if (!b.Play(m)) return;
+            if(impact>.66f) Contact(before);
             notice=null; CancelAim();
             actorFx=m.Actor+(b.enemy?3:0);
             snapValue=before.dice[m.Die];
             snapFrom=savedDie;
             snapTo=SocketRect(CardRect(m.Slot,c.Size),0,c.Cost).center;
-            if (b.dice[m.Die]>0) rolling=.21f;
-            snap=.15f;
+            playedSlot=m.Slot;
+            playedItem=c.Id;
+            if (!b.enemy)
+            {
+                TransformDice(before,m.Die,snapTo);
+                NoteLesson(m,c.Id);
+            }
+            snap=snapDuration=c.Id==Item.Scissors?.035f:c.Id==Item.Stamp?.06f:.12f;
             ShowChanges(before);
+            windup=before.Team[m.Actor].Name+"  ·  "+c.Name;
+            if(affected!=0 && (affected & (affected-1))==0)
+            {
+                int key=0;
+                while((affected & (1<<key))==0) key++;
+                windup+="   →   "+(key<3?before.heroes:before.foes)[key%3].Name;
+            }
             lastAction=b.Team[m.Actor].Name+"   /   "+c.Name+"     "+Describe(before,b,m,false);
-            Sound(Battle.Offensive(c.Aim)?3:c.Aim==Aim.Dice?2:4);
+            Sound(c.Id==Item.Scissors?Cue.Cut:c.Id==Item.Stamp?Cue.Stamp:
+                c.Id==Item.Pinwheel?Cue.Reroll:c.Charge>0 && b.Team[m.Actor].At(m.Slot).charge>0?Cue.Charge:Cue.Card);
             Save();
         }
 
         void ShowChanges(Battle before)
         {
             var b=Field;
+            StageChanges(before);
+            hitBefore=before;
             affected=0;
             for (int j=0;j<6;j++)
             {
@@ -370,8 +491,9 @@ namespace Origami.Runtime.Dice
         void ChangeTurn()
         {
             var before=Field.Copy();
+            if(impact>.66f) Contact(before);
             Field.End();
-            StartView();
+            StartView(false);
             actorFx=-1;
             ShowChanges(before);
             Save();
@@ -381,17 +503,24 @@ namespace Origami.Runtime.Dice
         {
             var b=Field;
             float step=dt*(b.enemy && fast?3:1);
-            rolling=Mathf.Max(0,rolling-step);
+            TickDice(step);
+            for(int i=0;i<resultLife.Length;i++) resultLife[i]=Mathf.Max(0,resultLife[i]-dt);
+            float previous=impact;
             impact=Mathf.Max(0,impact-step*1.9f);
+            if (previous>.66f && impact<=.66f) Contact(b);
             snap=Mathf.Max(0,snap-step);
-            cardOpen=Mathf.Max(0,cardOpen-dt);
             if (b.Done)
             {
                 resultTime+=step;
                 if (resultTime>=.8f)
                 {
-                    Sound(b.Won?5:3);
-                    run.Finish();
+                    Sound(b.Won?Cue.Victory:Cue.Defeat);
+                    RememberLevels();
+                    if(run.Finish() && b.Won)
+                    {
+                        Sound(Cue.Coins);
+                        ShowLevels();
+                    }
                     Save();
                     spots.Clear();
                 }
@@ -410,14 +539,14 @@ namespace Origami.Runtime.Dice
                     {
                         b.Reroll(index,b.revision);
                         lastAction="Противник перебрасывает кубик";
-                        aiTime=.5f;rolling=.32f;Sound(1);Save();return;
+                        aiTime=.5f;tumble[index]=.32f;Sound(Cue.Reroll);Save();return;
                     }
                     ChangeTurn();
                     return;
                 }
-                aiStep=1;aiTime=.42f; Sound(0);
+                aiStep=1;aiTime=.42f; Sound(Cue.Select);
             }
-            else if (aiStep==1) { aiStep=2;aiTime=.29f;Sound(2); }
+            else if (aiStep==1) { aiStep=2;aiTime=.29f;Sound(Cue.Pick); }
             else if (aiStep==2) { aiStep=3;aiTime=.4f; }
             else
             {

@@ -33,6 +33,11 @@ namespace Origami.Runtime.Dice
         IEnumerator Shot(string name)
         {
             yield return new WaitForEndOfFrame();
+            CaptureShot(name);
+        }
+
+        void CaptureShot(string name)
+        {
             int w=Screen.width,h=Screen.height;
             var tex=new Texture2D(w,h,TextureFormat.RGB24,false);
             tex.ReadPixels(new Rect(0,0,w,h),0,0);
@@ -56,6 +61,8 @@ namespace Origami.Runtime.Dice
         IEnumerator Send(Cmd cmd,int id=0)
         {
             yield return new WaitForEndOfFrame();
+            if(cmd==Cmd.Card || cmd==Cmd.Return)
+                for(int frame=0;!DeckVisible && frame<120;frame++) yield return new WaitForEndOfFrame();
             if (!Tap(cmd,id)) throw new InvalidOperationException("Unavailable input "+cmd);
         }
 
@@ -67,6 +74,11 @@ namespace Origami.Runtime.Dice
             while(loading) yield return null;
             yield return Shot("desk");
             workshop.StartFrog();
+            foreach(bool front in new[]{true,false})
+                for(int stripe=0;stripe<4;stripe++)
+                    workshop.InkSurfaces.Stroke(front,new Vector2(0,.1f+stripe*.24f),new Vector2(1,.27f+stripe*.24f),
+                        FirstPlayable.PaperInk.Tool.Marker,front?new Color32(27,116,146,255):new Color32(194,74,60,255),2);
+            workshop.InkSurfaces.Apply();
             while(!workshop.Finished)
             {
                 workshop.CommitCurrentStepImmediately();
@@ -88,12 +100,37 @@ namespace Origami.Runtime.Dice
             yield return Send(Cmd.Enter);
             yield return new WaitForSecondsRealtime(.65f);
             yield return Shot("handmade-in-battle");
+            if(pressFrog==null || !File.Exists(FoldPath)) throw new InvalidOperationException("Workshop drawing lost");
+            yield return Send(Cmd.Ally);
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return Shot("handmade-focus");
+            Time.captureFramerate=30;
+            Field.foes[0].hp=1;
+            yield return Send(Cmd.Die);
+            yield return Send(Cmd.Card);
+            yield return new WaitUntil(()=>!InFight);
+            if(!ShowingLevel || openings[0].actor.kind!=Kind.Frog) throw new InvalidOperationException("Workshop level");
+            while(ViewTime-openedAt<.23f) yield return null;
+            if(!levelFolded) throw new InvalidOperationException("Workshop level lost the sheet");
+            yield return Shot("handmade-rise");
+            while(ViewTime-openedAt<.9f) yield return null;
+            yield return Shot("handmade-level");
+            yield return Send(Cmd.Level);
+            run=ExampleFight();
+            Resume();
+            yield return FilmWait(20);
+            yield return Shot("handmade-party");
+            yield return Send(Cmd.Foe,2);
+            yield return Send(Cmd.Ally);
+            yield return FilmWait(15);
+            yield return Shot("handmade-party-focus");
+            Time.captureFramerate=0;
         }
 
         IEnumerator RouteProbe()
         {
             fast=true;
-            run=new Journey(608);
+            run=new Journey(9001);
             Resume();Save();
             int commands=0;
             for(int stage=0;stage<=Journey.Last;stage++)
@@ -138,28 +175,52 @@ namespace Origami.Runtime.Dice
                 }
                 Debug.Log($"PROBE route stage={stage} page={run.page} decisions={commands} coins={run.coins}");
                 if (run.page==Page.Lost) throw new InvalidOperationException("Lost at "+stage);
-                if (stage==Journey.Last) break;
-                if (stage==0) yield return Shot("reward");
-                yield return Send(Cmd.Pick,0);
-                if (stage==0)
+                var settled=JsonUtility.ToJson(run);
+                if (JsonUtility.ToJson(file.Load())!=settled) throw new InvalidOperationException("Settled save "+stage);
+                while(ShowingLevel)
                 {
-                    yield return Send(Cmd.Team);
-                    yield return Send(Cmd.Hero,1);
-                    yield return Send(Cmd.Pocket,0);
-                    yield return Send(Cmd.Slot,1);
-                    yield return Send(Cmd.Back);
+                    var reveal=openings[openingIndex];
+                    Debug.Log($"CITY level {stage} {reveal.actor.kind} {reveal.level} {reveal.unlock.id} slot={reveal.unlock.slot}");
+                    yield return new WaitForSecondsRealtime(.9f);
+                    yield return Shot("level-"+stage+"-"+openingIndex);
+                    yield return Send(Cmd.Level);
+                    if(JsonUtility.ToJson(run)!=settled) throw new InvalidOperationException("Reveal changed inventory");
+                }
+                if (stage==Journey.Last) break;
+                if (run.page!=Page.Fork || run.stage!=stage+1)
+                    throw new InvalidOperationException("Fork "+run.stage+" "+run.page);
+                if(stage==0)
+                {
+                    if(run.box.Count!=0 || run.coins!=2) throw new InvalidOperationException("First reward");
+                    yield return Shot("first-fork");
                     yield return Send(Cmd.Fork,1);
-                    yield return Send(Cmd.Hero,0);
-                    yield return Send(Cmd.Inspect,0);
                     yield return Send(Cmd.Improve);
                 }
+                else if(stage==1)
+                {
+                    yield return Send(Cmd.Fork,2);
+                    yield return Send(Cmd.Letter,1);
+                }
+                else if(stage==2 || stage==5)
+                {
+                    yield return Send(Cmd.Fork,2);
+                    int start=run.coins;
+                    int items=run.box.Count;
+                    yield return new WaitForSecondsRealtime(.65f);
+                    yield return Shot("market-"+stage);
+                    yield return Send(Cmd.Pick,stage==2?0:1);
+                    if(run.coins!=start-3 || run.box.Count!=items+1) throw new InvalidOperationException("Purchase "+stage);
+                    yield return new WaitUntil(()=>!ShowingShop);
+                }
                 else yield return Send(Cmd.Fork,0);
+                if(run.page!=Page.Map) throw new InvalidOperationException("Map "+stage);
                 var stored=file.Load();
                 if (JsonUtility.ToJson(stored)!=JsonUtility.ToJson(run))
                     throw new InvalidOperationException("Checkpoint "+stage);
                 run=stored;
                 Resume();
             }
+            if(run.page!=Page.Crown || run.coins!=10) throw new InvalidOperationException("Finale");
             Debug.Log("PROBE finale "+run.report.Replace("\n"," / "));
             yield return Shot("crown");
             for(int i=0;i<3;i++) yield return Send(Cmd.Fold);
@@ -172,18 +233,27 @@ namespace Origami.Runtime.Dice
             yield return Send(Cmd.Back);
             yield return Send(Cmd.Fork,0);
             if (run.party.Any(f=>!f.Alive)) throw new InvalidOperationException("Rest after castle");
+            while(ShowingLevel)
+            {
+                Debug.Log($"CITY rest {openings[openingIndex].actor.kind} reached {openings[openingIndex].level}");
+                yield return Send(Cmd.Level);
+            }
+            var restored=file.Load();
+            if(JsonUtility.ToJson(restored)!=JsonUtility.ToJson(run)) throw new InvalidOperationException("New run save");
+            run=restored;
+            Resume();
             yield return Send(Cmd.Enter);
             if (Field.heroes.All(f=>f.kind!=Kind.Lion)) throw new InvalidOperationException("Reserve");
             Debug.Log("PROBE route complete with Lion");
         }
 
-        readonly List<(Rect area,Sign sign,int amount)> printed=new List<(Rect,Sign,int)>();
+        readonly List<(Rect area,Sign sign,int amount,bool onHero)> printed=new List<(Rect,Sign,int,bool)>();
 
         IEnumerator CheckTip(Sign sign,int value,string name,bool onHero=false)
         {
             yield return new WaitForEndOfFrame();
             var area=printed.First(x=>x.sign==sign && x.amount==value &&
-                (value==0 || onHero==(x.area.y>400))).area;
+                (value==0 || onHero==x.onHero)).area;
             string before=JsonUtility.ToJson(run);
             foreach (float x in new[]{area.x+7,area.xMax-7})
             {
@@ -354,12 +424,14 @@ namespace Origami.Runtime.Dice
                         spots.Any(x=>x.cmd!=s.cmd && x.rect.Overlaps(r)))
                         throw new InvalidOperationException("Obscured input "+s.cmd+" "+r);
                 }
-                if (spots.Count(x=>x.cmd==Cmd.Ally)!=allies || spots.Count(x=>x.cmd==Cmd.Foe)!=foes ||
+                if (spots.Count(x=>x.cmd==Cmd.Ally)!=allies || spots.Where(x=>x.cmd==Cmd.Foe).Select(x=>x.id).Distinct().Count()!=foes ||
                     spots.Count(x=>x.cmd==Cmd.Card)!=hero.kit.Count(p=>p.slot>=0) ||
                     spots.Count(x=>x.cmd==Cmd.Die)!=Field.Left)
                     throw new InvalidOperationException("Missing spot "+allies+"v"+foes);
-                if (allies!=foes && Math.Max(allies,foes)==3)
-                    yield return Shot("field-"+allies+"v"+foes);
+                for(int i=0;i<foes;i++)
+                    if(units[3+i].yMin-31<=177)
+                        throw new InvalidOperationException("Aim under help "+allies+"v"+foes);
+                yield return Shot("field-"+allies+"v"+foes);
                 if (allies==2 && foes==3)
                 {
                     yield return CheckTip(Sign.Crease,0,"battle-tip");
@@ -373,6 +445,7 @@ namespace Origami.Runtime.Dice
                     int hp=Field.foes[0].hp;
                     fast=false;
                     EndPlayer();
+                    yield return new WaitUntil(()=>impact<=.66f && StageOpen<.05f);
                     yield return CheckTip(Sign.Blot,2,"enemy-tick");
                     if (Field.foes[0].hp!=hp-3 || Field.foes[0].shield!=0 || !floats[3].Contains("−3"))
                         throw new InvalidOperationException("Automatic effects");
@@ -476,6 +549,22 @@ namespace Origami.Runtime.Dice
             fast=false;
             Debug.Log("PROBE hardware "+SystemInfo.graphicsDeviceName+" "+SystemInfo.processorType+" "+Screen.width+"x"+Screen.height);
             yield return new WaitForSecondsRealtime(.6f);
+            var args=Environment.GetCommandLineArgs();
+            if(Array.IndexOf(args,"-cityDevices")>=0 || Array.IndexOf(args,"-cityAudit")>=0)
+            {
+                if(Array.IndexOf(args,"-cityDevices")>=0) yield return DeviceProbe();
+                else yield return CompareViews();
+                Debug.Log("PROBE completed");
+                Application.Quit();
+                yield break;
+            }
+            if (Film)
+            {
+                yield return RecordEpisode();
+                Debug.Log("PROBE completed");
+                Application.Quit();
+                yield break;
+            }
             if (Array.IndexOf(Environment.GetCommandLineArgs(),"-displayProbe")>=0)
             {
                 yield return DisplayProbe();
@@ -552,10 +641,10 @@ namespace Origami.Runtime.Dice
             yield return LastSix();
             if (Screen.width>=1500 && Screen.height>=800)
             {
-                yield return Measure(.15f,.085f,0);
-                yield return Measure(.42f,.22f,1);
-                yield return Measure(.15f,.085f,2);
-                yield return Measure(.15f,.085f,3);
+                yield return Measure(.2f,.085f,0);
+                yield return Measure(.42f,.085f,1);
+                yield return Measure(.2f,.22f,2);
+                yield return Measure(.2f,.085f,3);
             }
             Debug.Log("PROBE completed");
             Application.Quit();
@@ -596,6 +685,13 @@ namespace Origami.Runtime.Dice
                 {
                     yield return null;
                     if (n==4) startAt=Time.realtimeSinceStartupAsDouble;
+                    if (n==29)
+                    {
+                        // The slower camera experiment still covers the target at this point.
+                        int extra=0;
+                        while(!spots.Any(s=>s.cmd==Cmd.Card && s.id==0) && extra++<120) yield return null;
+                        if(extra>0) Debug.Log($"CITY camera duration={duration} extraFrames={extra}");
+                    }
                     if (n==29 && r>0)
                     {
                         inputTimestamp=Time.realtimeSinceStartupAsDouble;

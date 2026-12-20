@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using System.Collections.Generic;
 using UnityEngine;
 using Tool = Origami.Runtime.FirstPlayable.PaperInk.Tool;
@@ -190,6 +191,7 @@ namespace Origami.Runtime.FirstPlayable
             dragging = false;
             snapping = true;
             completing = advance;
+            if (!advance && progress > 0) Sound(Fx.Unfold);
             snapFrom = progress;
             snapTime = 0f;
             snapDuration = Mathf.Lerp(.16f, .26f, advance ? 1f - progress : progress);

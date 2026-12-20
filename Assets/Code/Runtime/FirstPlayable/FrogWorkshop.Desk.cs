@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using UnityEngine;
 using Tool=Origami.Runtime.FirstPlayable.PaperInk.Tool;
 
@@ -38,6 +39,9 @@ namespace Origami.Runtime.FirstPlayable
         {
             // A preview run shows the lesson without consuming the local player's visit.
             previewVisit=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-previewWorkshop")>=0;
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            previewVisit|=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-chapterProbe")>=0;
+#endif
             Cue=!previewVisit&&PlayerPrefs.HasKey(VisitKey)?Lesson.None:Lesson.Welcome;
             visitComplete=Cue==Lesson.None;
             PrepareNotes();
@@ -90,8 +94,17 @@ namespace Origami.Runtime.FirstPlayable
             if(Cue==Lesson.Fold)Cue=Lesson.Flip;
         }
 
+        float nextStrokeSound;
+        void StrokeSound(Tool used)
+        {
+            if (Time.unscaledTime<nextStrokeSound) return;
+            nextStrokeSound=Time.unscaledTime+.112f;
+            Sound(used==Tool.Pencil?Fx.Pencil:used==Tool.Marker?Fx.Marker:Fx.Erase);
+        }
+
         void Drew(Tool used)
         {
+            StrokeSound(used);
             if(!sizeChosen||(!colorChosen&&used!=Tool.Eraser))return;
             if(Cue==Lesson.Marker&&used==Tool.Marker)Cue=Lesson.Pencil;
             else if(Cue==Lesson.Pencil&&used==Tool.Pencil)Cue=Lesson.Eraser;
@@ -177,7 +190,7 @@ namespace Origami.Runtime.FirstPlayable
         void DropSticker(Vector2 screen)
         {
             stickerDrag=false;
-            if(InHud(ToGui(screen))||!Hit(screen,out var hit,out var panel)||hit.Edge)return;
+            if(InHud(ToGui(screen))||!Hit(screen,out var hit,out var panel)||hit.Edge){Sound(Fx.Reject);return;}
             var v=panel.Points;
             var uv=panel.UV;
             var u=(uv[1]-uv[0]).normalized;
@@ -214,7 +227,7 @@ namespace Origami.Runtime.FirstPlayable
             material.SetVector("_Stamp",new Vector4(hit.UV.x,hit.UV.y,width,width*.32f));
             stickerPlaced=true;
             if(Cue==Lesson.Sticker){Cue=Lesson.Marker;ShowLessonTools();}
-            Sound(tick);
+            Sound(Fx.Sticker);
         }
     }
 }

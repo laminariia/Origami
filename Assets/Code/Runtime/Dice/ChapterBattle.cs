@@ -16,11 +16,11 @@ namespace Origami.Runtime.Dice
             string line="";
             if (next.hp!=old.hp) line+=(next.hp<old.hp?"−":"+")+Math.Abs(next.hp-old.hp);
             if (!next.Alive) return line+" смята";
-            if (old.shield!=next.shield) line+=" Щит "+next.shield;
-            if (next.blot!=old.blot) line+=" Клякса "+next.blot;
-            if (next.power!=old.power) line+=" Сила "+next.power;
-            if (next.crease!=old.crease) line+=next.crease>0?" Сгиб":" −сгиб";
-            if (next.weak!=old.weak) line+=next.weak>0?" Слабость":" −слабость";
+            if (old.shield!=next.shield) line+=" Щит "+Signed(next.shield-old.shield);
+            if (next.blot!=old.blot) line+=" Клякса "+Signed(next.blot-old.blot);
+            if (next.power!=old.power) line+=" Сила "+Signed(next.power-old.power);
+            if (next.crease!=old.crease) line+=" Сгиб "+Signed(next.crease-old.crease);
+            if (next.weak!=old.weak) line+=" Слабость "+Signed(next.weak-old.weak);
             return line.Trim();
         }
         static string Describe(Battle b,Battle next,Move m,bool preview)
@@ -101,8 +101,14 @@ namespace Origami.Runtime.Dice
                 matches=b.Check(ForCard(piece.slot,focus,d))==null ||
                     (card.Cost==2 && heldSlot!=piece.slot && ready && HasPartner(piece,d));
             if (!enemy && !b.Done) Add(r,Cmd.Card,piece.slot);
-            if (over) r.y-=3;
-            if ((matches && (d>=0 || over)) || pending==piece.slot || enemy)
+            if (impact>.45f && playedSlot==piece.slot && actorFx==(enemy?3+(aiMove?.Actor??(actorFx-3)):focus) && inspecting<0)
+            {
+                float age=(1-impact)/1.9f;
+                float press=playedItem==Item.Scissors?Mathf.Clamp01(1-Mathf.Abs(age-.031f)/(age<.031f?.031f:.111f)):
+                    Mathf.Sin(Mathf.Clamp01(age*4)*Mathf.PI);
+                r=Grow(r,(playedItem==Item.Scissors?-14:-7)*press);
+            }
+            if ((!enemy && ((matches && (d>=0 || over)) || pending==piece.slot)) || (enemy && b.enemy))
                 Box(Grow(r,4),Gold,16);
             int first=0,second=0;
             if (enemy && aiMove.HasValue && aiStep==3)
@@ -122,26 +128,27 @@ namespace Origami.Runtime.Dice
             CardFace(r,card,piece,first,second,matches);
         }
 
-        void DrawEquipped(Figure hero)
+        bool DeckVisible => StageOpen>=.92f;
+
+        void DrawEquipped(Figure wearer)
         {
-            var old=GUI.matrix;
-            if (cardOpen>0)
-            {
-                var from=UnitRect(false,focus,Field.heroes.Length);
-                float progress=1-Mathf.Clamp01(cardOpen/.13f);
-                var center=new Vector2(720,392);
-                var start=new Vector2(from.center.x,from.yMax-32);
-                GUI.matrix=old*Matrix4x4.Translate(Vector2.Lerp(start,center,progress))*
-                    Matrix4x4.Scale(new Vector3(Mathf.Lerp(.24f,1,progress),Mathf.Lerp(.15f,1,progress),1))*
-                    Matrix4x4.Translate(-center);
-            }
+            if(!DeckVisible) return;
+            bool reading=inspecting>=0;
+            var old=GUI.color;
+            float t=Mathf.SmoothStep(0,1,StageOpen);
+            GUI.color=Fade(old,t);
+            var deck=new Rect(778,91,648,471);
+            Panel(deck,new Color32(35,72,75,242),14);
+            Label(new Rect(811,93,585,59),reading?"Снаряжение · "+wearer.Name:wearer.Name+"  ·  ур. "+wearer.level,27,Cream,display,TextAnchor.MiddleLeft);
+            if (reading) Button(new Rect(1221,101,186,42),"Вернуться",Cmd.Return);
+            else BattleLink(new Rect(1216,100,191,44),"Общий вид",Cmd.Overview);
             for(int slot=0;slot<4;slot++)
             {
-                var item=hero.At(slot);
-                if (item==null) EmptyCell(CardRect(slot,1),Fade(Ink,.36f));
-                else if (item.slot==slot) Equipment(item,false);
+                var item=wearer.At(slot);
+                if (item==null) EmptyCell(CardRect(slot,1),Fade(Cream,.32f));
+                else if (item.slot==slot) Equipment(item,reading);
             }
-            GUI.matrix=old;
+            GUI.color=old;
         }
 
         string Hint()
@@ -172,7 +179,9 @@ namespace Origami.Runtime.Dice
                 {
                     if (p.slot<0 || !CardRect(p.slot,p.Card.Size).Contains(pointer)) continue;
                     int d=Dragging?pressed.id:die;
-                    if (impact>0 && die<0 && !Dragging) return lastAction;
+                    if (d<0 && impact>0) return lastAction;
+                    if (d<0 && p.id==Item.Scissors && Array.Exists(birth,v=>v>0))
+                        return "Два новых кубика под картами. Можешь взять любой.";
                     if (d<0 && p.spent<p.Card.Uses && p.heals<2)
                     {
                         var c=p.Card;
@@ -208,42 +217,32 @@ namespace Origami.Runtime.Dice
         void BattleLink(Rect r,string text,Cmd cmd,int id=0)
         {
             Add(r,cmd,id);
-            if (r.Contains(pointer))
+            if (r.Contains(pointer) && cmd!=Cmd.Overview)
                 Box(Grow(r,-4),pressed.cmd==cmd && pressed.id==id?Pale:Paper,6);
-            Label(r,text,cmd==Cmd.Shift?40:18,Ink,strong);
+            Label(r,text,cmd==Cmd.Shift?40:18,cmd==Cmd.Overview?Cream:Ink,strong);
         }
 
         void BattleHeader(Battle b)
         {
-            bool hero=!b.enemy && focus>=0;
+            bool hero=!b.enemy && focus>=0 && inspecting<0;
             bool arrows=hero && b.Living(b.heroes)>1;
-            float menu=b.enemy || hero?476:332;
-            Box(new Rect(24,20,menu+192,80),Cream,8);
-            if (arrows)
+            Panel(new Rect(22,16,703,57),Cream,9);
+            if(arrows)
             {
-                BattleLink(new Rect(28,24,48,72),"‹",Cmd.Shift,-1);
-                BattleLink(new Rect(280,24,48,72),"›",Cmd.Shift,1);
+                BattleLink(new Rect(24,18,44,52),"‹",Cmd.Shift,-1);
+                BattleLink(new Rect(277,18,44,52),"›",Cmd.Shift,1);
             }
-            if (hero)
-            {
-                var f=b.heroes[focus];
-                Stamp(new Rect(76,29,32,32),f.kind,Dye[(int)f.kind]);
-                Label(new Rect(112,24,168,40),f.Name,26,Ink,display,TextAnchor.MiddleLeft);
-                Label(new Rect(76,62,204,30),"Твой ход · Раунд "+b.round,18,Slate,strong);
-                BattleLink(new Rect(332,24,144,72),"Общий вид",Cmd.Overview);
-            }
-            else
-            {
-                Label(new Rect(44,24,268,40),b.enemy?"Ход соперника":"Твой ход",26,Ink,display,TextAnchor.MiddleLeft);
-                Label(new Rect(44,62,268,30),"Раунд "+b.round,18,Slate,strong,TextAnchor.MiddleLeft);
-                if (b.enemy) BattleLink(new Rect(332,24,144,72),fast?"Скорость ×3":"Скорость ×1",Cmd.Speed);
-            }
-            Box(new Rect(330,36,2,48),Fade(Ink,.16f));
-            BattleLink(new Rect(menu,24,112,72),"Правила",Cmd.Manual);
-            BattleLink(new Rect(menu+112,24,100,72),"Пауза",Cmd.Pause);
+            string titleText=b.enemy?"Ход соперника":inspecting>=0?"Осмотр":hero?b.heroes[focus].Name:Journey.Places[run.stage];
+            Label(new Rect(arrows?70:38,18,arrows?204:275,52),titleText,24,Ink,display);
+            Box(new Rect(324,28,2,34),Fade(Ink,.16f));
+            Label(new Rect(332,18,138,52),"Раунд "+b.round,19,Slate,strong);
+            BattleLink(new Rect(472,18,142,52),"Правила",Cmd.Manual);
+            BattleLink(new Rect(615,18,106,52),"Пауза",Cmd.Pause);
+            if (b.enemy)
+                Button(new Rect(1180,811,221,59),fast?"Скорость ×3":"Скорость ×1",Cmd.Speed);
             if (b.round>=6)
             {
-                var warning=new Rect(24,108,500,44);
+                var warning=new Rect(925,17,489,48);
                 Box(warning,Red,6);
                 Label(warning,b.round==6?"С 7-го раунда бумага рвётся":"В конце раунда всем −"+(b.round-6)+" здоровья",19,Cream,strong);
             }
@@ -252,64 +251,41 @@ namespace Origami.Runtime.Dice
         void DrawBattle()
         {
             var b=Field;
-            var hint=Hint();
+            hoverInfo=null;
+            hintMask=0;
+            var hint=inspecting>=0?"Осмотр не меняет прицел и выбранные кубики":Hint();
+            Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,112+Margin.y/Scale),new Color32(40,56,56,238));
+            Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,4),Gold);
             BattleHeader(b);
+            Units(true);
+            Units(false);
             if (b.enemy)
             {
-                if (aiMove.HasValue) Equipment(b.Team[aiMove.Value.Actor].At(aiMove.Value.Slot),true);
+                if (DeckVisible && aiMove.HasValue) Equipment(b.Team[aiMove.Value.Actor].At(aiMove.Value.Slot),true);
+                else if(DeckVisible && actorFx>=3 && impact>0) Equipment(b.Team[actorFx-3].At(playedSlot),true);
             }
+            else if (inspecting>=0) DrawEquipped(b.foes[inspecting]);
             else
             {
                 if (focus>=0) DrawEquipped(b.heroes[focus]);
-                else
-                {
-                    Portrait(Kind.Paper,new Rect(113,277,205,246));
-                    Label(new Rect(335,306,770,77),Journey.Places[run.stage],49,Ink,display);
-                    Label(new Rect(364,384,712,52),b.priority>=0?"На прицеле "+b.foes[b.priority].Name:"Отряд бьёт самого раненого",24,Ink,strong);
-                    Label(new Rect(364,436,712,44),b.priority>=0?"Нажми на цель ещё раз, чтобы снять прицел":"Нажми на врага, чтобы закрепить цель",20,Ink,regular);
-                }
-                if (pending>=0 || held>=0 || die>=0) Button(new Rect(1225,683,176,53),"Отмена",Cmd.Cancel);
+                if (pending>=0 || held>=0 || die>=0)
+                    Button(new Rect(1000,812,128,56),"Отмена",Cmd.Cancel);
                 Button(new Rect(1155,805,248,68),"Завершить ход",Cmd.End,active:!b.Done,size:23);
                 Button(new Rect(44,812,228,56),b.rerolls>0?"Перебросить · "+b.rerolls:"Переброса нет",Cmd.Reroll,active:b.rerolls>0 && b.Left>0,size:19);
             }
-            hoverInfo=null;
-            Units(true); Units(false);
+            if (impact>.66f && actorFx>=0 && inspecting<0) hint=windup;
             if (hoverInfo!=null && !b.Done && impact<=0) hint=hoverInfo;
+            var instruction=LessonText();
+            if(instruction!=null)
+            {
+                DrawLesson(new Rect(23,83,702,51),instruction);
+                return;
+            }
             bool detailed=hint.Length>65 || hint.Contains("\n");
-            var help=new Rect(704,detailed?576:604,696,detailed?100:60);
-            Box(help,Fade(Cream,.91f),8);
-            Label(Grow(help,-8),hint,detailed?18:21,Ink,regular);
-            if (!b.enemy && b.Left>0 && b.round==1 && run.stage==0)
-                Label(new Rect(704,686,500,58),"1–3 оставляют сгиб. Следующий удар сильнее на 2.",18,Ink,strong);
-            for (int i=0;i<b.dice.Length;i++)
-            {
-                if (b.dice[i]==0) continue;
-                var r=DieRect(i);
-                if (!b.enemy && !b.Done) Add(r,Cmd.Die,i);
-                if ((held==i && focus>=0) || (Dragging && pressed.id==i)) continue;
-                bool chosen=b.enemy?aiMove?.Die==i:die==i;
-                if (b.enemy && aiStep==3 && aiMove?.Other==i) continue;
-                if (b.enemy && chosen && aiStep>=2)
-                {
-                    if (aiStep==3) continue;
-                    r.center=Vector2.Lerp(r.center,SocketRect(CardRect(0,1),0,b.Team[aiMove.Value.Actor].At(aiMove.Value.Slot).Card.Cost).center,1-aiTime/.29f);
-                }
-                else if (chosen || (r.Contains(pointer) && !b.enemy)) r.y-=7;
-                var prev=GUI.matrix;
-                if (rolling>0)
-                {
-                    r.y-=Mathf.Abs(Mathf.Sin(rolling*20+i))*rolling*94;
-                    Pivot(r.center,(i%2==0?1:-1)*rolling*380);
-                }
-                PipDie(r,rolling>.11f && !chosen && !r.Contains(pointer)?(int)(rolling*30+i)%6+1:b.dice[i],true,chosen);
-                GUI.matrix=prev;
-            }
-            if (Dragging && !b.enemy) PipDie(new Rect(pointer.x-32,pointer.y-32,64,64),b.dice[pressed.id],true,true);
-            if (snap>0 && !b.enemy)
-            {
-                var pt=Vector2.Lerp(snapFrom,snapTo,1-snap/.15f);
-                PipDie(new Rect(pt.x-27,pt.y-27,54,54),snapValue,true);
-            }
+            var help=new Rect(23,83,702,detailed?94:51);
+            Box(help,Fade(Cream,.94f),8);
+            Label(Grow(help,-6),hint,detailed?18:20,Ink,strong);
+            DrawHand();
         }
     }
 }
