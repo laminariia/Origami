@@ -47,7 +47,7 @@ namespace Origami.Runtime.FirstPlayable
                 cameraFrom=deskCamera.transform.position;
                 lookFrom=deskCamera.transform.rotation;
                 Zoom=requestedZoom=1;ApplyLens();
-                ink.SetFace(true,false);
+                if(!(sequence is TurtleSequence))ink.SetFace(true,false);
             }
             Sound(Finished?Fx.Finish:Fx.Fold);
         }
@@ -74,14 +74,16 @@ namespace Origami.Runtime.FirstPlayable
 
         public void Jump()
         {
-            if(!Finished||!CanAdjustView)return;
+            if(!Finished||!CanAdjustView||sequence is TurtleSequence)return;
             CompleteVisit();
             StopMotion();hop=0;launchPoint=transform.localPosition;Sound(Fx.Jump);
         }
 
         // Keep the near foot above the save tab at the default detail zoom.
-        static readonly Vector3 DetailPosition=new Vector3(-.022f,.1804f,-.0418f);
-        static readonly Quaternion DetailRotation=Quaternion.LookRotation(new Vector3(0,.011f,0)-DetailPosition);
+        Vector3 DetailPosition=>sequence is TurtleSequence
+            ?new Vector3(-.112f,.135f,-.151f):new Vector3(-.022f,.1804f,-.0418f);
+        Quaternion DetailRotation=>Quaternion.LookRotation(
+            (sequence is TurtleSequence?new Vector3(0,.022f,-.009f):new Vector3(0,.011f,0))-DetailPosition);
 
         void UpdatePresentation()
         {

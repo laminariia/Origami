@@ -35,7 +35,10 @@ namespace Origami.Core.Dice
             "Почта", "Крыши", "У ворот", "Замок Королевы" };
 
         static readonly int[] Gates = { 1, 7, 11, 16, 20, 25, 29, 34 };
-        public bool HasTurtlePlan => tabletop && party.Exists(f => f.kind == Kind.Turtle);
+        public bool HasTurtlePlan => tabletop && stage > 0;
+        public bool HasTurtle => party.Exists(f => f.kind == Kind.Turtle);
+        public bool CanAssembleTurtle => HasTurtlePlan && !HasTurtle && Active < 3 &&
+            (page == Page.Map || page == Page.Victory);
         public int Gate => Gates[stage];
         public int Reach => travel == 0 ? space : Math.Min(Gate, space + travel + (tailwind ? 2 : 0));
 
@@ -239,7 +242,7 @@ namespace Origami.Core.Dice
                 folds = 0;
                 return true;
             }
-            if (crowns == 0 && (stage == 0 || stage == 2))
+            if (crowns == 0 && ((!tabletop && stage == 0) || stage == 2))
             {
                 var join = new Figure(stage == 0 ? Kind.Turtle : Kind.Crane);
                 party.Add(join);
@@ -247,6 +250,15 @@ namespace Origami.Core.Dice
             }
             stage++;
             page = tabletop ? Page.Victory : Page.Fork;
+            return true;
+        }
+
+        public bool RecruitTurtle(string name)
+        {
+            if (!CanAssembleTurtle) return false;
+            var turtle = new Figure(Kind.Turtle);
+            if (!turtle.TryName(name)) return false;
+            party.Add(turtle);
             return true;
         }
 

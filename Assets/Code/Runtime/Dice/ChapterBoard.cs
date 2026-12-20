@@ -82,7 +82,7 @@ namespace Origami.Runtime.Dice
             Label(new Rect(449,34,41,58),run.coins.ToString(),22,Ink,strong);
             if (!moving)
             {
-                if (run.HasTurtlePlan) Button(new Rect(519,35,198,52),"Чертежи",Cmd.Plan,size:18);
+                if (run.HasTurtlePlan) Button(new Rect(519,35,198,52),run.HasTurtle?"Чертежи":"Чертёж черепахи",Cmd.Plan,size:18);
                 Button(new Rect(735,35,162,52),closeView?"Отдалить":"Приблизить",Cmd.Look,size:18);
                 Button(new Rect(907,35,215,52),"Сложить лягушку",Cmd.Desk,size:18);
                 Button(new Rect(1132,35,149,52),"Правила",Cmd.Rules,size:18);
@@ -130,6 +130,7 @@ namespace Origami.Runtime.Dice
                     body=run.report.Contains("Теперь с нами") ?
                         run.report.Substring(run.report.IndexOf("Теперь с нами",System.StringComparison.Ordinal)) :
                         "До следующего боя снова можно остановиться раньше.";
+                    if (run.stage==1 && !run.HasTurtle) body="Открой чертёж черепахи и сложи её в мастерской.";
                 }
                 else if (fight)
                 {
@@ -185,8 +186,22 @@ namespace Origami.Runtime.Dice
             Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.73f));
             Panel(new Rect(164,29,1112,842),Cream);
             PlanImage(new Rect(180,45,1080,720));
-            Button(new Rect(539,786,362,62),"Назад",Cmd.Plan,size:22);
+            Button(new Rect(211,786,265,62),"Назад",Cmd.Plan,size:21);
+            if (run.CanAssembleTurtle)
+            {
+                Label(new Rect(497,785,326,64),"Сложи фигурку и дай ей имя",18,Slate,strong);
+                Button(new Rect(844,786,383,62),"Сложить черепаху",Cmd.Turtle,size:22);
+            }
+            else
+            {
+                var turtle=run.party.Find(f=>f.kind==Kind.Turtle);
+                string status=turtle==null ? "Сначала переведи одну фигурку в резерв в мастерской." :
+                    turtle.Name+(turtle.active?" уже в отряде":turtle.Alive?" в резерве":" ждёт отдыха");
+                Label(new Rect(512,786,695,62),status,21,Ink,strong);
+            }
         }
+
+        bool FirstPlan => Awarded && run.stage==1 && run.CanAssembleTurtle;
 
         void DrawVictory()
         {
@@ -205,10 +220,15 @@ namespace Origami.Runtime.Dice
                 var sheet=new Rect(813,327,294,196);
                 PlanImage(sheet);
                 Add(sheet,Cmd.Plan);
-                Button(new Rect(761,540,398,51),"Новый чертёж «Черепаха»",Cmd.Plan,size:19);
+                Button(new Rect(761,540,398,51),FirstPlan?"Новый чертёж «Черепаха»":"Чертёж «Черепаха»",Cmd.Plan,size:19);
             }
             else Label(new Rect(265,327,910,262),run.report.Trim(),24,Ink,strong);
-            Button(new Rect(497,632,446,69),"Вернуться на карту",Cmd.ReturnBoard,size:23);
+            if (FirstPlan)
+            {
+                Button(new Rect(281,632,398,69),"Вернуться на карту",Cmd.ReturnBoard,size:21);
+                Button(new Rect(761,632,398,69),"Сложить черепаху",Cmd.Turtle,size:23);
+            }
+            else Button(new Rect(497,632,446,69),"Вернуться на карту",Cmd.ReturnBoard,size:23);
         }
 
         void DrawMapRules()

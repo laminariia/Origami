@@ -9,7 +9,7 @@ namespace Origami.Runtime.Dice
     public sealed partial class ChapterGame
     {
         enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, ReturnBoard,
+            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, Turtle, ReturnBoard,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
             Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
         readonly struct Spot
@@ -214,6 +214,10 @@ namespace Origami.Runtime.Dice
                     if (changed) Sound(Cue.Fold);
                     break;
                 case Cmd.Desk: StartCoroutine(VisitDesk()); break;
+                case Cmd.Turtle:
+                    if (AtLake && run.CanAssembleTurtle && !workshop && !loading)
+                        StartCoroutine(VisitDesk(true));
+                    break;
                 case Cmd.Load: Resume(); break;
                 case Cmd.Previous:
                     if (previousRun!=null && !playingPrevious) { SwitchJournal(); Resume(); }

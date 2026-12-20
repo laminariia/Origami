@@ -21,7 +21,7 @@ namespace Origami.Runtime.FirstPlayable
         Rect GuideSafeArea => new Rect(44,128,W-88,H-174);
         Rect Templates => new Rect(18,18,200,47);
         Rect Supplies => new Rect(18,73,200,47);
-        Rect Page => new Rect(18,started?200:144,243,menu==Menu.Templates?70+WorkshopTemplates.All.Count*76:378);
+        Rect Page => new Rect(18,started?200:144,243,menu==Menu.Templates?70+WorkshopTemplates.FreePlay.Count*76:378);
         Rect Entry(int i)=>new Rect(32,Page.y+55+76*i,215,68);
         bool stickers;
         float listOffset;
@@ -48,8 +48,9 @@ namespace Origami.Runtime.FirstPlayable
         bool InHud(Vector2 p)=>ClaimOpen||naming||journal||leaving||!started||
             (NotebookButton.Contains(p))||LeaveButton.Contains(p)||(Finished&&SaveButton.Contains(p))||(ShowAstraButton&&AstraButton.Contains(p))||
             helpOpen||confirmRestart||paletteOpen||Templates.Contains(p)||Supplies.Contains(p)||
-            (menu!=Menu.None&&Page.Contains(p))||Turn.Contains(p)||(Finished&&(Choice(0).Contains(p)||Choice(1).Contains(p)))||
+            (menu!=Menu.None&&Page.Contains(p))||Turn.Contains(p)||(ShowFaceButtons&&(Choice(0).Contains(p)||Choice(1).Contains(p)))||
             (tool!=Tool.Fold&&Brush.Contains(p));
+        bool ShowFaceButtons=>Finished&&!FoldingTurtle;
 
         void HandlePalette(Vector2 p,bool press,bool down)
         {
@@ -84,16 +85,17 @@ namespace Origami.Runtime.FirstPlayable
                 return true;
             }
             if(started&&!CanAdjustView)return true;
-            if(LeaveButton.Contains(p)||(firstPiece!=null&&Finished&&SaveButton.Contains(p))){LeaveWorkshop();return true;}
+            if(LeaveButton.Contains(p)){LeaveWorkshop();return true;}
             if(ShowAstraButton&&AstraButton.Contains(p)){OpenAstraMain();return true;}
             if(Finished&&SaveButton.Contains(p)){OpenNotebook(true);return true;}
             if(NotebookButton.Contains(p)){OpenNotebook(false);return true;}
             if((Templates.Contains(p)||Supplies.Contains(p))&&tool!=Tool.Fold)ReturnTool();
             if(Templates.Contains(p))
             {
+                if(FoldingTurtle){Choose(active);return true;}
                 Visit();menu=menu==Menu.Templates?Menu.None:Menu.Templates; Sound(Fx.Page);return true;
             }
-            if(started&&Supplies.Contains(p))
+            if(started&&!FoldingTurtle&&Supplies.Contains(p))
             {
                 SelectTab(false);menu=menu==Menu.Supplies?Menu.None:Menu.Supplies;Sound(Fx.Page);return true;
             }
@@ -102,8 +104,8 @@ namespace Origami.Runtime.FirstPlayable
                 if(!Page.Contains(p)){menu=Menu.None;return true;}
                 if(menu==Menu.Templates)
                 {
-                    for(int i=0;i<WorkshopTemplates.All.Count;i++)
-                        if(Entry(i).Contains(p)){Choose(WorkshopTemplates.All[i]);break;}
+                    for(int i=0;i<WorkshopTemplates.FreePlay.Count;i++)
+                        if(Entry(i).Contains(p)){Choose(WorkshopTemplates.FreePlay[i]);break;}
                 }
                 else
                 {
@@ -135,7 +137,7 @@ namespace Origami.Runtime.FirstPlayable
                 return true;
             }
             if(Turn.Contains(p)){Flip();return true;}
-            if(Finished){
+            if(ShowFaceButtons){
                 if(Choice(0).Contains(p)){if(Cue==Lesson.Eyes)Cue=Lesson.Mouth;SetFinishedFace(!ink.EyesEnabled,ink.MouthEnabled);return true;}
                 if(Choice(1).Contains(p)){if(Cue==Lesson.Mouth)Cue=Lesson.Paper;SetFinishedFace(ink.EyesEnabled,!ink.MouthEnabled);return true;}
             }
@@ -328,20 +330,28 @@ namespace Origami.Runtime.FirstPlayable
                 }
             }
             GUI.matrix=HudMatrix;
-            Toolbar(NotebookButton,null,"Блокнот",false);
             Button(LeaveButton,LeaveLabel,false,!started||CanAdjustView,15);
+            if(firstPiece!=null)
+            {
+                Button(SaveButton,FirstAction,true,true,19);
+                DrawNotice();
+                DrawNotes();
+                GUI.matrix=old;
+                return;
+            }
+            Toolbar(NotebookButton,null,"Блокнот",false);
             if(Finished)
             {
                 if(ShowAstraButton)Button(AstraButton,"К столу",true,CanAdjustView,15);
                 if(CanSave)Round(Pad(SaveButton,4),Gold,12);
                 Button(SaveButton,firstOrigami?FirstAction:"Сохранить оригами",true,CanSave,19);
             }
-            Toolbar(Templates,templatesIcon,"Шаблоны",menu==Menu.Templates);
+            Toolbar(Templates,templatesIcon,FoldingTurtle?"Начать заново":"Шаблоны",menu==Menu.Templates);
             if(started)
             {
-                Toolbar(Supplies,decorationsIcon,"Украшения",menu==Menu.Supplies);
+                if(!FoldingTurtle)Toolbar(Supplies,decorationsIcon,"Украшения",menu==Menu.Supplies);
                 Toolbar(Turn,flipIcon,"Оборот",reversed);
-                if(Finished){Button(Choice(0),"Глаза",ink.EyesEnabled,CanAdjustView);Button(Choice(1),"Рот",ink.MouthEnabled,CanAdjustView);}
+                if(ShowFaceButtons){Button(Choice(0),"Глаза",ink.EyesEnabled,CanAdjustView);Button(Choice(1),"Рот",ink.MouthEnabled,CanAdjustView);}
                 if(tool!=Tool.Fold)DrawBrush();
             }
 
@@ -373,7 +383,7 @@ namespace Origami.Runtime.FirstPlayable
                 else {
                     var r=Dialog;Card(r);
                     Write(new Rect(r.x+24,r.y+21,454,54),"Начать с чистого листа?",30,Ink,fontDisplay);
-                    Write(new Rect(r.x+26,r.y+88,441,30),"Сгибы, стикер и рисунки исчезнут.",18,Gray);
+                    Write(new Rect(r.x+26,r.y+88,441,30),FoldingTurtle?"Сгибы и рисунки исчезнут.":"Сгибы, стикер и рисунки исчезнут.",18,Gray);
                     Button(StartOver,"Начать заново");
                     Button(KeepWork,"Оставить работу",true);
                 }
@@ -427,9 +437,9 @@ namespace Origami.Runtime.FirstPlayable
             if(menu==Menu.Templates)
             {
                 Write(new Rect(r.x+19,r.y+8,213,38),"Мои шаблоны",21,Ink,fontDisplay);
-                for(int i=0;i<WorkshopTemplates.All.Count;i++)
+                for(int i=0;i<WorkshopTemplates.FreePlay.Count;i++)
                 {
-                    var item=WorkshopTemplates.All[i];var tile=Entry(i);
+                    var item=WorkshopTemplates.FreePlay[i];var tile=Entry(i);
                     bool owned=inventory.Owns(item);
                     Button(tile,"",false,owned);
                     var p=new Vector2(tile.x+35,tile.center.y);

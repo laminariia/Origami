@@ -43,9 +43,15 @@ namespace Origami.Runtime.FirstPlayable
                 SetNote(pull,default,hintUntil,true);
                 return;
             }
-            if(firstOrigami&&Finished&&firstPiece==null&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
+            if(firstPiece!=null)
             {
-                SetNote("Дай лягушке имя и добавь её в отряд.",SaveButton,float.PositiveInfinity,false);
+                SetNote("Нажми «Повторить», чтобы вернуться в игру.",SaveButton,float.PositiveInfinity,false);
+                return;
+            }
+            if(firstOrigami&&Finished&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
+            {
+                SetNote(FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":"Дай лягушке имя и добавь её в отряд.",
+                    SaveButton,float.PositiveInfinity,false);
                 return;
             }
             if(Cue==Lesson.None)
@@ -79,7 +85,7 @@ namespace Origami.Runtime.FirstPlayable
             noteHeading=brief?null:!started?words.workshop:
                 tool!=Tool.Fold?Tools[(int)tool]:menu!=Menu.None?words.workshop:
                 Finished?words.finished.Replace("{title}",active.Title):
-                (step+1)+" / "+sequence.Count+"   "+partition.Step.Name;
+                (FoldingTurtle?active.Title+"   ":"")+(step+1)+" / "+sequence.Count+"   "+partition.Step.Name;
             noteLines.Clear();
         }
 
@@ -324,11 +330,12 @@ namespace Origami.Runtime.FirstPlayable
             var r=new Rect((W-642)/2,(H-392)/2,642,392);
             PaperNote(r,false);
             Write(new Rect(r.x+55,r.y+17,540,42),words.helpTitle,25,Pen,fontDisplay);
-            for(int i=0;i<words.help.Length;i++)
+            var help=FoldingTurtle?WorkshopText.TurtleHelp:words.help;
+            for(int i=0;i<help.Length;i++)
             {
                 float y=r.y+62+i*30;
                 Round(new Rect(r.x+36,y+28,574,1),new Color(.19f,.44f,.56f,.22f),0);
-                Write(new Rect(r.x+49,y,565,30),words.help[i],17,Ink);
+                Write(new Rect(r.x+49,y,565,30),help[i],17,Ink);
             }
             Write(new Rect(r.x+49,r.yMax-51,553,32),words.dismissHelp,16,Plum,fontStrong);
         }

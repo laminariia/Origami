@@ -17,7 +17,7 @@ namespace Origami.Runtime.Dice
         static bool Valid(Figure f, bool legacy)
         {
             if (f == null || (uint)f.kind >= Book.Health.Length || f.kit == null ||
-                !Figure.ValidName(f.nickname) || (f.kind != Kind.Frog && !string.IsNullOrEmpty(f.nickname)) ||
+                !Figure.ValidName(f.nickname) || (!f.CanName && !string.IsNullOrEmpty(f.nickname)) ||
                 f.pendingXp < 0 || f.pendingXp > 3 || f.max > 1000 ||
                 f.max < 1 || f.hp < 0 || f.hp > f.max || f.level < 1 || f.level > Book.MaxLevel ||
                 f.xp < 0 || f.xp >= Math.Max(1, f.Next) || f.shield < 0 || f.shield > 10 ||

@@ -65,10 +65,12 @@ namespace Origami.Core.Dice
             return letter;
         }
 
+        public bool CanName => kind is Kind.Frog or Kind.Turtle;
+
         public bool TryName(string value)
         {
             value = value?.Trim(' ');
-            if (kind != Kind.Frog || string.IsNullOrEmpty(value) || !ValidName(value)) return false;
+            if (!CanName || string.IsNullOrEmpty(value) || !ValidName(value)) return false;
             nickname = value;
             return true;
         }

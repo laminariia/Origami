@@ -560,7 +560,8 @@ namespace Origami.PlayTests
             if (game) game.enabled=false;
             if (path==null) return;
             if (Directory.Exists(path+".journal")) Directory.Delete(path+".journal",true);
-            foreach (var suffix in new[]{"",".tmp",".bak",".rgba",".rgba.tmp",".rgba.bak",".rgba.sheet",".rgba.sheet.tmp"})
+            foreach (var suffix in new[]{"",".tmp",".bak",".rgba",".rgba.tmp",".rgba.bak",".rgba.sheet",".rgba.sheet.tmp",
+                ".rgba.turtle",".rgba.turtle.tmp",".rgba.turtle.bak",".rgba.turtle.sheet",".rgba.turtle.sheet.tmp"})
                 if (File.Exists(path+suffix)) File.Delete(path+suffix);
         }
 
@@ -1357,6 +1358,9 @@ namespace Origami.PlayTests
             yield return null;
             Assert.AreEqual(Page.Victory,held.page);
             Assert.AreEqual(2,held.party[0].level);
+            Assert.IsTrue(held.HasTurtlePlan);
+            Assert.AreEqual(1,held.party.Count,"За победу выдаётся только чертёж.");
+            Assert.AreEqual(1,Get<ChapterSave>("file").Load().party.Count);
             Click("Level");
             yield return null;
             Assert.IsTrue(stage.gameObject.activeInHierarchy);
@@ -1371,6 +1375,116 @@ namespace Origami.PlayTests
             Assert.AreEqual(1,tray.Space);
             Assert.IsFalse(stage.gameObject.activeInHierarchy);
             Assert.IsTrue(held.HasTurtlePlan);
+        }
+
+        [UnityTest]
+        public IEnumerator UnfinishedTurtleLeavesThePlanAndTheRolledDieOnTheTable()
+        {
+            var j=new Journey(44){tabletop=true};
+            Reset(j);
+            Click("Turtle");
+            Assert.IsFalse(Get<bool>("loading"));
+            j.stage=1;
+            j.space=1;
+            Assert.IsTrue(j.RollTravel(4));
+            Reset(j);
+            Click("Plan");
+            Click("Turtle");
+            yield return WaitForTransition();
+            var desk=Get<FrogWorkshop>("workshop");
+            Assert.IsTrue(desk.Ready);
+            Assert.Zero(desk.StepIndex);
+            desk.CommitCurrentStepImmediately();
+            yield return new WaitForSecondsRealtime(.8f);
+            Assert.AreEqual(1,desk.StepIndex);
+            DeskClick(desk,120,94);
+            DeskClick(desk,120,94);
+            yield return WaitForTransition();
+            Assert.IsTrue(j.CanAssembleTurtle);
+            Assert.AreEqual(1,j.party.Count);
+            Assert.IsFalse(File.Exists(path+".rgba.turtle"));
+            var tray=Get<TrayRoll>("tray");
+            Assert.AreEqual(1,tray.Space);
+            Assert.AreEqual(4,TrayRoll.UpwardFace(tray.die.rotation));
+            Assert.IsTrue(Get<bool>("planOpen"));
+            Call("Back");
+            Assert.AreEqual(5,j.Reach);
+        }
+
+        [UnityTest]
+        public IEnumerator TurtleJoinsOnlyAfterNamingAndSurvivesReloadIntoTheNextFight()
+        {
+            var j=new Journey(44){tabletop=true,stage=1,space=1,page=Page.Victory,coins=2};
+            j.party[0].TryName("Квакша");
+            j.party[0].Gain(2);
+            var prior=new byte[]{4,5,6};
+            File.WriteAllBytes(path+".rgba.sheet",prior);
+            Reset(j);
+            // The victory scene still owns the frog's paper if the chapter save fails.
+            var frogPaper=Get<Material[]>("frogPaper");
+            var front=new Material(Get<Shader>("paperShader"));
+            frogPaper[0]=front;
+            Call("Save");
+            var file=Get<ChapterSave>("file");
+            file.Flush();
+            Click("Turtle");
+            yield return WaitForTransition();
+            var desk=Get<FrogWorkshop>("workshop");
+            int count=WorkshopTemplates.Turtle.Folds.Count;
+            for(int i=0;i<count;i++)
+            {
+                Assert.AreEqual(i,desk.StepIndex);
+                Assert.IsFalse(desk.Finished);
+                desk.CommitCurrentStepImmediately();
+            }
+            yield return new WaitForSecondsRealtime(.8f);
+            Assert.IsTrue(desk.Finished);
+            Assert.IsFalse(j.HasTurtle);
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            float w=area.width/scale,h=area.height/scale;
+            DeskClick(desk,w/2,h-48);
+            Assert.IsTrue(desk.Naming);
+            desk.DraftName="Капля";
+            Directory.CreateDirectory(path+".tmp");
+            try
+            {
+                DeskClick(desk,w/2+118,h/2+94);
+                yield return WaitForTransition();
+                Assert.IsTrue(desk && desk.Finished);
+                Assert.IsFalse(j.HasTurtle);
+                Assert.AreSame(front,frogPaper[0]);
+                Assert.IsNull(desk.FirstHeroName);
+                Assert.IsEmpty(Directory.GetFiles(path+".journal","*.squad.fold"));
+                Assert.AreEqual(Page.Victory,file.Load().page);
+            }
+            finally { Directory.Delete(path+".tmp"); }
+            DeskClick(desk,w/2,h-48);
+            yield return WaitForTransition();
+            Assert.IsFalse(SceneManager.GetSceneByName("FrogWorkshop").isLoaded);
+            Assert.AreEqual(1,Directory.GetFiles(path+".journal","*.squad.fold").Length);
+            CollectionAssert.AreEqual(prior,File.ReadAllBytes(path+".rgba.sheet"));
+            Assert.IsTrue(Get<Texture2D>("madeTurtle"));
+            var saved=file.Load();
+            Assert.AreEqual(Page.Map,saved.page);
+            Assert.AreEqual(1,saved.space);
+            Assert.AreEqual(2,saved.coins);
+            Assert.AreEqual("Квакша",saved.party[0].Name);
+            Assert.AreEqual(2,saved.party[0].level);
+            Assert.AreEqual(2,saved.Active);
+            Assert.AreEqual(Kind.Turtle,saved.party[1].kind);
+            Assert.AreEqual("Капля",saved.party[1].Name);
+            Reset(saved);
+            Click("Turtle");
+            Assert.IsFalse(Get<bool>("loading"));
+            Assert.IsTrue(saved.RollTravel(6) && saved.Land(7));
+            Call("ReadPortrait");
+            Click("Enter");
+            yield return new WaitForSecondsRealtime(1.6f);
+            Assert.AreEqual("Капля",file.Load().battle.heroes[1].Name);
+            var folded=Get<Transform[]>("actors")[1].Find("Лист из мастерской");
+            Assert.IsTrue(folded && folded.childCount>8);
+            Assert.AreEqual(1,Camera.allCamerasCount);
         }
 
         [UnityTest]

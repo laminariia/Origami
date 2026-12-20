@@ -62,7 +62,7 @@ namespace Origami.Runtime.Dice
             bool hover=active && r.Contains(pointer);
             bool down=hover && pressed.cmd==cmd && pressed.id==id;
             bool primary=active && (cmd==Cmd.Throw || cmd==Cmd.Land || cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
-                cmd==Cmd.ReturnBoard || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
+                cmd==Cmd.Turtle || (cmd==Cmd.ReturnBoard && !FirstPlan) || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
                 cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
             bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;
             var box=Offset(r,0,down?2:hover?-1:0);
@@ -86,9 +86,10 @@ namespace Origami.Runtime.Dice
         static Rect UV(Rect r)=>new Rect(r.x/1254,1-r.yMax/1254,r.width/1254,r.height/1254);
         void Portrait(Kind kind,Rect area)
         {
-            if (kind==Kind.Frog && madeFrog)
+            var custom=Artwork(kind);
+            if (custom)
             {
-                GUI.DrawTexture(area,madeFrog,ScaleMode.ScaleToFit,true);
+                GUI.DrawTexture(area,custom,ScaleMode.ScaleToFit,true);
                 return;
             }
             var r=Cuts[(int)kind];

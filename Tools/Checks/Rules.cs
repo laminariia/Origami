@@ -63,6 +63,28 @@ static class Rules
             j.Visit(0) && j.Enter() && j.battle.heroes.Any(f=>f.kind==Kind.Lion),"continue with lion");
     }
 
+    static void DeferredTurtle()
+    {
+        var j=new Journey(49){tabletop=true};
+        Assert(j.RollTravel(1) && j.Land(1) && j.Enter() && Sim.Fight(j.battle).win==1 && j.Finish() &&
+            j.ReturnToBoard(),"save assembly for later");
+        for(int stage=1;stage<=Journey.Last;stage++)
+        {
+            Assert(j.RollTravel(6) && j.Land(j.Gate) && j.Enter(),"can defer assembly "+stage);
+            Assert(j.battle.heroes.Length==(stage<3?1:2) && !j.RecruitTurtle("Тина"),"no assembly in battle "+stage);
+            if(stage==1) Assert(Sim.Fight(j.battle).win==1,"frog can win the second fight alone");
+            else foreach(var foe in j.battle.foes) foe.hp=0;
+            Assert(j.Finish() && j.HasTurtlePlan && !j.HasTurtle,"keep unused plan "+stage);
+            if(stage<Journey.Last) Assert(j.ReturnToBoard(),"continue without turtle "+stage);
+        }
+        Assert(j.FoldCrown() && j.FoldCrown() && j.FoldCrown() && j.Continue() &&
+            j.party.Select(f=>f.kind).SequenceEqual(new[]{Kind.Frog,Kind.Crane,Kind.Lion}),"other heroes join as usual");
+        Assert(j.Toggle(2) && !j.CanAssembleTurtle && !j.RecruitTurtle("Тина") && j.party.Count==3,"full team");
+        Assert(j.Toggle(1) && j.RollTravel(4) && j.CanAssembleTurtle && j.RecruitTurtle("Тина") &&
+            j.party.Count==4 && j.Active==3 && j.party[3].Name=="Тина" && j.space==11 && j.travel==4 &&
+            j.ValidTable(),"recruit on next lap without losing the throw");
+    }
+
     static void TableRoute()
     {
         Assert(string.Join(" ",Enumerable.Range(0,35).Select(Journey.StopAt))==
@@ -79,7 +101,7 @@ static class Rules
             Assert(!Figure.ValidName(value) && !frog.TryName(value) && frog.Name=="Ёж-Я 42 ёABC","invalid name "+value);
         Assert(!Figure.ValidName(" Ё") && !Figure.ValidName("я ") && frog.TryName("Я"),"normalized name");
         for(int i=1;i<Book.Health.Length;i++)
-            Assert(!new Figure((Kind)i).TryName("Ква"),"only frog can be named "+i);
+            Assert(new Figure((Kind)i).TryName("Ква")==((Kind)i==Kind.Turtle),"nameable heroes "+i);
         for(int face=1;face<=6;face++)
         {
             var start=new Journey(49){tabletop=true};
@@ -92,7 +114,8 @@ static class Rules
         var j=new Journey(49){tabletop=true};
         Assert(old.ValidTable() && !old.RollTravel(1) && !old.Land(1) && old.Enter(),"legacy route");
         Assert(j.ValidTable() && !j.Enter() && !j.RollTravel(0) && !j.RollTravel(7) && !j.Land(1),"need a die");
-        Assert(!j.HasTurtlePlan && j.RollTravel(6) && j.Land(1) && j.Enter(),"fight before any rewards");
+        Assert(!j.HasTurtlePlan && !j.RecruitTurtle("Тина") && j.RollTravel(6) && j.Land(1) && j.Enter(),
+            "fight before any rewards");
         Assert(j.ValidTable() && !j.RollTravel(2) && !j.Enter() && Sim.State(j.battle)==Sim.State(old.battle),
             "travel leaves battle RNG alone");
         j.battle.heroes[0].hp=0;
@@ -113,7 +136,11 @@ static class Rules
                 j.party[0].hp=1;
                 Assert(j.RollTravel(1) && j.Land(5) && j.party[0].hp==1+(j.party[0].max+1)/2,"rest");
                 Assert(j.RollTravel(1) && j.Land(6) && j.page==Page.Event && j.ValidTable() &&
-                    j.Letter(false) && !j.Letter(false),"letter");
+                    !j.RecruitTurtle("Тина") && j.Letter(false) && !j.Letter(false),"letter");
+                Assert(j.CanAssembleTurtle && j.RecruitTurtle("  Тина ") && j.HasTurtle && j.HasTurtlePlan &&
+                    !j.CanAssembleTurtle && !j.RecruitTurtle("Дубль") && j.party.Count==2 && j.Active==2 &&
+                    j.party[1].Name=="Тина" && j.party[1].At(0).id==Item.Shell && j.party[1].hp==j.party[1].max &&
+                    j.coins==3 && j.space==6 && j.page==Page.Map,"named turtle joins once on the board");
             }
             if(i==2)
             {
@@ -125,10 +152,16 @@ static class Rules
                 Assert(j.RollTravel(6) && j.Land(j.Gate-1) && j.braked,"stop to heal "+i);
             Assert(j.page==Page.Map && j.stage==i && j.Gate==gates[i] && !j.Enter() &&
                 j.RollTravel(6) && j.Land(gates[i]) && j.ValidTable() && j.Enter(),"mandatory fight "+i);
+            if(i==1) Assert(j.battle.heroes[1].Name=="Тина","named turtle in second fight");
             Assert(Sim.Fight(j.battle).win==1,"win on table "+i);
             Assert(j.Finish() && !j.Finish() && j.ValidTable() && !j.braked && j.coins==2*(i+1)+(i>0?1:0) &&
-                j.HasTurtlePlan && j.party.Count==(i<2?2:3),"victory on table "+i);
-            if(i==0) Assert(j.report.Contains("Ква") && j.party[0].level==2,"first victory report");
+                j.HasTurtlePlan && j.party.Count==(i==0?1:i==1?2:3),"victory on table "+i);
+            if(i==0)
+            {
+                Assert(j.report.Contains("Ква") && j.party[0].level==2 && j.CanAssembleTurtle,"first victory report");
+                foreach(string value in new[]{null,"","  ","<b>Я</b>","123"})
+                    Assert(!j.RecruitTurtle(value) && j.party.Count==1,"reject invalid turtle name");
+            }
             if(i<Journey.Last)
             {
                 using var archive=new MemoryStream();
@@ -141,6 +174,7 @@ static class Rules
                     loaded.coins==j.coins && loaded.stage==j.stage && loaded.space==j.space && loaded.HasTurtlePlan &&
                     loaded.party.Select(f=>(f.kind,f.Name,f.level,f.xp,f.kit.Count)).SequenceEqual(
                         j.party.Select(f=>(f.kind,f.Name,f.level,f.xp,f.kit.Count))),"restored victory pays once "+i);
+                if(i==0) Assert(loaded.CanAssembleTurtle && !loaded.HasTurtle,"unspent plan survives reload");
                 Assert(j.page==Page.Victory && j.stage==i+1 && j.space==gates[i] && !j.Enter() &&
                     !j.RollTravel(1) && j.ReturnToBoard() && !j.ReturnToBoard() && j.ValidTable() &&
                     j.page==Page.Map,"acknowledge victory once "+i);
@@ -175,6 +209,7 @@ static class Rules
     public static void Run()
     {
         TableRoute();
+        DeferredTurtle();
         foreach(int a in Enumerable.Range(1,3))
         foreach(int e in Enumerable.Range(1,3))
         {
@@ -473,6 +508,7 @@ static class Rules
         flow.Enter();
         flow.battle.foes[0].hp=0;
         Assert(flow.Finish() && !flow.Finish() && flow.coins==2 && flow.stage==1 && flow.page==Page.Fork,"single advance to fork");
+        Assert(flow.HasTurtle && !flow.HasTurtlePlan && !flow.RecruitTurtle("Тина"),"automatic legacy turtle");
         Assert(!flow.Take(0) && !flow.Take(2) && flow.coins==2 && flow.box.Count==0,"no post-battle loot");
         Assert(flow.Visit(1) && flow.Improve(flow.party[0].At(0)) && flow.Enter(),"next battle");
         flow.battle.heroes[0].hp=0;flow.battle.foes[0].hp=0;flow.Finish();

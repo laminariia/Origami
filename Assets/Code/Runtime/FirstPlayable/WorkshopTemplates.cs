@@ -36,9 +36,13 @@ namespace Origami.Runtime.FirstPlayable
     public sealed class TemplateInventory
     {
         const string Prefix="Origami.Template.";
-        public bool Owns(WorkshopTemplate item) => item.Starter || PlayerPrefs.GetInt(Prefix+item.Id)==1;
+        // The blueprint belongs to one journey, never to the local player profile.
+        internal bool TurtlePlan;
+        public bool Owns(WorkshopTemplate item) => TurtlePlan ? item==WorkshopTemplates.Turtle :
+            item!=WorkshopTemplates.Turtle && (item.Starter || PlayerPrefs.GetInt(Prefix+item.Id)==1);
         public void Grant(string id)
         {
+            if(id==WorkshopTemplates.Turtle.Id)return;
             PlayerPrefs.SetInt(Prefix+id,1);
             PlayerPrefs.Save();
         }
@@ -47,6 +51,8 @@ namespace Origami.Runtime.FirstPlayable
     public static class WorkshopTemplates
     {
         public static readonly WorkshopTemplate Frog = new WorkshopTemplate("frog","Лягушка",new FrogSequence(),true);
-        public static readonly IReadOnlyList<WorkshopTemplate> All = new [] { Frog };
+        public static readonly WorkshopTemplate Turtle = new WorkshopTemplate("turtle","Черепаха",new TurtleSequence());
+        public static readonly IReadOnlyList<WorkshopTemplate> All = new [] { Frog,Turtle };
+        internal static readonly IReadOnlyList<WorkshopTemplate> FreePlay = new [] { Frog };
     }
 }

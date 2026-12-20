@@ -125,7 +125,7 @@ namespace Origami.Runtime.Dice
             AudioRenderer.Start();
             try
             {
-                while(recording && filmFrame<2700)
+                while(recording && filmFrame<4200)
                 {
                     yield return end;
                     if(checkingDice!=null)
@@ -144,7 +144,7 @@ namespace Origami.Runtime.Dice
                     sound.Write(bytes,0,bytes.Length);
                     filmFrame++;
                 }
-                if(recording) throw new InvalidOperationException("The city recording exceeded 90 seconds");
+                if(recording) throw new InvalidOperationException("The city recording exceeded 140 seconds");
                 Debug.Log($"FILM frames={filmFrame} size={tex.width}x{tex.height} channels={channels} hz={AudioSettings.outputSampleRate}");
             }
             finally
@@ -594,6 +594,59 @@ namespace Origami.Runtime.Dice
             Time.captureFramerate=0;
         }
 
+        IEnumerator FoldAndName(string hero,bool turtle=false)
+        {
+            string tag=turtle?"turtle":"lake";
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            float w=area.width/scale,h=area.height/scale;
+            IEnumerator DeskButton(float x,float y)
+            {
+                var point=MousePoint(new Vector2(area.xMin+x*scale,area.yMax-y*scale));
+                yield return Glide(point,11);
+                yield return Glide(point,3,true);
+                yield return Glide(point,2);
+                yield return FilmWait(10);
+            }
+            if(!turtle)
+            {
+                yield return DeskButton(80,40);
+                yield return Shot("lake-templates");
+                yield return DeskButton(100,230);
+            }
+            if (!workshop.Ready || workshop.StepIndex!=0) throw new InvalidOperationException("Unfolded "+tag);
+            int steps=turtle?FirstPlayable.WorkshopTemplates.Turtle.Folds.Count:FirstPlayable.FrogWorkshop.StepCount;
+            for(int step=0;step<steps;step++)
+            {
+                for(int n=0;n<100 && !workshop.CanAdjustView;n++) yield return null;
+                if(!workshop.TryGetFoldGuide(Screen.width,Screen.height,out var guide))
+                    throw new InvalidOperationException("No guide for fold "+step);
+                var from=(guide.Start-Margin)/Scale;
+                var to=(guide.Target-Margin)/Scale;
+                yield return Glide(from,step==0?18:5);
+                if(step==0 || step==steps/2 || turtle && step==steps-2) yield return Shot(tag+"-fold-"+step);
+                yield return Glide(from,2,true);
+                yield return Glide(to,turtle || step<2?14:7,true);
+                yield return Glide(to,2);
+                for(int n=0;n<50 && workshop.StepIndex==step;n++) yield return null;
+                if(workshop.StepIndex!=step+1) throw new InvalidOperationException("Missed fold "+step);
+            }
+            yield return FilmWait(60);
+            if(!workshop.Finished || workshop.ContextNote==null || !workshop.ContextNote.Contains("имя"))
+                throw new InvalidOperationException("Missing name prompt after the last fold");
+            yield return Shot(tag+"-folded");
+            yield return DeskButton(w/2,h-48);
+            if (!workshop.Naming) throw new InvalidOperationException("Name dialog");
+            for(int i=1;i<=hero.Length;i++)
+            {
+                workshop.DraftName=hero.Substring(0,i);
+                yield return FilmWait(4);
+            }
+            yield return Shot(tag+"-name");
+            yield return DeskButton(w/2-118,h/2+94);
+            yield return new WaitUntil(()=>!loading);
+        }
+
         IEnumerator OpeningGame()
         {
             yield return FilmWait(30);
@@ -607,51 +660,8 @@ namespace Origami.Runtime.Dice
             if(!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Welcome)
                 throw new InvalidOperationException("Workshop welcome");
             yield return Shot("lake-workshop");
-            var area=Screen.safeArea;
-            float scale=Mathf.Min(area.width/1050f,area.height/710f);
-            float w=area.width/scale,h=area.height/scale;
-            IEnumerator DeskButton(float x,float y)
-            {
-                var point=MousePoint(new Vector2(area.xMin+x*scale,area.yMax-y*scale));
-                yield return Glide(point,11);
-                yield return Glide(point,3,true);
-                yield return Glide(point,2);
-                yield return FilmWait(10);
-            }
-            yield return DeskButton(80,40);
-            yield return Shot("lake-templates");
-            yield return DeskButton(100,230);
-            if (!workshop.Ready) throw new InvalidOperationException("Choose the frog");
-            for(int step=0;step<FirstPlayable.FrogWorkshop.StepCount;step++)
-            {
-                for(int n=0;n<100 && !workshop.CanAdjustView;n++) yield return null;
-                if(!workshop.TryGetFoldGuide(Screen.width,Screen.height,out var guide))
-                    throw new InvalidOperationException("No guide for fold "+step);
-                var from=(guide.Start-Margin)/Scale;
-                var to=(guide.Target-Margin)/Scale;
-                yield return Glide(from,step==0?18:5);
-                if(step==0 || step==14) yield return Shot("lake-fold-"+step);
-                yield return Glide(from,2,true);
-                yield return Glide(to,step<2?14:7,true);
-                yield return Glide(to,2);
-                for(int n=0;n<50 && workshop.StepIndex==step;n++) yield return null;
-                if(workshop.StepIndex!=step+1) throw new InvalidOperationException("Missed fold "+step);
-            }
-            yield return FilmWait(60);
-            if(!workshop.Finished || workshop.ContextNote==null || !workshop.ContextNote.Contains("имя"))
-                throw new InvalidOperationException("Missing name prompt after the last fold");
-            yield return Shot("lake-folded");
-            yield return DeskButton(w/2,h-48);
-            if (!workshop.Naming) throw new InvalidOperationException("Name dialog");
             const string hero="Квакша";
-            for(int i=1;i<=hero.Length;i++)
-            {
-                workshop.DraftName=hero.Substring(0,i);
-                yield return FilmWait(4);
-            }
-            yield return Shot("lake-name");
-            yield return DeskButton(w/2-118,h/2+94);
-            yield return new WaitUntil(()=>!loading);
+            yield return FoldAndName(hero);
             if(workshop || !AtLake || run.party[0].Name!=hero || !madeFrog || !File.Exists(FoldPath) ||
                 file.Load()?.party[0].Name!=hero || Directory.GetFiles(firstJournal,"*.squad.fold").Length!=1)
                 throw new InvalidOperationException("Named frog not saved");
@@ -693,7 +703,7 @@ namespace Origami.Runtime.Dice
                     yield return Shot("lake-attack");
                 }
             }
-            if(!ShowingLevel || !Awarded || run.party[0].level!=2 || run.coins!=2 || !run.HasTurtlePlan)
+            if(!ShowingLevel || !FirstPlan || run.party[0].level!=2 || run.coins!=2 || run.party.Count!=1)
                 throw new InvalidOperationException("First rewards");
             yield return FilmWait(48);
             yield return Shot("lake-level");
@@ -708,10 +718,49 @@ namespace Origami.Runtime.Dice
             yield return new WaitUntil(()=>!TableMoving);
             yield return FilmWait(40);
             var saved=file.Load();
-            if(saved.page!=Page.Map || saved.space!=1 || !saved.HasTurtlePlan || saved.party[0].Name!=hero ||
+            if(saved.page!=Page.Map || saved.space!=1 || !saved.CanAssembleTurtle || saved.party[0].Name!=hero ||
                 saved.party[0].level!=2 || tray.Space!=1) throw new InvalidOperationException("Board after reward");
             yield return Shot("lake-back");
             Debug.Log($"PROBE first game complete, folded {FirstPlayable.FrogWorkshop.StepCount}, commands={commands}, named, level 2, plan, map");
+            yield return ClickAt(Cmd.Plan);
+            yield return FilmWait(21);
+            yield return ClickAt(Cmd.Turtle);
+            yield return new WaitUntil(()=>!loading);
+            yield return FilmWait(32);
+            const string turtle="Капля";
+            yield return FoldAndName(turtle,true);
+            saved=file.Load();
+            if(workshop || !AtLake || saved.page!=Page.Map || saved.space!=1 || !saved.HasTurtle ||
+                saved.party[1].Name!=turtle || saved.party[0].Name!=hero || saved.Active!=2 ||
+                Directory.GetFiles(firstJournal,"*.squad.fold").Length!=2 || !madeTurtle || !madeFrog)
+                throw new InvalidOperationException("Named turtle not saved");
+            yield return FilmWait(40);
+            yield return Shot("turtle-table");
+            yield return ClickAt(Cmd.Team);
+            yield return ClickAt(Cmd.Hero,1);
+            yield return FilmWait(35);
+            yield return Shot("turtle-squad");
+            yield return ClickAt(Cmd.Back);
+            yield return FilmWait(35);
+            if(!recording)
+            {
+                run=saved;
+                ClearSheet();
+                ReadPortrait();
+                if(!run.RollTravel(6) || !run.Land(7)) throw new InvalidOperationException("Second gate");
+                Resume();
+                yield return FilmWait(15);
+                yield return ClickAt(Cmd.Enter);
+                yield return new WaitUntil(()=>!TableMoving);
+                yield return FilmWait(38);
+                if(pressFrog==null || !turtlePaper[0] || Field.heroes[1].Name!=turtle)
+                    throw new InvalidOperationException("Lost handcrafted party");
+                yield return Shot("turtle-battle");
+                yield return ClickAt(Cmd.Ally,1);
+                yield return FilmWait(31);
+                yield return Shot("turtle-cards");
+            }
+            Debug.Log($"PROBE turtle complete, folded {FirstPlayable.WorkshopTemplates.Turtle.Folds.Count}, named, two in squad");
         }
 
         IEnumerator RecordEpisode()

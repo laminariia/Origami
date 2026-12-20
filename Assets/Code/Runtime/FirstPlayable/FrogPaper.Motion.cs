@@ -19,10 +19,11 @@ namespace Origami.Runtime.FirstPlayable
 
             internal Partition(Step step) { Step=step; }
 
-            internal void Add(Face original,Face face,Role role,Step hinge,int side=1)
+            internal void Add(Face original,Face face,Role role,Step hinge,int side=1,
+                System.Func<float,Frame> pose=null)
             {
                 if(face.Vertices.Count<3)return;
-                var part=new Part(original,face,role,hinge,side);
+                var part=new Part(original,face,role,hinge,side,pose);
                 Parts.Add(part);
                 if(!part.Moves||!face.Contains(Step.Corner))return;
                 // Both pocket tips start together. Keep the arrow on the right
@@ -40,14 +41,16 @@ namespace Origami.Runtime.FirstPlayable
             readonly Role role;
             readonly Step step;
             readonly int side;
+            readonly System.Func<float,Frame> pose;
 
-            internal Part(Face original,Face face,Role role,Step step,int side)
+            internal Part(Face original,Face face,Role role,Step step,int side,System.Func<float,Frame> pose)
             {
                 Start=face;
+                this.pose=pose;
                 this.role=role;this.step=step;this.side=side;
                 Moves=role!=Role.Fixed && role!=Role.LiftArm && role!=Role.Back && role!=Role.Arm;
                 EdgeMask=ExistingEdges(original,face);
-                End=CreateEnd();
+                End=pose==null ? CreateEnd() : Start;
             }
 
             // The ideal frame is an isometry of one piece of material. Layer
@@ -55,6 +58,7 @@ namespace Origami.Runtime.FirstPlayable
             public Frame FrameAt(float progress,float compression=0f)
             {
                 float t=Mathf.Clamp01(progress);
+                if(pose!=null)return pose(t);
                 float radians=t*Mathf.PI;
                 switch(role)
                 {
@@ -89,6 +93,7 @@ namespace Origami.Runtime.FirstPlayable
             // At 180 degrees their order reverses, matching the next rest pose.
             public Vector3 Offset(Frame frame,float t)
             {
+                if(pose!=null)return Vector3.zero;
                 float lift=0;
                 if(step.Kind!=Move.Spring)
                 {

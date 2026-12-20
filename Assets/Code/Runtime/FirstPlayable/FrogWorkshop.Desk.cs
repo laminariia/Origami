@@ -84,6 +84,16 @@ namespace Origami.Runtime.FirstPlayable
             sheet.gameObject.SetActive(false);
         }
 
+        bool FoldingTurtle=>active==WorkshopTemplates.Turtle;
+
+        public void BeginTurtleOrigami(string testJournal=null)
+        {
+            if(started||firstOrigami)return;
+            BeginFirstOrigami(testJournal);
+            inventory.TurtlePlan=true;
+            Choose(WorkshopTemplates.Turtle);
+        }
+
         void Visit()
         {
             if(Cue!=Lesson.Welcome)return;
@@ -103,7 +113,7 @@ namespace Origami.Runtime.FirstPlayable
 
         void Folded()
         {
-            if(Cue==Lesson.Fold)Cue=Lesson.Flip;
+            if(Cue==Lesson.Fold&&!FoldingTurtle)Cue=Lesson.Flip;
         }
 
         float nextStrokeSound;

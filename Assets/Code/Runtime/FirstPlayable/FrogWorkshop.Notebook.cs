@@ -71,7 +71,6 @@ namespace Origami.Runtime.FirstPlayable
         void OpenNotebook(bool save)
         {
             if(ClaimOpen||naming||journal||(save&&!CanSave))return;
-            if(firstPiece!=null){RetryChapterReturn();return;}
             StopMotion();
             if(tool!=Tool.Fold)ReturnTool();
             try
@@ -108,12 +107,12 @@ namespace Origami.Runtime.FirstPlayable
                 var back=faceBack.GetVector("_Stamp");
                 var axes=(front.z>0?faceFront:faceBack).GetVector("_Axes");
                 bool eligible=!firstOrigami&&visitComplete&&!AwardUnlocked;
-                var piece=SavedOrigami.Save(JournalPath,nextNumber,active.Id,ink,front,back,axes,
+                var piece=SavedOrigami.Save(JournalPath,nextNumber,active,ink,front,back,axes,
                     Photograph(),useDefault?originalName:editedName,eligible?FirstOrigamiId:null);
                 CloseNaming();
                 noticeUntil=0;
                 entries.Insert(0,piece);
-                if(firstOrigami){firstPiece=piece;LeaveWorkshop();}
+                if(firstOrigami){firstPiece=piece;LeaveWorkshop(addPiece:true);}
                 else if(eligible)ShowAward(piece.Name);
                 else ShowEntries(true);
             }
@@ -409,35 +408,42 @@ namespace Origami.Runtime.FirstPlayable
         internal Action ReturnToChapter;
         internal string ChapterDestination;
         float leaveDeadline;
-        bool TakeOnExit=>Finished&&(!firstOrigami||firstPiece!=null);
+        bool TakeOnExit=>Finished&&!firstOrigami;
         string LeaveLabel => ReturnToChapter==null ? "Выйти из мастерской" :
-            TakeOnExit ? (firstOrigami ? FirstAction : "Взять в отряд") :
+            TakeOnExit ? "Взять в отряд" :
             Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
         string FirstAction=>firstPiece==null?"Дать имя":"Повторить";
+
+        bool SetJournalSquad(bool add)
+        {
+            if(firstPiece==null || firstPiece.InSquad==add)return true;
+            try {firstPiece.ToggleSquad();return true;}
+            catch(IOException e){JournalError(e);}
+            catch(UnauthorizedAccessException e){JournalError(e);}
+            return false;
+        }
 
         internal void RetryChapterReturn()
         {
             leaving=false;
-            notice="Не удалось сохранить Лягушку. Попробуй ещё раз.";
+            if(!SetJournalSquad(false))return;
+            notice=FoldingTurtle?"Не удалось сохранить Черепаху. Попробуй ещё раз.":
+                "Не удалось сохранить Лягушку. Попробуй ещё раз.";
             noticeUntil=Time.unscaledTime+5;
         }
 
-        void LeaveWorkshop()
+        void LeaveWorkshop(bool addPiece=false)
         {
             if(leaving)return;
-            if(firstOrigami&&TakeOnExit)
+            if(ReturnToChapter!=null && started && !TakeOnExit && !addPiece && Time.unscaledTime>=leaveDeadline)
             {
-                // Retry a failed squad move or chapter portrait without saving another copy.
-                try {if(!firstPiece.InSquad)firstPiece.ToggleSquad();}
-                catch(IOException e){JournalError(e);return;}
-                catch(UnauthorizedAccessException e){JournalError(e);return;}
-            }
-            if(ReturnToChapter!=null && started && !TakeOnExit && Time.unscaledTime>=leaveDeadline)
-            {
-                notice="Несохранённые сгибы пропадут. Нажми ещё раз для выхода.";
+                notice=firstPiece==null?"Несохранённые сгибы пропадут. Нажми ещё раз для выхода.":
+                    "Фигурка останется в блокноте. Нажми ещё раз для выхода.";
                 leaveDeadline=noticeUntil=Time.unscaledTime+3;
                 return;
             }
+            leaveDeadline=0;
+            if(!SetJournalSquad(addPiece))return;
             leaving=true;
             if(ReturnToChapter!=null){ReturnToChapter();return;}
             const string main="Assets/Scenes/Main.unity";

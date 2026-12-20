@@ -107,8 +107,8 @@ namespace Origami.Runtime.FirstPlayable
             if(paletteOpen){targets.Add(BlackSwatch);targets.Add(PaletteConfirm);}
             else if(menu==Menu.Templates)
             {
-                for(int i=0;i<WorkshopTemplates.All.Count;i++)
-                    if(inventory.Owns(WorkshopTemplates.All[i]))targets.Add(Entry(i));
+                for(int i=0;i<WorkshopTemplates.FreePlay.Count;i++)
+                    if(inventory.Owns(WorkshopTemplates.FreePlay[i]))targets.Add(Entry(i));
                 targets.Add(Templates);
             }
             else if(menu==Menu.Supplies)
@@ -127,10 +127,10 @@ namespace Origami.Runtime.FirstPlayable
                     targets.Add(CloseTool);
                 }
                 targets.Add(Templates);
-                if(started)targets.Add(Supplies);
+                if(started&&!FoldingTurtle)targets.Add(Supplies);
                 targets.Add(NotebookButton);
                 if(started)targets.Add(Turn);
-                if(Finished){targets.Add(Choice(0));targets.Add(Choice(1));}
+                if(ShowFaceButtons){targets.Add(Choice(0));targets.Add(Choice(1));}
                 targets.Add(LeaveButton);
                 if(ShowAstraButton)targets.Add(AstraButton);
                 if(CanSave)targets.Add(SaveButton);
@@ -144,6 +144,12 @@ namespace Origami.Runtime.FirstPlayable
         {
             if(ClaimOpen||naming||journal){OverlayKeys(key);return;}
             if (key == null || leaving) return;
+            if(firstPiece!=null)
+            {
+                if(key.escapeKey.wasPressedThisFrame)LeaveWorkshop();
+                else if(key.enterKey.wasPressedThisFrame||key.numpadEnterKey.wasPressedThisFrame)LeaveWorkshop(addPiece:true);
+                return;
+            }
             if(GUIUtility.keyboardControl!=0)return;
             if (!helpOpen&&!confirmRestart&&!paletteOpen&&menu==Menu.None&&key.ctrlKey.isPressed && key.zKey.wasPressedThisFrame)
             {
@@ -341,6 +347,13 @@ namespace Origami.Runtime.FirstPlayable
             }
             var pos = ToGui(screen);
             cursor=pos;
+            // The journal entry is final. A failed return must retry the same piece.
+            if(firstPiece!=null)
+            {
+                if(pressed&&LeaveButton.Contains(pos))LeaveWorkshop();
+                else if(pressed&&SaveButton.Contains(pos))LeaveWorkshop(addPiece:true);
+                return;
+            }
             if(ClaimOpen){AwardPointer(pos,pressed,down);return;}
             if(naming){if(pressed)NamingClick(pos);return;}
             if(pressed&&Time.unscaledTime<ignoreClaimUntil&&ClaimButton.Contains(pos))return;

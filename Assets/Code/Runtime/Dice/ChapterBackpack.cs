@@ -143,6 +143,7 @@ namespace Origami.Runtime.Dice
         void DrawPack()
         {
             Top("Мастерская");
+            if (run.HasTurtlePlan) Button(new Rect(315,38,241,48),"Чертёж черепахи",Cmd.Plan,size:18);
             Panel(new Rect(33,122,896,544),Ink,21);
             Label(new Rect(56,129,310,55),"Рюкзак",34,Cream,display,TextAnchor.MiddleLeft);
             if (bagPages>1) BagArrows(BagArea.xMax,135);
