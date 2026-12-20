@@ -16,7 +16,7 @@ namespace Origami.Tests
         {
             var list = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             CollectionAssert.AreEqual(new[] {"Assets/Scenes/PaperChapter.unity","Assets/Scenes/Workshop.unity",
-                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity"}, list);
+                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity","Assets/Scenes/AstraMain.unity"}, list);
         }
 
         [TestCase(1,1)] [TestCase(1,2)] [TestCase(1,3)]
