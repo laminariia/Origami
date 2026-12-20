@@ -54,24 +54,32 @@ namespace Origami.Runtime.FirstPlayable
 
         void Update()
         {
-            if (!deskCamera || !sheet) return;
-            UpdatePresentation();
+            if (!deskCamera || !sheet || leaving) return;
+            if(!ClaimOpen&&!journal&&!naming)UpdatePresentation();
             float dt = Time.unscaledDeltaTime;
             AdvanceFold(dt);
             keyboardTurn = false;
 
             // Process a new grab before advancing inertia so the paper under the pointer is
             // exactly the paper that was displayed last frame. Only one device owns a drag.
+            var overlay=(ClaimOpen,naming,journal,deletePrompt,paletteOpen,confirmRestart,helpOpen,menu);
             if (!ReadTouch()) ReadMouse(Mouse.current, Keyboard.current);
             pressPoint = releasePoint = null;
-            ReadKeyboard(Keyboard.current, Mathf.Min(dt, .05f));
-            AdvanceView(dt);
+            if(overlay==(ClaimOpen,naming,journal,deletePrompt,paletteOpen,confirmRestart,helpOpen,menu))
+                ReadKeyboard(Keyboard.current, Mathf.Min(dt, .05f));
+            else
+                pendingOverlayKey=KeyCode.None;
+            if(!ClaimOpen&&!journal&&!naming)AdvanceView(dt);
         }
 
         void ReleaseDevices()
         {
+            pressingClaim=draggingName=false;
             StopMotion();
             pressPoint = releasePoint = null;
+            emptyCandidate=dragRail=false;lastEmptyTime=-1;
+            stickerDrag = false;
+            if(drawing)FinishStroke();
             mouseLeft = mouseOrbit = touchDevice = orbiting = drawing = paintingSample = false;
             touchMode = TouchMode.Idle;
             paletteDrag = -1;
@@ -87,29 +95,116 @@ namespace Origami.Runtime.FirstPlayable
             else if (dragging || (snapping && completing)) BeginSnap(false);
         }
 
+        Rect focus;
+        bool Focused(Rect r)=>focus==r;
+
+        void FocusNext(bool backwards)
+        {
+            var targets=new System.Collections.Generic.List<Rect>();
+            if(paletteOpen){targets.Add(BlackSwatch);targets.Add(PaletteConfirm);}
+            else if(menu==Menu.Templates)
+            {
+                for(int i=0;i<WorkshopTemplates.All.Count;i++)
+                    if(inventory.Owns(WorkshopTemplates.All[i]))targets.Add(Entry(i));
+                targets.Add(Templates);
+            }
+            else if(menu==Menu.Supplies)
+            {
+                targets.Add(Tab(0));targets.Add(Tab(1));
+                if(!stickers){targets.Add(Tile(0));targets.Add(Tile(1));}
+                else if(foil){listOffset=0;targets.Add(Tile(0));}
+                targets.Add(Supplies);
+            }
+            else
+            {
+                if(tool!=Tool.Fold)
+                {
+                    for(int i=0;i<3;i++)targets.Add(SizeDot(i));
+                    if(tool!=Tool.Eraser)targets.Add(PaintButton);
+                    targets.Add(CloseTool);
+                }
+                targets.Add(Templates);
+                if(started)targets.Add(Supplies);
+                targets.Add(NotebookButton);
+                if(started)targets.Add(Turn);
+                if(Finished){targets.Add(Choice(0));targets.Add(Choice(1));}
+                targets.Add(LeaveButton);
+                if(CanSave)targets.Add(SaveButton);
+            }
+            int index=targets.IndexOf(focus);
+            if(index<0&&backwards)index=0;
+            focus=targets[(index+(backwards?-1:1)+targets.Count)%targets.Count];
+        }
+
         void ReadKeyboard(Keyboard key, float dt)
         {
-            if (key == null) return;
+            if(ClaimOpen||naming||journal){OverlayKeys(key);return;}
+            if (key == null || leaving) return;
+            if(GUIUtility.keyboardControl!=0)return;
+            if (!helpOpen&&!confirmRestart&&!paletteOpen&&menu==Menu.None&&key.ctrlKey.isPressed && key.zKey.wasPressedThisFrame)
+            {
+                // Leave native input controls in charge of their own editing history.
+                if (UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject) return;
+                foreach (var doc in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    if (doc.rootVisualElement?.panel?.focusController?.focusedElement != null) return;
+                if (!mouseLeft && touchMode == TouchMode.Idle) UndoEdit();
+                return;
+            }
             if (key.f1Key.wasPressedThisFrame)
             {
-                if (dragging || drawing || orbiting) CancelGesture();
+                if (dragging || drawing || orbiting || stickerDrag) CancelGesture();
+                menu=Menu.None;
                 StopMotion();
                 ToggleHelp();
                 return;
             }
             if (key.escapeKey.wasPressedThisFrame)
             {
+                focus=default;
                 if (helpOpen) ToggleHelp();
-                else if (paletteOpen) CancelMarkerPalette();
+                else if (paletteOpen) { CancelMarkerPalette(); ReturnTool(); }
                 else if (confirmRestart) confirmRestart = false;
+                else if(menu!=Menu.None){focus=menu==Menu.Templates?Templates:Supplies;menu=Menu.None;}
+                else if (tool!=Tool.Fold) { CancelGesture(); ReturnTool(); }
                 else CancelGesture();
                 return;
             }
-            if (helpOpen) return;
+            if (helpOpen){if(key.enterKey.wasPressedThisFrame)ToggleHelp();return;}
+            if(confirmRestart)
+            {
+                if(key.tabKey.wasPressedThisFrame)focus=focus==KeepWork?StartOver:KeepWork;
+                if(key.enterKey.wasPressedThisFrame||key.numpadEnterKey.wasPressedThisFrame)
+                {
+                    HandleHud(focus==StartOver?StartOver.center:KeepWork.center);
+                    focus=default;
+                }
+                return;
+            }
             bool enter = key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame;
+            if(!mouseLeft&&!dragging&&!drawing&&!stickerDrag)
+            {
+                if(key.tabKey.wasPressedThisFrame){FocusNext(key.shiftKey.isPressed);return;}
+                if(enter&&focus.width>0)
+                {
+                    var point=focus.center;
+                    focus=default;
+                    if(paletteOpen)HandlePalette(point,true,false);
+                    else if(menu==Menu.Supplies&&stickers&&Tile(0).Contains(point))
+                    {
+                        if(HandleHud(point)&&stickerDrag)
+                            DropSticker(new Vector2(Screen.width/2f,Screen.height/2f));
+                    }
+                    else HandleHud(point);
+                    return;
+                }
+            }
             if (!started)
             {
-                if (enter) StartFromTitle();
+                if (enter)
+                {
+                    if(menu==Menu.Templates) Choose(WorkshopTemplates.Frog);
+                    else {Visit();menu=Menu.Templates;}
+                }
                 return;
             }
             if (paletteOpen)
@@ -117,8 +212,8 @@ namespace Origami.Runtime.FirstPlayable
                 if (enter) ApplyMarkerPalette();
                 return;
             }
-            if (!CanAdjustView || mouseLeft || touchMode != TouchMode.Idle) return;
-            if (key.backspaceKey.wasPressedThisFrame || (key.ctrlKey.isPressed && key.zKey.wasPressedThisFrame))
+            if (menu!=Menu.None || !CanAdjustView || mouseLeft || touchMode != TouchMode.Idle) return;
+            if (key.backspaceKey.wasPressedThisFrame)
             {
                 StopMotion();
                 UndoStep();
@@ -129,11 +224,12 @@ namespace Origami.Runtime.FirstPlayable
             if (key.spaceKey.wasPressedThisFrame)
             {
                 StopMotion();
+                if (tool!=Tool.Fold) return;
                 if (Finished) Jump();
                 else AccessibleFold();
                 return;
             }
-            if (key.digit1Key.wasPressedThisFrame) PickTool(Tool.Fold);
+            if (key.digit1Key.wasPressedThisFrame && tool!=Tool.Fold) ReturnTool();
             if (key.digit2Key.wasPressedThisFrame) PickTool(Tool.Pencil);
             if (key.digit3Key.wasPressedThisFrame) { StopMotion(); OpenMarkerPalette(); return; }
             if (key.digit4Key.wasPressedThisFrame) PickTool(Tool.Eraser);
@@ -161,6 +257,7 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             var p = mouse.position.ReadValue();
+            cursor=ToGui(p);
             if (!OnScreen(p))
             {
                 if (mouseLeft || mouseOrbit) CancelGesture();
@@ -170,6 +267,7 @@ namespace Origami.Runtime.FirstPlayable
             bool press = pressPoint.HasValue || mouse.leftButton.wasPressedThisFrame;
             bool turn = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
             bool turnPress = mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame;
+            if (stickerDrag) turnPress=false;
             if (turnPress && dragging) { CancelGesture(); return; }
             if (turnPress && !left && !press && !mouseLeft)
             {
@@ -194,39 +292,85 @@ namespace Origami.Runtime.FirstPlayable
                 mouseLeft = left;
             }
             float wheel = mouse.scroll.ReadValue().y;
-            if (wheel != 0f && !left && !InHud(ToGui(p)))
+            if (wheel != 0f && !left && !press)
             {
                 // Both normalised Input System actions and native 120-unit mouse wheels.
                 float ticks = Mathf.Abs(wheel) > 12f ? wheel / 120f : wheel;
-                ZoomBy(Mathf.Exp(Mathf.Clamp(ticks, -4f, 4f) * .115f));
+                HandleWheel(p,ticks);
             }
             if (PresentationBusy || IsViewMoving || left || mouseOrbit || snapping) Hover(null);
             else if (press || mouse.delta.ReadValue() != Vector2.zero) HoverAtScreen(p);
+        }
+
+        public void HandleWheel(Vector2 screen,float ticks)
+        {
+            if(ClaimOpen){ScrollAward(ticks);return;}
+            if(naming)return;
+            var pos=ToGui(screen);
+            if(journal)
+            {
+                if(!deletePrompt&&MaxFirst>0&&Spread.Contains(pos)&&pos.x<Rail.xMax)
+                {
+                    firstRow=Mathf.Clamp(firstRow-(int)Mathf.Sign(ticks)*Mathf.CeilToInt(Mathf.Abs(ticks)),0,MaxFirst);
+                    LoadVisiblePrints();
+                    focus=default;
+                }
+                return;
+            }
+            if(menu==Menu.Supplies&&Page.Contains(pos)&&!helpOpen&&!paletteOpen&&!confirmRestart)
+                listOffset=Mathf.Clamp(listOffset-ticks*64,0,MaxOffset);
+            else if(menu==Menu.None&&!InHud(pos))
+                ZoomBy(Mathf.Exp(Mathf.Clamp(ticks,-4f,4f)*.115f));
         }
 
         static bool OnScreen(Vector2 p) => p.x >= 0f && p.y >= 0f && p.x < Screen.width && p.y < Screen.height;
 
         public void HandlePointerFrame(Vector2 screen, bool pressed, bool down)
         {
-            if (!deskCamera || !sheet || orbiting) return;
+            if (!deskCamera || !sheet || orbiting || leaving) return;
             if (!OnScreen(screen))
             {
-                if (dragging || drawing) CancelGesture();
+                emptyCandidate=dragRail=false;lastEmptyTime=-1;
+                if (dragging || drawing || stickerDrag) CancelGesture();
                 return;
             }
             var pos = ToGui(screen);
+            cursor=pos;
+            if(ClaimOpen){AwardPointer(pos,pressed,down);return;}
+            if(naming){if(pressed)NamingClick(pos);return;}
+            if(pressed&&Time.unscaledTime<ignoreClaimUntil&&ClaimButton.Contains(pos))return;
+            if(pressed&&(drawing||dragging||stickerDrag))return;
+            if(pressed)focus=default;
+            if(journal)
+            {
+                if(pressed)JournalClick(pos);
+                else if(dragRail)ScrollRail(pos);
+                if(!down)dragRail=false;
+                return;
+            }
+            if(!touchDevice&&touchMode==TouchMode.Idle)TrackEmptyClick(screen,pressed,down);
+            if(stickerDrag)
+            {
+                if(!down)DropSticker(screen);
+                return;
+            }
             if (helpOpen) { if (pressed) HandleHud(pos); return; }
             if (paletteOpen) { HandlePalette(pos, pressed, down); return; }
             if (pressed)
             {
                 StopMotion();
                 Hover(null);
+                if(tool!=Tool.Fold&&InHud(pos)&&!Brush.Contains(pos)&&!confirmRestart)
+                    ReturnTool();
                 if (HandleHud(pos) || InHud(pos) || !CanAdjustView) return;
                 // The handle has priority over background props but never over the HUD.
                 if (!GrabFold(screen))
                 {
                     if (Finished && tool == Tool.Fold && Hit(screen,out _,out _)){Jump();return;}
                     if (TakeToolAtScreen(screen) || tool == Tool.Fold) return;
+                    if(!Hit(screen,out _,out _)){ReturnTool();return;}
+                    strokeLesson=Cue;
+                    ink.BeginStroke();
                     drawing = true;
                     lastPanel = null;
                     paintingSample = false;
@@ -240,8 +384,27 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if (InHud(pos)) { lastPanel = null; paintingSample = false; }
                 else Paint(screen);
-                if (!down) { drawing = paintingSample = false; lastPanel = null; }
+                if (!down) FinishStroke();
             }
+        }
+
+        Lesson strokeLesson;
+        void FinishStroke()
+        {
+            drawing=paintingSample=false;
+            lastPanel=null;
+            var restore=ink.EndStroke();
+            if(restore==null)return;
+            var lesson=strokeLesson;
+            if(lesson==Cue){Remember(restore);return;}
+            // Undoing a practice mark must not leave the eraser lesson with a blank sheet.
+            Remember(()=>
+            {
+                restore();
+                if(Cue==Lesson.None||Cue==Lesson.Done||!Finished)return;
+                Cue=lesson;
+                if(tool==Tool.Fold)ShowLessonTools();
+            });
         }
 
         bool ReadTouch()
@@ -312,6 +475,7 @@ namespace Origami.Runtime.FirstPlayable
                 touchMode = TouchMode.WaitForLift;
                 return;
             }
+            if (count == 2 && stickerDrag) { CancelGesture(); touchMode=TouchMode.WaitForLift;return; }
             if (count == 2) { TwoFingers(first, second); return; }
 
             if (touchMode == TouchMode.Idle)

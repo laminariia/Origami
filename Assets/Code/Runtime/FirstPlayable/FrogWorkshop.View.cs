@@ -33,13 +33,69 @@ namespace Origami.Runtime.FirstPlayable
         public bool IsViewMoving => orbiting || keyboardTurn || Turning || spin != Vector3.zero || Zoom != requestedZoom;
         public bool CanAdjustView => CanOrbit() && !orbiting;
 
-        bool CanOrbit() => started && !PresentationBusy && !dragging && !drawing && !snapping
+        bool CanOrbit() => !ClaimOpen && !journal && !naming && !leaving && started && !stickerDrag && !PresentationBusy && !dragging && !drawing && !snapping
             && !paletteOpen && !confirmRestart && !helpOpen && !Turning;
+
+        Vector3 homePosition;
+        Vector2 clickStart,lastEmpty;
+        float clickTime,lastEmptyTime=-1;
+        bool emptyCandidate;
+        MeshRenderer[] scenery;
+
+        bool EmptyDesk(Vector2 screen)
+        {
+            if(!Finished||!CanAdjustView||menu!=Menu.None||tool!=PaperInk.Tool.Fold||
+                InHud(ToGui(screen))||Hit(screen,out _,out _))return false;
+            var ray=deskCamera.ScreenPointToRay(screen);
+            if(Physics.Raycast(ray,1.5f,1<<WorkshopToolProp.PickLayer))return false;
+            // Decorative props have no colliders. Exclude their bounds as well as pickable tools.
+            foreach(var renderer in scenery)
+            {
+                if(!renderer||!renderer.enabled||!renderer.gameObject.activeInHierarchy)continue;
+                var root=renderer.transform;
+                while(root.parent&&root.parent.parent)root=root.parent;
+                if(root.name=="Desk"||root.name=="Mat")continue;
+                if(renderer.bounds.IntersectRay(ray))return false;
+            }
+            return true;
+        }
+
+        // Only a completed pair of short mouse clicks can reset the pose.
+        void TrackEmptyClick(Vector2 screen,bool pressed,bool down)
+        {
+            float now=Time.unscaledTime;
+            if(pressed)
+            {
+                clickStart=screen;clickTime=now;
+                emptyCandidate=EmptyDesk(screen);
+                if(!emptyCandidate)lastEmptyTime=-1;
+            }
+            if(!emptyCandidate)return;
+            if(now-clickTime>.32f||Vector2.Distance(screen,clickStart)>6*Scale)
+            {emptyCandidate=false;lastEmptyTime=-1;return;}
+            if(down)return;
+            emptyCandidate=false;
+            if(!EmptyDesk(screen)){lastEmptyTime=-1;return;}
+            if(now-lastEmptyTime<=.36f&&Vector2.Distance(screen,lastEmpty)<=9*Scale)
+            {
+                lastEmptyTime=-1;
+                spin=Vector3.zero;
+                transform.localPosition=homePosition;
+                reversed=false;
+                viewRotation=Quaternion.identity;
+                PlaceSheet();
+                return;
+            }
+            lastEmptyTime=now;lastEmpty=screen;
+        }
 
         void InitializeView()
         {
-            if (deskCamera)
-                baseLens = deskCamera.orthographic ? deskCamera.orthographicSize : deskCamera.fieldOfView;
+            homePosition=transform.localPosition;
+            scenery=FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            if (!deskCamera) return;
+            baseLens = deskCamera.orthographic ? deskCamera.orthographicSize : deskCamera.fieldOfView;
+            ApplyLens();
         }
 
         void ClearControls()
@@ -90,16 +146,33 @@ namespace Origami.Runtime.FirstPlayable
         public void ZoomBy(float multiplier)
         {
             if (!CanOrbit() || !(multiplier > 0f)) return;
-            requestedZoom = Mathf.Clamp(requestedZoom * multiplier, MinZoom, MaxZoom);
+            requestedZoom = Mathf.Clamp(requestedZoom * multiplier, Finished ? DetailRatio * MinZoom : MinZoom, MaxZoom);
         }
+
+        // Preserve the same widest framing as the first sheet. Pull the camera
+        // back along the desk before widening the lens to avoid fisheye distortion.
+        float DetailRatio => Vector3.Distance(DetailPosition,new Vector3(0,.011f,0)) /
+                             Vector3.Distance(seatedCamera,new Vector3(0,.004f,-.006f));
 
         void ApplyLens()
         {
             if (!deskCamera || baseLens <= 0f) return;
+            // Leave enough horizontal space for the physical case on narrow displays.
+            float lensZoom = Zoom;
+            if (Finished && finishCameraTime >= 1f && !deskCamera.orthographic)
+            {
+                float distanceFactor = 1f / Mathf.Clamp(Zoom, DetailRatio, 1f);
+                float t = Mathf.InverseLerp(1f, 1f / DetailRatio, distanceFactor);
+                deskCamera.transform.SetPositionAndRotation(
+                    Vector3.Lerp(DetailPosition, seatedCamera, t),
+                    Quaternion.Slerp(DetailRotation, seatedRotation, t));
+                lensZoom *= distanceFactor;
+            }
+            float scale = lensZoom * Mathf.Min(1f,deskCamera.aspect/1.58f);
             if (deskCamera.orthographic)
-                deskCamera.orthographicSize = baseLens / Zoom;
+                deskCamera.orthographicSize = baseLens / scale;
             else
-                deskCamera.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(baseLens * .5f * Mathf.Deg2Rad) / Zoom) * Mathf.Rad2Deg;
+                deskCamera.fieldOfView = 2f * Mathf.Atan(Mathf.Tan(baseLens * .5f * Mathf.Deg2Rad) / scale) * Mathf.Rad2Deg;
         }
 
         void StopMotion()
@@ -113,6 +186,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             if (!CanAdjustView) return;
             reversed = !reversed;
+            if(Cue==Lesson.Flip&&reversed)Cue=Lesson.Front;
+            else if(Cue==Lesson.Front&&!reversed)Cue=Lesson.Eyes;
             var axis = Vector3.forward;
             TurnTo(viewRotation * Quaternion.AngleAxis(180f, axis));
         }
@@ -167,8 +242,9 @@ namespace Origami.Runtime.FirstPlayable
                     spin = spin.normalized * Mathf.Min(250f, (speed - 90f) * .68f);
                 return;
             }
-            if (pressed && CanAdjustView && !leftDown && !InHud(ToGui(screen)))
+            if (pressed && menu==Menu.None && CanAdjustView && !leftDown && !InHud(ToGui(screen)))
             {
+                lastEmptyTime=-1;emptyCandidate=false;
                 StopMotion();
                 orbiting = true;
                 orbitPoint = screen;

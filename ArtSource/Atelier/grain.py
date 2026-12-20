@@ -1,5 +1,6 @@
 """Build the workshop's original material maps and directional light cookie. numpy, Pillow."""
 from pathlib import Path
+from wood import coated_pine
 import numpy as np
 from PIL import Image,ImageDraw,ImageFilter
 out=Path(__file__).resolve().parents[2]/"Assets/Design/FirstPlayable/Atelier/Surface"
@@ -14,17 +15,10 @@ def material(name,h,amount):
     b,a=np.gradient(h*amount)
     n=np.stack((-a,b,np.ones_like(a)),axis=2)
     save(name+'Normal',127.5*(1+n/np.linalg.norm(n,axis=2)[:,:,None]))
-N=2048
-y,x=np.indices((N,N),dtype='f')/N
-z=y+.005*noise(4,6)+.0017*noise(9,17)+.0004*noise(12,65)
-for u,v in [(.65,.38),(.26,.65),(.76,.7),(.35,.235)]:
-    z += .019*np.tanh((z-v)*73)*np.exp(-((x-u)*8)**2-((z-v)*18)**2)
-wave=z*894+noise(4,51)*1.6+noise(21,101)*.25
-pore=noise(224,1750)
-h=7*noise(5,54)+4*noise(10,290)+3*noise(65,950)+pore*3-14*((1+np.cos(wave))*.5)**7
-j=np.mod(y*7+.32,.99999)
-h=h+np.sin(np.floor(y*7+.32)*9)*5-38*np.exp(-(np.minimum(j,1-j)*245)**2)
-material('Oak',h,.009)
+coated_pine()
+# Retain the original random stream for the linen, paper and window
+# after moving the wood to its own independently seeded atlas.
+rng.standard_normal(4*6+9*17+12*65+4*51+21*101+224*1750+5*54+10*290+65*950)
 N=1024
 y,x=np.indices((N,N),dtype='f')
 a=np.cos(x*np.pi/4+.21*noise(32,32))

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="402" height="80" viewBox="-8 -8 402 80">
+<defs>
+ <linearGradient id="ticket" x2=".03" y2="1"><stop stop-color="#f8d894"/><stop offset="1" stop-color="#eeb568"/></linearGradient>
+ <path id="base" d="M11 1L110 0L376 1Q376 10 385 11L386 23Q369 32 385 41L385 53Q375 54 375 63L186 64L11 63Q10 55 1 54L1 41Q17 32 1 23L1 11Q9 10 11 1Z"/>
+ <path id="line" d="M15 6L371 6Q372 13 380 15L380 21Q364 32 380 44V49Q373 50 371 58L15 58Q14 51 6 49V44Q22 32 6 20V15Q13 14 15 6Z"/>
+ <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#6a3623"/><circle cx="5" cy="5" r=".9" fill="#6a3623"/></pattern>
+</defs>
+<use xlink:href="#base" y="4" fill="#603623" stroke="#543328" stroke-width="2.5" opacity=".38"/>
+<use xlink:href="#base" y="2" fill="#99653a" stroke="#563422" stroke-width="2.5"/>
+<use xlink:href="#base" fill="url(#ticket)" stroke="#66402f" stroke-width="2.2"/>
+<use xlink:href="#line" fill="none" stroke="#fff1ba" stroke-width="2" y="1"/>
+<use xlink:href="#line" fill="none" stroke="#71432e" stroke-width="1.25"/>
+<path d="M16 7H51V57H15Q15 50 7 49V43Q22 32 6 20V15Q13 14 16 7ZM335 7H370L378 15V20Q364 32 379 44V49L370 57H335Z" fill="url(#dots)" opacity=".32"/>
+<path d="M51 3V61M335 3V61" stroke="#865135" stroke-dasharray="3 3" stroke-width="1.3"/>
+<path d="M347 32Q356 31 358 21Q359 31 369 32Q359 33 358 43Q356 33 347 32Z" fill="#7b472d"/>
+</svg>

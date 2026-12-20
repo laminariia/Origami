@@ -35,6 +35,8 @@ namespace Origami.Runtime.FirstPlayable
         Rect GuideBounds(int width, int height)
         {
             var r = GuideSafeArea;
+            if(width==Screen.width&&height==Screen.height)
+                return new Rect(Origin+r.position*Scale,r.size*Scale);
             float x = width / W, y = height / H;
             return Rect.MinMaxRect(Mathf.Max(21f, r.xMin * x), Mathf.Max(21f, r.yMin * y),
                 Mathf.Min(width - 21f, r.xMax * x), Mathf.Min(height - 21f, r.yMax * y));
@@ -79,7 +81,7 @@ namespace Origami.Runtime.FirstPlayable
         public bool TryGetFoldGuide(int width, int height, out FoldGuideFrame frame)
         {
             frame = default;
-            if (!started || Finished || tool != Tool.Fold || paletteOpen || confirmRestart || helpOpen || PresentationBusy ||
+            if (journal || stickerDrag || menu!=Menu.None || !started || Finished || tool != Tool.Fold || paletteOpen || confirmRestart || helpOpen || PresentationBusy ||
                 IsViewMoving || !deskCamera || !sheet || width < 64 || height < 64) return false;
 
             var size = new Vector2Int(width, height);
@@ -152,6 +154,7 @@ namespace Origami.Runtime.FirstPlayable
             dropAnchorNormalized = Vector2.Scale(to, scale);
             pressNormalized = Vector2.Scale(raw, scale);
             dragging = gesturePinned = true;
+            BeginHint(to-from);
             wrongWay = false;
             return true;
         }

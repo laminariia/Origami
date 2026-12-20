@@ -28,7 +28,7 @@ namespace Origami.Runtime.FirstPlayable
         public void CommitCurrentStepImmediately()
         {
             if(!started||Finished||Preview)return;
-            faces=FrogPaper.Complete(partition);
+            faces=sequence.Finish(partition);
             step++; dragging=snapping=gesturePinned=false; progress=0f;
             wrongWay=false;
             if(Finished){ink.SetFace(false,false); finishCameraTime=0f;}
@@ -41,7 +41,7 @@ namespace Origami.Runtime.FirstPlayable
             Preview=true;
             step=0;
             ink.SetFace(true,false);
-            Rebuild(StepCount);
+            Rebuild(sequence.Count);
         }
 
         // Recreate only the net. Both writable ink surfaces remain the very
@@ -49,7 +49,7 @@ namespace Origami.Runtime.FirstPlayable
         public void RestoreStep(int nextStep)
         {
             Preview=false;
-            step=Mathf.Clamp(nextStep,0,StepCount);
+            step=Mathf.Clamp(nextStep,0,sequence.Count);
             dragging=drawing=snapping=gesturePinned=wrongWay=false;
             lastPanel=null; progress=0;
             if(!Finished)ink.SetFace(false,false);
@@ -58,9 +58,9 @@ namespace Origami.Runtime.FirstPlayable
 
         void Rebuild(int stage)
         {
-            faces=FrogPaper.NewSheet();
-            for(int i=0;i<Mathf.Min(stage,StepCount-1);i++)
-                faces=FrogPaper.Complete(FrogPaper.Prepare(faces,i));
+            faces=sequence.Begin();
+            for(int i=0;i<Mathf.Min(stage,sequence.Count-1);i++)
+                faces=sequence.Finish(sequence.Prepare(faces,i));
             Display();
         }
 
@@ -74,7 +74,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             ClearPanels();
             bool posed=Finished||Preview;
-            partition=FrogPaper.Prepare(faces,posed ? StepCount-1 : step);
+            if(contact)contact.enabled=posed;
+            partition=sequence.Prepare(faces,posed ? sequence.Count-1 : step);
             foreach(var part in partition.Parts)Add(part);
             ApplyPose(posed?1:0,0);
             PlaceSheet();
