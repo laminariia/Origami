@@ -9,8 +9,9 @@ namespace Origami.Runtime.Dice
     public sealed partial class ChapterGame
     {
         enum Cmd { None, New, Desk, Return, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve,
-            Die, Card, Ally, Foe, Shift, Overview, Reroll, End, Speed, Cancel, Retry, Back, Target, Pack }
+            Settings, WindowMode, Resolution, ApplyDisplay,
+            Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
+            Die, Card, Ally, Foe, Shift, Overview, Reroll, End, Speed, Cancel, Retry, Back, Pack }
         readonly struct Spot
         {
             public readonly Rect rect;
@@ -85,7 +86,7 @@ namespace Origami.Runtime.Dice
                 if (pad.dpad.left.wasPressedThisFrame || pad.dpad.up.wasPressedThisFrame) Cycle(-1);
                 if (pad.buttonSouth.wasPressedThisFrame && padSpot>=0 && padSpot<spots.Count) { Dispatch(spots[padSpot]);return; }
             }
-            if (pause || confirm || manual || !InFight || Field.enemy || Field.Done) return;
+            if (settings || pause || confirm || manual || !InFight || Field.enemy || Field.Done) return;
             if (k?.leftArrowKey.wasPressedThisFrame==true || k?.qKey.wasPressedThisFrame==true || pad?.leftShoulder.wasPressedThisFrame==true) Shift(-1);
             if (k?.rightArrowKey.wasPressedThisFrame==true || k?.eKey.wasPressedThisFrame==true || pad?.rightShoulder.wasPressedThisFrame==true) Shift(1);
             if (k==null) return;
@@ -107,10 +108,13 @@ namespace Origami.Runtime.Dice
         {
             pressed=default;
             if (workshop) return;
-            if (manual) manual=false;
+            padSpot=-1;
+            if (settings) settings=false;
+            else if (manual) manual=false;
             else if (pause || confirm) { pause=confirm=false; }
             else if (wardrobe && chosen!=null) chosen=null;
             else if (wardrobe) wardrobe=false;
+            else if (!title && run?.page==Page.Upgrade) { Dispatch(new Spot(default,Cmd.Pack));return; }
             else if (InFight && (die>=0 || pending>=0 || held>=0)) CancelAim();
             else if (InFight && focus>=0 && !Field.enemy) Focus(-1);
             else if (!title) pause=true;
@@ -145,7 +149,19 @@ namespace Origami.Runtime.Dice
                 case Cmd.Return: ReturnFromDesk(); break;
                 case Cmd.Load: Resume(); break;
                 case Cmd.Pause: pause=true; break;
-                case Cmd.Close: pause=manual=confirm=false; break;
+                case Cmd.Settings: OpenSettings(); break;
+                case Cmd.WindowMode:
+                    if (draftFullscreen!=(i==1))
+                        ChooseMode(i==1,i==1?DesktopSize:CurrentSize);
+                    break;
+                case Cmd.Resolution:
+                    resolutionIndex=(resolutionIndex+i+sizes.Count)%sizes.Count;
+                    break;
+                case Cmd.ApplyDisplay: ApplyDisplay(); break;
+                case Cmd.Close:
+                    if (settings) settings=false;
+                    else pause=manual=confirm=false;
+                    break;
                 case Cmd.Manual: manual=true; break;
                 case Cmd.Title: title=true; pause=wardrobe=manual=false; break;
                 case Cmd.Quit: Application.Quit(); break;
@@ -157,9 +173,10 @@ namespace Origami.Runtime.Dice
                     break;
                 case Cmd.Pick: changed=run.Take(i); break;
                 case Cmd.Fork:
-                    chosen=null; firstRow=0;
+                    chosen=null;
                     changed=run.Visit(i);
                     if (!changed) Say("Всё уже улучшено");
+                    else if (run.page==Page.Upgrade) OpenPress();
                     break;
                 case Cmd.Letter: changed=run.Letter(i==0); break;
                 case Cmd.Fold: changed=run.FoldCrown(); Sound(5); break;
@@ -168,6 +185,7 @@ namespace Origami.Runtime.Dice
                 case Cmd.Hero:
                     if (chosen!=null && chosen.slot>=0 && selectedHero!=i) chosen=null;
                     selectedHero=i;
+                    if (run.page==Page.Upgrade) SetPressView(false);
                     break;
                 case Cmd.Toggle:
                     changed=run.Toggle(i);
@@ -175,7 +193,8 @@ namespace Origami.Runtime.Dice
                     break;
                 case Cmd.Pocket:
                 case Cmd.Slot: changed=GearClick(hit); break;
-                case Cmd.Inspect: chosen=chosen==hit.piece?null:hit.piece; break;
+                case Cmd.PressView: SetPressView(!pressBag); break;
+                case Cmd.Inspect: chosen=hit.piece; break;
                 case Cmd.Store:
                     changed=run.Store(selectedHero,chosen);
                     if (changed) RefreshPack(bagPage,chosen);
@@ -192,7 +211,12 @@ namespace Origami.Runtime.Dice
                     run.battle=null;run.page=Page.Map; chosen=null; changed=true;
                     break;
                 case Cmd.Foe:
-                    if (Battle.Valid(Field.foes,i) && Field.priority!=i) { Field.priority=i; previewKey=null; changed=true; }
+                    if (Battle.Valid(Field.foes,i))
+                    {
+                        Field.priority=Field.priority==i?-1:i;
+                        previewKey=null;
+                        changed=true;
+                    }
                     break;
                 case Cmd.Ally:
                     if (pending>=0 && Battle.Valid(Field.heroes,i)) Activate(pending,i);
@@ -205,18 +229,23 @@ namespace Origami.Runtime.Dice
                 case Cmd.Reroll: Reroll();break;
                 case Cmd.End: EndPlayer();break;
                 case Cmd.Cancel: CancelAim();break;
-                case Cmd.Target: Field.priority=-1; previewKey=null; changed=true;break;
             }
             if (changed) Save();
             spots.Clear();
-            padSpot=-1;
+            if (hit.cmd!=Cmd.Foe && hit.cmd!=Cmd.Resolution && hit.cmd!=Cmd.WindowMode) padSpot=-1;
         }
 
         void Scroll(int delta)
         {
             if (wardrobe) { RefreshPack(bagPage+delta); return; }
-            int count=UpgradeList().Count;
-            firstRow=Mathf.Clamp(firstRow+delta,0,Math.Max(0,count-6));
+            if (pressBag && bagPage+delta>=0 && bagPage+delta<bagPages)
+            {
+                pressed=default;
+                RefreshPack(bagPage+delta);
+                SetPressView(true);
+                spots.Clear();
+                padSpot=-1;
+            }
         }
         void StartView()
         {
@@ -297,7 +326,7 @@ namespace Origami.Runtime.Dice
             {
                 if (!HasPartner(piece,die))
                 {
-                    Say(Field.Left<2?"Нужно два кубика":"Нет пары. Условие — "+piece.Card.Rule);
+                    Say(Field.Left<2?"Нужно два кубика":"Нет пары · "+piece.Card.Rule);
                     CancelAim();return;
                 }
                 held=die; heldSlot=slot; die=-1; pending=-1;
@@ -326,13 +355,21 @@ namespace Origami.Runtime.Dice
             if (!b.Play(m)) return;
             notice=null; CancelAim();
             actorFx=m.Actor+(b.enemy?3:0);
-            affected=0;
-            impact=1;
             snapValue=before.dice[m.Die];
             snapFrom=savedDie;
             snapTo=SocketRect(CardRect(m.Slot,c.Size),0,c.Cost).center;
             if (b.dice[m.Die]>0) rolling=.21f;
             snap=.15f;
+            ShowChanges(before);
+            lastAction=b.Team[m.Actor].Name+"   /   "+c.Name+"     "+Describe(before,b,m,false);
+            Sound(Battle.Offensive(c.Aim)?3:c.Aim==Aim.Dice?2:4);
+            Save();
+        }
+
+        void ShowChanges(Battle before)
+        {
+            var b=Field;
+            affected=0;
             for (int j=0;j<6;j++)
             {
                 var a=j<3?before.heroes:before.foes;
@@ -340,17 +377,21 @@ namespace Origami.Runtime.Dice
                 floats[j]=j%3<a.Length?Delta(a[j%3],z[j%3]):"";
                 if (floats[j]!="") affected|=1<<j;
             }
-            lastAction=b.Team[m.Actor].Name+"   /   "+c.Name+"     "+Describe(before,b,m,false);
-            Sound(Battle.Offensive(c.Aim)?3:c.Aim==Aim.Dice?2:4);
-            Save();
+            impact=actorFx>=0 || affected!=0?1:0;
         }
 
         void EndPlayer()
         {
-            if (!InFight || Field.enemy || Field.Done) return;
-            CancelAim();
+            if (InFight && !Field.enemy && !Field.Done) ChangeTurn();
+        }
+
+        void ChangeTurn()
+        {
+            var before=Field.Copy();
             Field.End();
             StartView();
+            actorFx=-1;
+            ShowChanges(before);
             Save();
         }
 
@@ -389,10 +430,7 @@ namespace Origami.Runtime.Dice
                         lastAction="Противник перебрасывает кубик";
                         aiTime=.5f;rolling=.32f;Sound(1);Save();return;
                     }
-                    b.End();
-                    StartView();
-                    Save();
-                    spots.Clear();
+                    ChangeTurn();
                     return;
                 }
                 aiStep=1;aiTime=.42f; Sound(0);

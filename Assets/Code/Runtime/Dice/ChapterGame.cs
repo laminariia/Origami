@@ -20,7 +20,7 @@ namespace Origami.Runtime.Dice
         Battle Field => run?.battle;
         float leaveDeadline;
         bool title = true, wardrobe, pause, confirm, quiet, fast, loading, manual;
-        int selectedHero, firstRow;
+        int selectedHero;
         Piece chosen;
         FrogWorkshop workshop;
         Texture2D madeFrog;
@@ -52,6 +52,7 @@ namespace Origami.Runtime.Dice
             if (!Probe)
 #endif
             {
+                InitializeDisplay();
                 run = file.Load();
                 ReadPortrait();
             }
@@ -82,9 +83,10 @@ namespace Origami.Runtime.Dice
         void Resume()
         {
             title = confirm = pause = manual = wardrobe = false;
-            selectedHero = firstRow = 0;
+            selectedHero = 0;
             chosen = null;
             if (InFight) StartView();
+            if (run?.page==Page.Upgrade) OpenPress();
             spots.Clear();
         }
 
@@ -199,10 +201,19 @@ namespace Origami.Runtime.Dice
             var error = file.TakeError();
             if (error != null) Say(error);
             if (loading) return;
-            if (!workshop && !pause && !manual)
+            bool resized=lastScreen!=CurrentSize;
+            if (resized)
             {
-                if (InFight) TickBattle(Time.unscaledDeltaTime);
-                UpdateStage();
+                lastScreen=CurrentSize;
+                pressed=default;
+                spots.Clear();
+                padSpot=-1;
+            }
+            if (!workshop)
+            {
+                bool playing=!pause && !manual && !settings;
+                if (playing && InFight) TickBattle(Time.unscaledDeltaTime);
+                if (playing || resized) UpdateStage();
             }
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) return;
@@ -212,7 +223,7 @@ namespace Origami.Runtime.Dice
             {
                 padSpot = -1;
                 Pointer(MousePoint(mouse.position.ReadValue()),false,false,mouse.rightButton.wasPressedThisFrame);
-                if (!pause && !manual && mouse.scroll.ReadValue().y != 0 && (wardrobe || (!title && run?.page == Page.Upgrade)))
+                if (!pause && !manual && !settings && mouse.scroll.ReadValue().y != 0 && (wardrobe || (!title && run?.page == Page.Upgrade)))
                     Scroll(mouse.scroll.ReadValue().y > 0 ? -1 : 1);
             }
             var touch = Touchscreen.current?.primaryTouch;
@@ -264,13 +275,17 @@ namespace Origami.Runtime.Dice
             GUI.matrix = Matrix4x4.TRS(Margin, Quaternion.identity, new Vector3(Scale,Scale,1));
             GUI.color = Color.white;
             spots.Clear();
+            tip=Sign.None;
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (Probe) printed.Clear();
+#endif
             if (loading) Label(new Rect(420,400,600,90),"Разворачиваем лист…",32,Ink,display);
             else if (workshop)
             {
                 string back = title ? "В меню" : "К карте";
                 if (workshop.Ready && workshop.Finished) back = "Взять в отряд";
                 else if (workshop.Ready && Time.unscaledTime < leaveDeadline) back = "Выйти без фигурки";
-                Button(new Rect(24,Height-152,245,53),back,Cmd.Return,0,true,Ink,18);
+                Button(new Rect(24,Height-152,245,53),back,Cmd.Return,size:18);
             }
             else
             {
@@ -278,7 +293,8 @@ namespace Origami.Runtime.Dice
                 else if (wardrobe) DrawPack();
                 else if (InFight) DrawBattle();
                 else DrawJourney();
-                if (pause || confirm || manual) DrawOverlay();
+                if (settings) DrawSettings();
+                else if (pause || confirm || manual) DrawOverlay();
             }
             if (!string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {
@@ -291,6 +307,7 @@ namespace Origami.Runtime.Dice
                 var r = spots[padSpot].rect;
                 Box(new Rect(r.x,r.yMax+3,r.width,5),Gold,2);
             }
+            if (!settings && tip!=Sign.None) DrawTip();
             GUI.color = old;
             GUI.matrix = matrix;
 #if DEVELOPMENT_BUILD || UNITY_EDITOR

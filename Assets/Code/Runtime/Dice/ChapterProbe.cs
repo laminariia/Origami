@@ -117,7 +117,7 @@ namespace Origami.Runtime.Dice
                     var aim=b.heroes[m.Actor].At(m.Slot).Card.Aim;
                     if (aim==Aim.Enemy || aim==Aim.Adjacent)
                     {
-                        yield return Send(Cmd.Foe,m.Target);
+                        if (b.priority!=m.Target) yield return Send(Cmd.Foe,m.Target);
                         prediction.priority=Battle.Valid(prediction.foes,m.Target)?m.Target:-1;
                     }
                     yield return Send(Cmd.Ally,m.Actor);
@@ -135,6 +135,7 @@ namespace Origami.Runtime.Dice
                 Debug.Log($"PROBE route stage={stage} page={run.page} decisions={commands} coins={run.coins}");
                 if (run.page==Page.Lost) throw new InvalidOperationException("Lost at "+stage);
                 if (stage==Journey.Last) break;
+                if (stage==0) yield return Shot("reward");
                 yield return Send(Cmd.Pick,0);
                 if (stage==0)
                 {
@@ -144,6 +145,7 @@ namespace Origami.Runtime.Dice
                     yield return Send(Cmd.Slot,1);
                     yield return Send(Cmd.Back);
                     yield return Send(Cmd.Fork,1);
+                    yield return Send(Cmd.Hero,0);
                     yield return Send(Cmd.Inspect,0);
                     yield return Send(Cmd.Improve);
                 }
@@ -171,6 +173,82 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE route complete with Lion");
         }
 
+        readonly List<(Rect area,Sign sign,int amount)> printed=new List<(Rect,Sign,int)>();
+
+        IEnumerator CheckTip(Sign sign,int value,string name,bool onHero=false)
+        {
+            yield return new WaitForEndOfFrame();
+            var area=printed.First(x=>x.sign==sign && x.amount==value &&
+                (value==0 || onHero==(x.area.y>400))).area;
+            string before=JsonUtility.ToJson(run);
+            foreach (float x in new[]{area.x+7,area.xMax-7})
+            {
+                Pointer(new Vector2(x,area.center.y),false,false,false);
+                yield return new WaitForEndOfFrame();
+                if (tip!=sign || tipValue!=value || before!=JsonUtility.ToJson(run))
+                    throw new InvalidOperationException("Bad effect hover "+name);
+            }
+            if (name!=null) yield return Shot(name);
+        }
+
+        IEnumerator PressProbe()
+        {
+            foreach(var id in new[]{Item.Pencil,Item.Kite,Item.Ink,Item.Kite,Item.Scissors,Item.Pinwheel})
+                run.box.Add(new Piece(id));
+            yield return Send(Cmd.Fork,1);
+            yield return Shot("upgrade");
+            if (!bookbinder || pressBag || chosen!=run.party[0].At(0)) throw new InvalidOperationException("Press opened");
+            yield return CheckTip(Sign.Crease,0,"upgrade-tip");
+            yield return Send(Cmd.Hero,2);
+            yield return Send(Cmd.Inspect,0);
+            yield return Shot("press-fan");
+            if (chosen.id!=Item.Fan) throw new InvalidOperationException("Press hero");
+            var equipped=spots.First(s=>s.cmd==Cmd.Inspect && s.piece==chosen).rect;
+            yield return Send(Cmd.PressView);
+            var kite=run.box.First(p=>p.id==Item.Kite);
+            int at=kite.pocket;
+            yield return Send(Cmd.Inspect,at);
+            yield return Shot("press-bag");
+            var packed=spots.First(s=>s.cmd==Cmd.Inspect && s.piece==kite).rect;
+            if (chosen!=kite || !pressBag || packed.size!=equipped.size) throw new InvalidOperationException("Press bag");
+            yield return Send(Cmd.Inspect,run.box.First(p=>p.id==Item.Ink).pocket);
+            yield return CheckTip(Sign.Blot,0,"press-bag-tip");
+            yield return Send(Cmd.Pack);
+            if (run.page!=Page.Fork || kite.plus) throw new InvalidOperationException("Press exit");
+            yield return Send(Cmd.Fork,1);
+            yield return Send(Cmd.PressView);
+            yield return Send(Cmd.Inspect,at);
+            yield return Send(Cmd.Improve);
+            var stored=file.Load();
+            if (stored.page!=Page.Map || !stored.PocketAt(at).plus || stored.PocketAt(at+1)!=null ||
+                stored.box.Count(p=>p.plus)!=1) throw new InvalidOperationException("Press wrong copy");
+            Debug.Log("PROBE press equipped/bag/preview/exit/confirm/save OK");
+
+            run=new Journey(164) {page=Page.Upgrade};
+            foreach (var k in new[]{Kind.Turtle,Kind.Crane,Kind.Lion}) run.party.Add(new Figure(k));
+            foreach (var f in run.party)
+            {
+                f.Gain(16);
+                foreach (var p in f.kit) f.Equip(p,-1);
+            }
+            foreach (var id in Book.Loot) run.box.Add(new Piece(id));
+            Resume();
+            int previews=0;
+            foreach (var p in run.Backpack().OrderBy(p=>p.pocket))
+            {
+                if (p.pocket/Journey.PageSize!=bagPage) yield return Send(Cmd.Next,1);
+                yield return Send(Cmd.Inspect,p.pocket);
+                yield return new WaitForEndOfFrame();
+                if (chosen!=p || !pressBag || !spots.Any(s=>s.cmd==Cmd.Improve))
+                    throw new InvalidOperationException("Press preview "+p.id);
+                if (p.id==Item.Compass) yield return Shot("press-pair");
+                if (p.id==Item.Pinwheel) yield return Shot("press-uses");
+                previews++;
+            }
+            if (previews!=32 || bagPage<1) throw new InvalidOperationException("Press coverage");
+            Debug.Log("PROBE press comparisons "+previews+" across "+bagPages+" pages OK");
+        }
+
         IEnumerator PackProbe()
         {
             run=Full();
@@ -182,6 +260,11 @@ namespace Origami.Runtime.Dice
             yield return Send(Cmd.Team);
             yield return Send(Cmd.Hero,2);
             yield return new WaitForEndOfFrame();
+            var capacity=spots.Where(s=>s.cmd==Cmd.Pocket).ToArray();
+            var kit=spots.Where(s=>s.cmd==Cmd.Slot).ToArray();
+            if (capacity.Length!=20 || kit.Length!=4 ||
+                !capacity.Concat(kit).All(s=>s.rect.size==kit[0].rect.size))
+                throw new InvalidOperationException("Workshop cell size");
             var from=spots.First(x=>x.cmd==Cmd.Slot && x.id==1).rect.center;
             var to=spots.First(x=>x.cmd==Cmd.Slot && x.id==2).rect.center;
             Pointer(from,true,false,false);
@@ -196,6 +279,28 @@ namespace Origami.Runtime.Dice
             if (hero.At(0).id!=Item.Beak || hero.At(1).id!=Item.Tailwind)
                 throw new InvalidOperationException("Small exchange");
             yield return Shot("equipment");
+            var scissors=run.box.First(p=>p.id==Item.Scissors);
+            int old=scissors.pocket;
+            var lower=GearCell(true,old+1,1).center;
+            var upper=GearCell(false,0,1).center;
+            Pointer(lower,true,false,false);
+            Pointer(upper,false,false,false);
+            yield return Shot("pack-snap");
+            Pointer(upper,false,true,false);
+            if (hero.At(0)!=scissors || hero.At(1)!=scissors ||
+                run.PocketAt(old).id!=Item.Beak || run.PocketAt(old+1).id!=Item.Tailwind)
+                throw new InvalidOperationException("Occupied cross-grid exchange");
+            yield return new WaitForEndOfFrame();
+            Pointer(upper,true,false,false);
+            Pointer(lower,false,true,false);
+            if (hero.At(0).id!=Item.Beak || hero.At(1).id!=Item.Tailwind || scissors.pocket!=old)
+                throw new InvalidOperationException("Reverse exchange");
+            var ink=run.box.First(p=>p.id==Item.Ink);
+            yield return Send(Cmd.Pocket,ink.pocket);
+            yield return Shot("pack-inspect");
+            yield return CheckTip(Sign.Blot,0,"pack-tip");
+            if (chosen!=ink) throw new InvalidOperationException("Unpinned details");
+            yield return Send(Cmd.Pocket,ink.pocket);
             yield return Send(Cmd.Back);
             run=file.Load();
             Resume();
@@ -251,8 +356,53 @@ namespace Origami.Runtime.Dice
                     throw new InvalidOperationException("Missing spot "+allies+"v"+foes);
                 if (allies!=foes && Math.Max(allies,foes)==3)
                     yield return Shot("field-"+allies+"v"+foes);
+                if (allies==2 && foes==3)
+                {
+                    yield return CheckTip(Sign.Crease,0,"battle-tip");
+                    yield return CheckTip(Sign.Die,0,null);
+                    yield return CheckTip(Sign.Power,0,null);
+                    yield return CheckTip(Sign.Shield,7,"hero-tip",true);
+                    yield return CheckTip(Sign.Crease,2,null,true);
+                    yield return CheckTip(Sign.Weak,2,null);
+                    yield return CheckTip(Sign.Power,2,null);
+                    yield return CheckTip(Sign.Blot,3,"enemy-tip");
+                    int hp=Field.foes[0].hp;
+                    fast=false;
+                    EndPlayer();
+                    yield return CheckTip(Sign.Blot,2,"enemy-tick");
+                    if (Field.foes[0].hp!=hp-3 || Field.foes[0].shield!=0 || !floats[3].Contains("−3"))
+                        throw new InvalidOperationException("Automatic effects");
+                    pointer=Vector2.zero;
+                }
             }
             Debug.Log("PROBE grid coverage 9 matchups OK");
+        }
+
+        IEnumerator CatalogProbe()
+        {
+            foreach (Sign sign in Enum.GetValues(typeof(Sign)))
+                if (SignColor(sign).a<.99f) throw new InvalidOperationException("Invisible sign "+sign);
+            run=Full();
+            Resume();
+            pointer=Vector2.zero;
+            Focus(0);
+            yield return new WaitForSecondsRealtime(.32f);
+            var wearer=Field.heroes[0];
+            int cards=0;
+            foreach (Item id in Enum.GetValues(typeof(Item)))
+            foreach (bool plus in new[]{false,true})
+            {
+                var c=Book.Get(id,plus);
+                if (plus && c.Owner!=Kind.Any && !Figure.IsHero(c.Owner)) continue;
+                wearer.kit.Clear();
+                wearer.kit.Add(new Piece(id){slot=0,plus=plus});
+                yield return new WaitForEndOfFrame();
+                if (spots.Count(s=>s.cmd==Cmd.Card)!=1 || printed.Count(x=>x.sign==Sign.Die)!=c.Text.Count(x=>x=='□'))
+                    throw new InvalidOperationException("Card render "+c.Name);
+                cards++;
+            }
+            if (cards!=72) throw new InvalidOperationException("Card count "+cards);
+            Debug.Log("PROBE card faces "+cards+" and effect hover OK");
         }
 
         IEnumerator LastSix()
@@ -281,6 +431,36 @@ namespace Origami.Runtime.Dice
             }
         }
 
+        IEnumerator DisplayProbe()
+        {
+            yield return Send(Cmd.Settings);
+            yield return Shot("settings");
+            yield return Send(Cmd.WindowMode,0);
+            yield return Send(Cmd.Resolution,-1);
+            var expected=SelectedSize;
+            yield return Shot("window");
+            yield return Send(Cmd.ApplyDisplay);
+            yield return new WaitForSecondsRealtime(.8f);
+            if (Screen.fullScreen || CurrentSize!=expected || settings)
+                throw new InvalidOperationException("Window "+CurrentSize+" expected "+expected);
+            Debug.Log("PROBE window "+CurrentSize);
+            run=Full();
+            Resume();
+            yield return Send(Cmd.Pause);
+            yield return Send(Cmd.Settings);
+            yield return Send(Cmd.WindowMode,1);
+            yield return Shot("settings-paused");
+            yield return Send(Cmd.ApplyDisplay);
+            yield return new WaitForSecondsRealtime(.8f);
+            if (!pause || settings || !Screen.fullScreen || CurrentSize!=DesktopSize)
+                throw new InvalidOperationException("Fullscreen "+CurrentSize+" expected "+DesktopSize);
+            Debug.Log("PROBE fullscreen "+CurrentSize);
+            yield return Send(Cmd.Close);
+            yield return Send(Cmd.Ally,0);
+            yield return Shot("resumed");
+            if (focus!=0 || pause) throw new InvalidOperationException("Resume after resize");
+        }
+
         IEnumerator Start()
         {
             if (!Probe) yield break;
@@ -292,6 +472,13 @@ namespace Origami.Runtime.Dice
             fast=false;
             Debug.Log("PROBE hardware "+SystemInfo.graphicsDeviceName+" "+SystemInfo.processorType+" "+Screen.width+"x"+Screen.height);
             yield return new WaitForSecondsRealtime(.6f);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-displayProbe")>=0)
+            {
+                yield return DisplayProbe();
+                Debug.Log("PROBE completed");
+                Application.Quit();
+                yield break;
+            }
             if (Array.IndexOf(Environment.GetCommandLineArgs(),"-desk")>=0)
             {
                 yield return WorkshopProbe();
@@ -308,10 +495,20 @@ namespace Origami.Runtime.Dice
                 yield break;
             }
             yield return Shot("title");
+            yield return Send(Cmd.Manual);
+            yield return Shot("manual");
+            yield return Send(Cmd.Close);
             run=Full(); Resume();
             yield return new WaitForSecondsRealtime(.55f);
             yield return Shot("overview");
-            Tap(Cmd.Foe,1);yield return null;yield return null;
+            yield return Send(Cmd.Foe,1);
+            yield return Shot("locked");
+            yield return Send(Cmd.Foe,1);
+            pointer=Vector2.zero;
+            yield return Shot("automatic");
+            if (Field.priority!=-1 || file.Load().battle.priority!=-1) throw new InvalidOperationException("Target toggle");
+            yield return Send(Cmd.Foe,1);
+            yield return null;yield return null;
             Tap(Cmd.Ally,0);
             yield return new WaitForSecondsRealtime(.42f);
             yield return Shot("focus");
@@ -344,11 +541,10 @@ namespace Origami.Runtime.Dice
             run=Full();run.battle=null;run.page=Page.Fork;Resume();
             yield return new WaitForSecondsRealtime(.3f);
             yield return Shot("fork");
-            run.Visit(1);
-            if (UpgradeList().Count>0) chosen=inventory[0];
-            yield return Shot("upgrade");
+            yield return PressProbe();
             yield return PackProbe();
             yield return GridProbe();
+            yield return CatalogProbe();
             yield return LastSix();
             if (Screen.width>=1500 && Screen.height>=800)
             {

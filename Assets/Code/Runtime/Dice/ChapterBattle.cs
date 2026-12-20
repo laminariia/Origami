@@ -15,7 +15,7 @@ namespace Origami.Runtime.Dice
             if (!old.Alive) return "";
             string line="";
             if (next.hp!=old.hp) line+=(next.hp<old.hp?"−":"+")+Math.Abs(next.hp-old.hp);
-            if (!next.Alive) return line+"  смята";
+            if (!next.Alive) return line+" смята";
             if (old.shield!=next.shield) line+=" Щит "+next.shield;
             if (next.blot!=old.blot) line+=" Клякса "+next.blot;
             if (next.power!=old.power) line+=" Сила "+next.power;
@@ -34,8 +34,8 @@ namespace Origami.Runtime.Dice
                 return "Заряд "+next.Team[m.Actor].At(m.Slot).charge+" из "+card.Charge;
             if (card.Aim==Aim.Dice || card.Id==Item.Spring)
             {
-                sb.Append("Грани ");
-                foreach(int face in next.dice) if(face>0) sb.Append(face).Append(' ');
+                sb.Append("Грани");
+                foreach(int face in next.dice) if(face>0) sb.Append(' ').Append(face);
             }
             for (int j=0;j<6;j++)
             {
@@ -45,7 +45,7 @@ namespace Origami.Runtime.Dice
                 var f=before[j%3];
                 string delta=Delta(f,after[j%3]);
                 if (delta=="") continue;
-                if (sb.Length>0) sb.Append("  /  ");
+                if (sb.Length>0) sb.Append(" · ");
                 sb.Append(f.Name).Append(' ').Append(delta);
             }
             return sb.Length==0?"Без изменений":sb.ToString();
@@ -88,21 +88,11 @@ namespace Origami.Runtime.Dice
             return previewText;
         }
 
-        static Rect SocketRect(Rect r,int index,int count)
-        {
-            bool tall=r.height>200;
-            float side=tall?66:count==2?45:59;
-            float x=tall?r.center.x:r.x+(count==2?65:51);
-            x+=(index-(count-1)*.5f)*(side+7);
-            return new Rect(x-side/2,(tall?r.center.y-4:r.y+94)-side/2,side,side);
-        }
-
         void Equipment(Piece piece,bool enemy)
         {
             var b=Field;
             var card=piece.Card;
             var r=CardRect(piece.slot,card.Size);
-            bool tall=r.height>200;
             bool over=r.Contains(pointer) && !enemy;
             int d=Dragging?pressed.id:die;
             bool ready=card.Cost>0 && piece.spent<card.Uses && piece.heals<2;
@@ -112,42 +102,24 @@ namespace Origami.Runtime.Dice
                     (card.Cost==2 && heldSlot!=piece.slot && ready && HasPartner(piece,d));
             if (!enemy && !b.Done) Add(r,Cmd.Card,piece.slot);
             if (over) r.y-=3;
-            Color color=!ready && card.Cost>0?Slate:Dye[(int)card.Owner];
             if ((matches && (d>=0 || over)) || pending==piece.slot || enemy)
-                Box(Grow(r,5),Gold,19);
-            Panel(r,color,15);
-            Fibres(Grow(r,-4));
-            Stamp(new Rect(r.x+13,r.y+7,29,29),card.Owner,Cream);
-            Glyph(new Rect(r.xMax-43,r.y+5,32,32),card.Id);
-            Label(new Rect(r.x+44,r.y+1,r.width-88,40),card.Name,24,Cream,display);
-            var body=new Rect(r.x+8,r.y+43,r.width-16,r.height-51);
-            Box(body,matches || d<0?Cream:Pale,10);
-            Fibres(Grow(body,-3));
-            float left=tall?r.x+15:r.x+(card.Cost==2?123:94);
-            float width=r.xMax-left-15;
-            Label(new Rect(left,r.y+(tall?52:44),width,tall?36:26),card.Target+"   /   "+card.Rule,
-                tall?20:16,color,strong);
-            for(int i=0;i<card.Cost;i++)
+                Box(Grow(r,4),Gold,16);
+            int first=0,second=0;
+            if (enemy && aiMove.HasValue && aiStep==3)
             {
-                var socket=SocketRect(r,i,card.Cost);
-                Socket(socket,matches?color:Slate);
-                if (!enemy && heldSlot==piece.slot && held>=0 && i==0) PipDie(socket,b.dice[held],false,true);
-                else if (enemy && aiMove.HasValue && aiStep==3) PipDie(socket,b.dice[i==0?aiMove.Value.Die:aiMove.Value.Other],false);
-                else if (over && d>=0 && matches && !Dragging && (card.Cost==1 || i==0 || held>=0))
-                    PipDie(Grow(socket,-5),b.dice[d],false);
+                first=b.dice[aiMove.Value.Die];
+                if (card.Cost==2) second=b.dice[aiMove.Value.Other];
             }
-            if (card.Cost==0)
+            else if (!enemy)
             {
-                Box(new Rect(r.x+21,r.y+64,60,60),color,15);
-                Glyph(new Rect(r.x+28,r.y+71,46,46),card.Id);
+                if (heldSlot==piece.slot && held>=0) first=b.dice[held];
+                if ((over || pending==piece.slot) && matches && d>=0)
+                {
+                    if (first==0) first=b.dice[d];
+                    else second=b.dice[d];
+                }
             }
-            var text=tall?new Rect(left,r.center.y+33,width,r.height/2-73):new Rect(left,r.y+69,width,49);
-            Label(text,card.Text,tall?21:18,Ink,strong);
-            string footer=card.Cost==0?"Каждый ход":!ready?"Использовано":
-                card.Charge>0?"Заряд "+piece.charge+" / "+card.Charge+"   ·   Вкладов "+(card.Uses-piece.spent):
-                piece.id==Item.Bandage?"Осталось за бой: "+(2-piece.heals):
-                "Осталось: "+(card.Uses-piece.spent)+" из "+card.Uses;
-            Label(new Rect(left,r.yMax-(tall?42:34),width,tall?32:24),footer,tall?17:15,Slate,strong);
+            CardFace(r,card,piece,first,second,matches);
         }
 
         void DrawEquipped(Figure hero)
@@ -176,7 +148,7 @@ namespace Origami.Runtime.Dice
         {
             var b=Field;
             hintMask=0;
-            if (b.Done) return b.Won?"Победа!":"Все фигурки смяты";
+            if (b.Done) return b.Won?"Победа":"Все фигурки смяты";
             if (b.enemy)
             {
                 if (aiMove.HasValue)
@@ -192,7 +164,7 @@ namespace Origami.Runtime.Dice
                 for(int i=0;i<b.heroes.Length;i++)
                     if (b.heroes[i].Alive && UnitRect(false,i,b.heroes.Length).Contains(pointer))
                         return Preview(ForCard(pending,i,die));
-                return "Кому помочь? Нажми на фигурку в отряде.";
+                return "Выбери союзника, которому хочешь помочь";
             }
             if (focus>=0)
             {
@@ -203,12 +175,19 @@ namespace Origami.Runtime.Dice
                     if (impact>0 && die<0 && !Dragging) return lastAction;
                     if (d<0 && p.spent<p.Card.Uses && p.heals<2)
                     {
-                        if (p.Card.Charge==0 && Battle.Offensive(p.Card.Aim))
-                            hintMask=b.Mask(ForCard(p.slot,focus,0))<<3;
-                        return p.Card.Text+"   /   "+p.Card.Rule;
+                        var c=p.Card;
+                        if (c.Aim==Aim.Friend)
+                        {
+                            for (int i=0;i<b.heroes.Length;i++) if (b.heroes[i].Alive) hintMask|=1<<i;
+                        }
+                        else if (c.Charge==0)
+                            hintMask=b.Mask(ForCard(p.slot,focus,0)) << (Battle.Offensive(c.Aim)?3:0);
+                        if (c.Charge>0) return "Вноси по одному кубику. Заряд сохраняется между ходами.";
+                        if (c.Id==Item.Bandage) return "Помощь союзнику. Один раз за ход, дважды за бой.";
+                        return c.Target+" · "+c.Rule+" · "+c.Uses+" за ход";
                     }
                     if (p.Card.Cost==2 && heldSlot!=p.slot && d>=0 && p.spent<p.Card.Uses)
-                        return HasPartner(p,d)?"Добавь вторую кость. "+p.Card.Rule:"Нет пары. Условие — "+p.Card.Rule;
+                        return (HasPartner(p,d)?"Добавь второй кубик":"Нет пары")+" · "+p.Card.Rule;
                     if (p.Card.Aim==Aim.Friend && d>=0 && b.Check(ForCard(p.slot,focus,d))==null)
                     {
                         for (int i=0;i<b.heroes.Length;i++) if (b.heroes[i].Alive) hintMask|=1<<i;
@@ -220,64 +199,86 @@ namespace Origami.Runtime.Dice
             if (lastAction!="" && impact>0) return lastAction;
             if (b.Left==0) return "Кубики закончились. Заверши ход.";
             if (!HasMove(b)) return b.rerolls>0?"Нет подходящих приёмов. Перебрось кубик или заверши ход.":"Доступных приёмов нет. Заверши ход.";
-            if (held>=0) return "Выбери второй кубик и ту же карточку. Отмена — правая кнопка.";
-            if (focus<0) return "Нажми на своего героя, чтобы раскрыть приёмы";
-            if (die>=0 || Dragging) return "Наведи на карточку, чтобы увидеть результат";
-            return "Перетащи кубик на карточку или нажми на них по очереди";
+            if (held>=0) return "Положи второй кубик на ту же карту";
+            if (focus<0) return "Выбери героя, чтобы увидеть его приёмы";
+            if (die>=0 || Dragging) return "Наведи на карту, чтобы увидеть результат";
+            return "Перетащи кубик на карту или нажми на них по очереди";
+        }
+
+        void BattleLink(Rect r,string text,Cmd cmd,int id=0)
+        {
+            Add(r,cmd,id);
+            if (r.Contains(pointer))
+                Box(Grow(r,-4),pressed.cmd==cmd && pressed.id==id?Pale:Paper,6);
+            Label(r,text,cmd==Cmd.Shift?40:18,Ink,strong);
+        }
+
+        void BattleHeader(Battle b)
+        {
+            bool hero=!b.enemy && focus>=0;
+            bool arrows=hero && b.Living(b.heroes)>1;
+            float menu=b.enemy || hero?476:332;
+            Box(new Rect(24,20,menu+192,80),Cream,8);
+            if (arrows)
+            {
+                BattleLink(new Rect(28,24,48,72),"‹",Cmd.Shift,-1);
+                BattleLink(new Rect(280,24,48,72),"›",Cmd.Shift,1);
+            }
+            if (hero)
+            {
+                var f=b.heroes[focus];
+                Stamp(new Rect(76,29,32,32),f.kind,Dye[(int)f.kind]);
+                Label(new Rect(112,24,168,40),f.Name,26,Ink,display,TextAnchor.MiddleLeft);
+                Label(new Rect(76,62,204,30),"Твой ход · Раунд "+b.round,18,Slate,strong);
+                BattleLink(new Rect(332,24,144,72),"Общий вид",Cmd.Overview);
+            }
+            else
+            {
+                Label(new Rect(44,24,268,40),b.enemy?"Ход соперника":"Твой ход",26,Ink,display,TextAnchor.MiddleLeft);
+                Label(new Rect(44,62,268,30),"Раунд "+b.round,18,Slate,strong,TextAnchor.MiddleLeft);
+                if (b.enemy) BattleLink(new Rect(332,24,144,72),fast?"Скорость ×3":"Скорость ×1",Cmd.Speed);
+            }
+            Box(new Rect(330,36,2,48),Fade(Ink,.16f));
+            BattleLink(new Rect(menu,24,112,72),"Правила",Cmd.Manual);
+            BattleLink(new Rect(menu+112,24,100,72),"Пауза",Cmd.Pause);
+            if (b.round>=6)
+            {
+                var warning=new Rect(24,108,500,44);
+                Box(warning,Red,6);
+                Label(warning,b.round==6?"С 7-го раунда бумага рвётся":"В конце раунда всем −"+(b.round-6)+" здоровья",19,Cream,strong);
+            }
         }
 
         void DrawBattle()
         {
             var b=Field;
             var hint=Hint();
-            Panel(new Rect(26,22,319,56),Ink,14);
-            Label(new Rect(26,22,319,56),(b.enemy?"Ход соперника":"Твой ход")+"    /    "+b.round,24,Cream,display);
-            Button(new Rect(363,22,114,54),"Правила",Cmd.Manual,0,true,Ink,17);
-            Button(new Rect(490,22,100,54),"Пауза",Cmd.Pause,0,true,Ink,17);
-            if (b.round>=6)
-            {
-                Box(new Rect(26,93,561,42),Red,13);
-                Label(new Rect(26,93,561,42),b.round==6?"С 7-го раунда бумага рвётся":"В конце раунда всем −"+(b.round-6)+" здоровья",19,Cream,strong);
-            }
+            BattleHeader(b);
             if (b.enemy)
             {
-                Button(new Rect(1190,312,215,52),fast?"Скорость ×3":"Скорость ×1",Cmd.Speed,0,true,Plum,18);
                 if (aiMove.HasValue) Equipment(b.Team[aiMove.Value.Actor].At(aiMove.Value.Slot),true);
             }
             else
             {
-                if (focus>=0)
-                {
-                    DrawEquipped(b.heroes[focus]);
-                    if (b.Living(b.heroes)>1)
-                    {
-                        Button(new Rect(25,381,67,75),"‹",Cmd.Shift,-1,true,Ink,44);
-                        Button(new Rect(1348,381,67,75),"›",Cmd.Shift,1,true,Ink,44);
-                    }
-                    Button(new Rect(26,154,158,53),"Общий вид",Cmd.Overview,0,true,Moss,19);
-                    var name=new Rect(199,154,275,53);
-                    Box(name,Cream,14);
-                    Stamp(new Rect(211,161,36,36),b.heroes[focus].kind,Dye[(int)b.heroes[focus].kind]);
-                    Label(new Rect(249,154,216,53),b.heroes[focus].Name,30,Ink,display);
-                }
+                if (focus>=0) DrawEquipped(b.heroes[focus]);
                 else
                 {
                     Portrait(Kind.Paper,new Rect(113,277,205,246));
                     Label(new Rect(335,306,770,77),Journey.Places[run.stage],49,Ink,display);
-                    Label(new Rect(365,384,710,63),b.priority>=0?"Цель: "+b.foes[b.priority].Name:"Цель с наименьшим здоровьем",24,Ink,strong);
-                    Label(new Rect(365,443,710,43),"Нажми на врага, чтобы закрепить цель",20,Slate,regular);
+                    Label(new Rect(364,384,712,52),b.priority>=0?"На прицеле "+b.foes[b.priority].Name:"Отряд бьёт самого раненого",24,Ink,strong);
+                    Label(new Rect(364,436,712,44),b.priority>=0?"Нажми на цель ещё раз, чтобы снять прицел":"Нажми на врага, чтобы закрепить цель",20,Ink,regular);
                 }
-                if (b.priority>=0) Button(new Rect(1192,312,208,54),"Снять прицел",Cmd.Target,0,true,Red,18);
-                if (pending>=0 || held>=0 || die>=0) Button(new Rect(1225,683,176,53),"Отмена",Cmd.Cancel,0,true,Slate);
-                Button(new Rect(1155,805,248,68),"Завершить ход",Cmd.End,0,!b.Done,b.Left==0?Gold:Moss,23);
-                Button(new Rect(46,811,227,56),b.rerolls>0?"Перебросить  ·  1":"Переброса нет",Cmd.Reroll,0,b.rerolls>0 && b.Left>0,Ink,19);
+                if (pending>=0 || held>=0 || die>=0) Button(new Rect(1225,683,176,53),"Отмена",Cmd.Cancel);
+                Button(new Rect(1155,805,248,68),"Завершить ход",Cmd.End,active:!b.Done,size:23);
+                Button(new Rect(44,812,228,56),b.rerolls>0?"Перебросить · "+b.rerolls:"Переброса нет",Cmd.Reroll,active:b.rerolls>0 && b.Left>0,size:19);
             }
             hoverInfo=null;
             Units(true); Units(false);
             if (hoverInfo!=null && !b.Done && impact<=0) hint=hoverInfo;
-            var help=new Rect(707,594,692,78);
-            Box(help,Fade(Cream,.95f),16);
-            Label(Grow(help,-5),hint,hint.Length>105?15:hint.Length>65?17:21,Ink,strong);
+            bool detailed=hint.Length>65 || hint.Contains("\n");
+            var help=new Rect(704,detailed?576:604,696,detailed?100:60);
+            Box(help,Fade(Cream,.91f),8);
+            Label(Grow(help,-8),hint,detailed?18:21,Ink,regular);
             if (!b.enemy && b.Left>0 && b.round==1 && run.stage==0)
                 Label(new Rect(704,686,500,58),"1–3 оставляют сгиб. Следующий удар сильнее на 2.",18,Ink,strong);
             for (int i=0;i<b.dice.Length;i++)
@@ -287,10 +288,11 @@ namespace Origami.Runtime.Dice
                 if (!b.enemy && !b.Done) Add(r,Cmd.Die,i);
                 if ((held==i && focus>=0) || (Dragging && pressed.id==i)) continue;
                 bool chosen=b.enemy?aiMove?.Die==i:die==i;
+                if (b.enemy && aiStep==3 && aiMove?.Other==i) continue;
                 if (b.enemy && chosen && aiStep>=2)
                 {
                     if (aiStep==3) continue;
-                    r.center=Vector2.Lerp(r.center,SocketRect(CardRect(0,1),0,1).center,1-aiTime/.29f);
+                    r.center=Vector2.Lerp(r.center,SocketRect(CardRect(0,1),0,b.Team[aiMove.Value.Actor].At(aiMove.Value.Slot).Card.Cost).center,1-aiTime/.29f);
                 }
                 else if (chosen || (r.Contains(pointer) && !b.enemy)) r.y-=7;
                 var prev=GUI.matrix;

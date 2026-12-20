@@ -98,6 +98,21 @@ static class Rules
                 if(level<5){hero.hp=1;hero.Gain(hero.Next);}
             }
         }
+        foreach (var id in Enum.GetValues<Item>())
+        {
+            var c=Book.Get(id);
+            if (!Figure.IsHero(c.Owner) && c.Owner!=Kind.Any) continue;
+            var press=new Journey(317){page=Page.Upgrade};
+            var owner=new Figure(c.Owner==Kind.Any?Kind.Frog:c.Owner);
+            press.party.Clear();
+            press.party.Add(owner);
+            owner.kit.Clear();
+            var equipped=owner.Learn(id);
+            var expected=Book.Get(id,true);
+            int room=owner.Room;
+            Assert(press.Improve(equipped) && equipped.Card==expected && equipped.slot==0 &&
+                owner.Room==room+c.Size-expected.Size && !press.Improve(equipped),"upgrade preview "+id);
+        }
         foreach(Item id in Enum.GetValues<Item>())
         foreach(bool upgraded in new[]{false,true})
         {
@@ -125,6 +140,7 @@ static class Rules
             for (int other=1;other<=6;other++)
             {
                 bool valid=c.Need switch {
+                    Need.MaxFive=>d<=5,Need.MinTwo=>d>=2,
                     Need.Low=>d<=3,Need.High=>d>=4,Need.Even=>d%2==0,Need.Odd=>d%2==1,
                     Need.Three=>d==3,Need.Different=>d!=other,Need.Twins=>d==other,_=>true};
                 Assert(valid==c.Accepts(d,other),"rule "+id);
@@ -204,7 +220,8 @@ static class Rules
         Assert(bag.MoveGear(0,large,9,true) && large.pocket==8 && primary.At(2)==tiny &&
             primary.At(3).id==Item.Hop,"reverse exchange with two small");
         Assert(bag.MoveGear(0,large,2,false) && bag.PocketAt(8)==tiny,"reverse exchange restored");
-        Assert(bag.MoveGear(0,common,3,false) && primary.At(3)==common && primary.At(2)==null && large.slot<0,"small over tall");
+        Assert(bag.DropCell(0,common,3,false)==3 && bag.MoveGear(0,common,3,false) &&
+            primary.At(3)==common && primary.At(2)==null && large.slot<0,"small over tall");
         Assert(bag.MoveGear(0,common,15,true) && bag.MoveGear(0,tiny,15,true) && bag.PocketAt(15)==tiny &&
             bag.PocketAt(8)==common,"backpack positions");
         Assert(bag.MoveGear(1,common,3,false) && invited.At(3)==common,"transfer to another hero");
@@ -237,6 +254,24 @@ static class Rules
         emergency.dice[0]=2;
         Assert(tape.heals==2 && emergency.heroes[1].hp==9 &&
             !emergency.Play(new Move(emergency.revision,2,tape.slot,0,1)),"heal cap");
+        Assert(Journey.PageSize==5*4,"five columns of four pockets");
+        for (int face=1;face<=6;face++)
+        {
+            Assert(Book.Get(Item.Pencil).Accepts(face)==(face<6),"pencil socket");
+            Assert(Book.Get(Item.Scissors,true).Accepts(face)==(face>=2),"improved scissors socket");
+        }
+        var wind=Arena(2);
+        var tail=wind.heroes[2].Learn(Item.Tailwind);
+        var flip=new Move(wind.revision,2,tail.slot,0);
+        Assert(wind.Mask(flip)==4 && wind.Preview(flip).heroes[2].power==1,"tailwind owner preview");
+        var swap=new Journey(209);
+        var lower=new Piece(Item.Pencil) { pocket=1 };
+        var tall=new Piece(Item.Scissors) { pocket=2 };
+        swap.box.Add(lower);
+        swap.box.Add(tall);
+        int lowerCell=swap.DropCell(0,lower,2,true);
+        Assert(swap.MoveGear(0,lower,2,true) && lower.pocket==3 && tall.pocket==0 && lowerCell==3,
+            "small gear must preview the lower pocket after a column swap");
         var mixed=new Journey(209);
         mixed.party.Add(new Figure(Kind.Turtle));
         mixed.party.Add(new Figure(Kind.Crane));
@@ -254,7 +289,11 @@ static class Rules
             int owner=gear.slot<0?rng.Next(3):mixed.party.FindIndex(f=>f.kit.Contains(gear));
             bool store=rng.Next(2)==1;
             var before=all.Select(p=>(p.slot,p.pocket)).ToArray();
-            bool moved=mixed.MoveGear(owner,gear,rng.Next(store?48:4),store);
+            int dest=rng.Next(store?48:4);
+            int drop=mixed.DropCell(owner,gear,dest,store);
+            Assert(before.SequenceEqual(all.Select(p=>(p.slot,p.pocket))),"preview moved gear");
+            bool moved=mixed.MoveGear(owner,gear,dest,store);
+            Assert(drop==(moved?(store?gear.pocket:gear.slot):-1),"preview and drop disagree 209/"+i);
             bool stable=moved || before.SequenceEqual(all.Select(p=>(p.slot,p.pocket)));
             var items=mixed.party.SelectMany(f=>f.kit).Concat(mixed.box).ToArray();
             bool exact=items.Length==all.Length && items.Distinct().Count()==all.Length && all.All(items.Contains);

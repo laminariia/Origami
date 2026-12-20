@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Origami.Core.Dice;
 using UnityEngine;
 
@@ -9,43 +8,52 @@ namespace Origami.Runtime.Dice
     {
         void DrawTitle()
         {
-            Panel(new Rect(94,216,598,555),Cream,28);
-            Label(new Rect(120,243,546,37),"Г Л А В А   1     /     O R I G A M I",18,Moss,strong);
-            Label(new Rect(101,278,583,95),"Бумажный город",53,Ink,display);
-            Label(new Rect(151,375,484,73),"«Мам, это целый город! Можно я оставлю его на уголке стола?»",23,Ink,regular);
-            int y=466;
-            if (run!=null)
+            Panel(new Rect(96,216,604,508),Cream);
+            Label(new Rect(136,244,240,40),"Origami",21,Red,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(420,244,240,40),"Глава 1",19,Slate,strong,TextAnchor.MiddleRight);
+            Box(new Rect(136,296,524,2),Pale);
+            Label(new Rect(136,312,524,80),"Бумажный город",54,Ink,display,TextAnchor.MiddleLeft);
+            Label(new Rect(136,396,524,72),"«Мам, смотри, целый город!\nМожно оставить его на краешке стола?»",23,Ink,regular,TextAnchor.MiddleLeft);
+            if (run==null)
             {
-                Button(new Rect(166,y,454,59),"Продолжить   ·   "+Journey.Places[run.stage],Cmd.Load);
-                y+=72;
+                Button(new Rect(136,492,524,64),"Начать путь",Cmd.New,size:24);
+                Button(new Rect(136,572,524,52),"Сложить лягушку",Cmd.Desk);
             }
-            Button(new Rect(166,y,454,59),run==null?"Начать путь":"Новая игра",Cmd.New,0,true,run==null?Moss:Ink);
-            Button(new Rect(166,y+72,454,55),"Сложить лягушку",Cmd.Desk,0,run==null || run.page==Page.Map,Plum);
-            Button(new Rect(166,y+140,216,52),"Как играть",Cmd.Manual,0,true,Ink);
-            Button(new Rect(404,y+140,216,52),"Выход",Cmd.Quit,0,true,Ink);
+            else
+            {
+                Button(new Rect(136,492,524,64),"Продолжить  ·  "+Journey.Places[run.stage],Cmd.Load,size:22);
+                Button(new Rect(136,572,212,52),"Новая игра",Cmd.New);
+                Button(new Rect(360,572,300,52),"Сложить лягушку",Cmd.Desk,active:run.page==Page.Map);
+            }
+            Button(new Rect(136,640,172,48),"Как играть",Cmd.Manual,size:18);
+            Button(new Rect(320,640,200,48),"Настройки",Cmd.Settings,size:18);
+            Button(new Rect(532,640,128,48),"Выход",Cmd.Quit,size:18);
             Portrait(Kind.Paper,new Rect(820,211,401,477));
             Portrait(Kind.Frog,new Rect(719,522,279,240));
             Portrait(Kind.Crane,new Rect(1120,377,244,217));
-            Button(new Rect(1210,35,190,50),quiet?"Без звука":"Звук включён",Cmd.Quiet,0,true,Ink,17);
         }
 
         void Top(string name)
         {
-            Panel(new Rect(32,31,569,68),Ink);
-            Label(new Rect(52,31,529,68),name,30,Cream,display,TextAnchor.MiddleLeft);
-            Button(new Rect(1268,35,138,54),"Пауза",Cmd.Pause,0,true,Ink);
-            if (run.Edit && !wardrobe) Button(new Rect(1044,35,206,54),"Рюкзак",Cmd.Team);
-            Panel(new Rect(828,35,196,54),Gold);
-            Label(new Rect(828,35,196,54),"Монеты   "+run.coins,20,Ink,strong);
+            Panel(new Rect(32,24,1376,76),Cream);
+            Label(new Rect(56,24,564,76),name,30,Ink,display,TextAnchor.MiddleLeft);
+            bool fork=!wardrobe && run.page==Page.Fork;
+            string detail=wardrobe?"В отряде  "+run.Active+" из 3":
+                run.page==Page.Prize?"Награда  +2 монеты":
+                fork || run.page==Page.Map?"Бой "+(run.stage+1)+" из "+(Journey.Last+1):null;
+            Label(new Rect(624,24,240,76),detail,20,Slate,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(fork?872:1072,24,152,76),"Монеты  "+run.coins,20,Ink,strong,TextAnchor.MiddleRight);
+            if (fork) Button(new Rect(1052,38,184,48),"Мастерская",Cmd.Team,size:18);
+            Button(new Rect(1248,38,144,48),"Пауза",Cmd.Pause,size:18);
         }
 
-        static readonly string[] TileName={"Отдых","Пресс","Лавка","Письмо","Находка"};
+        static readonly string[] TileAction={"Отдохнуть","К прессу","Зайти в лавку","Прочитать письмо","Забрать находку"};
         static readonly string[] TileText={
-            "Вернуть смятых и восстановить всем половину здоровья",
-            "Улучшить один предмет отряда или из рюкзака",
-            "Купить предмет за 3 монеты или пройти мимо",
-            "Вернуть смятых и всем +5 здоровья или забрать ножницы",
-            "Забрать ещё один предмет в рюкзак"
+            "Смятые вернутся. Все восстановят половину здоровья.",
+            "Бобр улучшит одну вещь из рюкзака или снаряжения героя.",
+            "Купи одну вещь за 3 монеты или пройди мимо.",
+            "Возьми ножницы или верни смятых и восстанови всем 5 здоровья.",
+            "В рюкзак попадёт ещё одна вещь."
         };
 
         void DrawPath()
@@ -57,7 +65,7 @@ namespace Origami.Runtime.Dice
                 Color color=i<run.stage?Moss:i==run.stage?Red:i<=run.stage+3?Plum:Slate;
                 if (i>0)
                 {
-                    for (int j=2;j<10;j++) Marker(Vector2.Lerp(prev,pos,j/11f),4,i<=run.stage?Moss:Slate);
+                    for (int j=3;j<=8;j++) Marker(Vector2.Lerp(prev,pos,j/11f),4,i<=run.stage?Moss:Slate);
                 }
                 Marker(pos+new Vector2(2,5),36,Shadow);
                 Marker(pos,36,Cream);
@@ -96,49 +104,55 @@ namespace Origami.Runtime.Dice
                     var next=EncounterPreview();
                     string foeNames=next[0].Name;
                     for(int j=1;j<next.Length;j++) foeNames+=", "+next[j].Name;
-                    Label(new Rect(120,401,1200,48),"Дальше — "+Journey.Places[run.stage],30,Ink,display);
-                    Label(new Rect(120,447,1200,38),foeNames,20,Ink,strong);
+                    Panel(new Rect(88,428,1264,412),Cream);
+                    Label(new Rect(120,444,544,56),Journey.Places[run.stage],32,Ink,display,TextAnchor.MiddleLeft);
+                    Label(new Rect(676,444,644,56),foeNames,21,Slate,strong,TextAnchor.MiddleRight);
+                    Box(new Rect(120,516,1200,2),Pale);
                     for(int i=0;i<3;i++)
                     {
-                        var tile=run.Path(i);
-                        float x=119+i*407;
-                        var r=new Rect(x,499,377,236);
-                        Panel(r,Cream,23);
-                        Label(new Rect(x+14,511,349,54),TileName[(int)tile],31,Ink,display);
-                        Label(new Rect(x+21,564,335,79),TileText[(int)tile],21,Ink);
-                        Button(new Rect(x+40,651,297,59),"Выбрать",Cmd.Fork,i,true,i==1?Plum:Moss);
+                        int tile=(int)run.Path(i);
+                        float x=120+i*408;
+                        if (i>0) Box(new Rect(x-13,544,2,152),Pale);
+                        Label(new Rect(x+12,532,360,96),TileText[tile],21,Ink);
+                        Button(new Rect(x+24,644,336,56),TileAction[tile],Cmd.Fork,i,size:21);
                     }
-                    string summary="";
-                    foreach (var f in run.party) summary+=f.Name+"  "+(f.Alive?f.hp+"/"+f.max:"смята")+"      ";
-                    Panel(new Rect(205,774,1030,60),Ink);
-                    Label(new Rect(205,774,1030,60),summary,21,Cream,strong);
+                    Box(new Rect(120,728,1200,2),Pale);
+                    for(int i=0;i<run.party.Count;i++)
+                    {
+                        var f=run.party[i];
+                        float x=720+(i-run.party.Count*.5f)*284;
+                        Portrait(f.kind,new Rect(x+20,748,80,68));
+                        Label(new Rect(x+116,748,144,32),f.Name,19,Ink,strong);
+                        Health(f,new Rect(x+116,784,144,24));
+                    }
                 }
                 else
                 {
                     Panel(new Rect(87,426,1266,368),Cream,22);
-                    Label(new Rect(121,443,665,68),Journey.Places[run.stage],37,Ink,display,TextAnchor.MiddleLeft);
+                    Label(new Rect(120,444,584,68),Journey.Places[run.stage],37,Ink,display);
+                    Box(new Rect(719,460,2,296),Pale);
                     var opponents=EncounterPreview();
                     for (int j=0;j<opponents.Length;j++)
                     {
                         var f=opponents[j];
-                        float x=112+j*197;
+                        float x=412+(j-(opponents.Length-1)*.5f)*196-93;
                         Portrait(f.kind,new Rect(x,520,186,117));
                         Label(new Rect(x,639,186,38),f.Name+"  "+f.hp,18,Ink,strong);
                     }
-                    string prompt=run.stage==0?"«Убери эти бумажки!»\nПервой налетела Метёлка.":run.stage==7?
-                        "«На моём столе должен быть порядок!»": "Перед боем проверь здоровье и снаряжение.";
-                    Label(new Rect(719,450,594,82),prompt,23,Ink,strong);
+                    string prompt=run.stage==0?"«Убери эти бумажки!»\nПервой налетела Метёлка.":run.stage==Journey.Last?
+                        "«На моём столе должен быть порядок!»":"Наш отряд";
+                    Label(new Rect(736,444,584,76),prompt,23,Ink,strong);
                     for(int i=0;i<run.party.Count;i++)
                     {
                         var f=run.party[i];
-                        float x=735+i*143;
+                        float x=1028+(i-(run.party.Count-1)*.5f)*144-64;
                         Portrait(f.kind,new Rect(x,534,133,82));
                         Health(f,new Rect(x,624,128,26));
                         if (!f.active && f.Alive) Label(new Rect(x,650,128,29),"Резерв",15,Slate,strong);
                     }
-                    Button(new Rect(125,698,290,61),"Сложить лягушку",Cmd.Desk,0,true,Plum);
-                    Button(new Rect(432,698,275,61),"Мастерская",Cmd.Team,0,true,Ink);
-                    Button(new Rect(746,698,557,61),"В бой    /    "+(run.stage+1)+" из 8",Cmd.Enter);
+                    Button(new Rect(120,696,284,64),"Сложить лягушку",Cmd.Desk);
+                    Button(new Rect(420,696,284,64),"Мастерская",Cmd.Team);
+                    Button(new Rect(736,696,584,64),"В бой",Cmd.Enter,size:24);
                     if (run.report.Length>0 && !run.report.Contains("\n"))
                     {
                         Box(new Rect(252,813,936,48),Cream,17);
@@ -150,16 +164,20 @@ namespace Origami.Runtime.Dice
             bool shop=run.page==Page.Market;
             if (run.page==Page.Prize || shop)
             {
-                Top(shop?"Лавка у моста":"Победа!    +2 монеты");
-                Panel(new Rect(216,156,1008,184),Cream,24);
-                Label(new Rect(238,167,964,156),shop?"Выбери одну вещь. Цена — три монеты.":run.report,22,Ink,strong);
+                Top(shop?"Лавка у моста":"Победа");
+                string report=shop?(run.coins<3?"На покупку не хватает монет.":"Можно купить одну вещь."):
+                    run.report.Length==0?"Выбери одну вещь или возьми ещё монету.":run.report.TrimEnd();
+                float height=report.Contains("\n")?172:88;
+                var note=new Rect(222,340-height,996,height);
+                Panel(note,Cream);
+                Label(Grow(note,-16),report,22,Ink,strong);
                 for(int i=0;i<2;i++)
                 {
                     var card=Book.Get(run.Offer(i));
                     Info(new Rect(222+i*516,373,480,260),card);
-                    Button(new Rect(240+i*516,657,442,62),shop?"Купить за 3":"В рюкзак",Cmd.Pick,i,!shop||run.coins>=3);
+                    Button(new Rect(222+i*516,656,480,60),shop?"Купить за 3 монеты":"В рюкзак",Cmd.Pick,i,!shop||run.coins>=3);
                 }
-                Button(new Rect(450,758,540,55),shop?"Пройти мимо":"Вместо предмета взять монету",Cmd.Pick,2,true,Ink);
+                Button(new Rect(480,756,480,56),shop?"Пройти мимо":"Взять монету вместо вещи",Cmd.Pick,2);
                 return;
             }
             Panel(new Rect(226,185,988,545),Cream,23);
@@ -168,16 +186,16 @@ namespace Origami.Runtime.Dice
                 case Page.Event:
                     Portrait(Kind.Paper,new Rect(292,253,239,301));
                     Label(new Rect(548,244,590,85),"Письмо от соседей",37,Ink,display);
-                    Label(new Rect(572,320,537,194),"«Я помогу тебе расправить игрушки. Или одолжить ножницы для новых поделок?»",25,Ink);
+                    Label(new Rect(572,320,537,194),"«Помочь тебе расправить фигурки? Или дать ножницы для новых поделок?»",25,Ink);
                     Button(new Rect(275,591,433,68),"+5 всем и вернуть смятых",Cmd.Letter,0);
-                    Button(new Rect(726,591,433,68),"Забрать ножницы",Cmd.Letter,1,true,Plum);
+                    Button(new Rect(726,591,433,68),"Забрать ножницы",Cmd.Letter,1);
                     break;
                 case Page.Lost:
                     Portrait(Kind.Queen,new Rect(580,207,280,244));
                     Label(new Rect(247,452,940,70),"Отряд смят",41,Ink,display);
                     Label(new Rect(270,525,900,53),"На карте остались прежние здоровье и вещи. Броски повторятся.",20,Ink);
                     Button(new Rect(331,614,372,60),"Изменить отряд",Cmd.Retry);
-                    Button(new Rect(737,614,372,60),"В меню",Cmd.Title,0,true,Ink);break;
+                    Button(new Rect(737,614,372,60),"В меню",Cmd.Title);break;
                 case Page.Crown:
                     if (run.folds==0) Portrait(Kind.Queen,new Rect(580,206,275,235));
                     else
@@ -201,75 +219,48 @@ namespace Origami.Runtime.Dice
                     Label(new Rect(563,305,612,160),run.report.TrimEnd(),19,Ink,strong);
                     Label(new Rect(275,520,890,61),"«Давай оставим ему этот уголок». Лев ждёт в резерве нового круга.",22,Ink);
                     Button(new Rect(285,611,393,62),"Новый круг",Cmd.More);
-                    Button(new Rect(721,611,422,62),"В меню",Cmd.Title,0,true,Ink);break;
+                    Button(new Rect(721,611,422,62),"В меню",Cmd.Title);break;
             }
         }
 
         void Info(Rect r,Card card)
         {
-            var color=Dye[(int)card.Owner];
-            Panel(r,Cream,16);
-            Box(new Rect(r.x,r.y,r.width,58),color,13);
-            Stamp(new Rect(r.x+17,r.y+11,36,36),card.Owner,Cream);
-            Glyph(new Rect(r.xMax-55,r.y+11,36,36),card.Id);
-            Fibres(Grow(r,-6));
-            Label(new Rect(r.x+55,r.y,r.width-110,58),card.Name,26,Cream,display);
-            Label(new Rect(r.x+10,r.y+65,r.width-20,34),Book.Names[(int)card.Owner]+"   /   Ячеек: "+card.Size+"   /   Кубиков: "+card.Cost,17,Ink,strong);
-            Label(new Rect(r.x+10,r.y+103,r.width-20,34),card.Target+"   /   "+card.Rule,19,color,strong);
-            Label(new Rect(r.x+21,r.y+135,r.width-42,74),card.Text,21,Ink);
-            Label(new Rect(r.x+5,r.y+214,r.width-10,32),card.Cost==0?"Каждый ход":"Применений за ход: "+card.Uses,17,Slate,strong);
+            CardFace(new Rect(r.x,r.y,r.width,r.height-45),card);
+            CardLegend(new Rect(r.x,r.yMax-36,r.width,36),card);
         }
 
-        readonly List<Piece> inventory = new List<Piece>();
-        List<Piece> UpgradeList()
+        void DrawSettings()
         {
-            inventory.Clear();
-            foreach (var f in run.party)
-                foreach (var p in f.kit) if (!p.plus) inventory.Add(p);
-            foreach (var p in run.box) if (!p.plus) inventory.Add(p);
-            return inventory;
-        }
+            spots.Clear();
+            Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.56f));
+            Panel(new Rect(332,196,776,508),Cream);
+            Label(new Rect(376,220,688,60),"Настройки",38,Ink,display,TextAnchor.MiddleLeft);
+            Box(new Rect(376,300,688,2),Pale);
 
-        void DrawPress()
-        {
-            Top("Пресс   /   одно улучшение");
-            var list=UpgradeList();
-            firstRow=Mathf.Clamp(firstRow,0,Math.Max(0,list.Count-6));
-            Panel(new Rect(48,149,504,663),Cream,20);
-            Label(new Rect(66,167,468,55),"Выбери предмет",32,Ink,display);
-            Label(new Rect(69,223,461,63),"Личные и общие, включая надетые",19,Slate,regular);
-            if (list.Count==0) Label(new Rect(81,355,438,129),"Все вещи уже улучшены.",21,Slate);
-            for(int i=0;i<Math.Min(6,list.Count-firstRow);i++)
+            Label(new Rect(376,328,208,56),"Режим экрана",21,Ink,strong,TextAnchor.MiddleLeft);
+            for (int i=0;i<2;i++)
             {
-                var p=list[i+firstRow];
-                float y=296+i*68;
-                var r=new Rect(78,y,444,56);
-                if (chosen==p) Box(Grow(r,5),Gold,15);
-                Button(r,p.Card.Name+"   /   "+p.Card.Size+" яч.",Cmd.Inspect,i,true,Dye[(int)p.Card.Owner],19,p);
-                Stamp(new Rect(90,y+11,34,34),p.Card.Owner,Cream);
-                Glyph(new Rect(472,y+11,34,34),p.id);
+                var mode=new Rect(600+i*240,328,224,56);
+                Button(mode,i==0?"В окне":"На весь экран",Cmd.WindowMode,i);
+                var dot=new Vector2(mode.x+24,mode.center.y);
+                bool selected=draftFullscreen==(i==1);
+                Marker(dot,10,selected?Red:Slate);
+                Marker(dot,8,Cream);
+                if (selected) Marker(dot,5,Red);
             }
-            if (list.Count>6)
-            {
-                Button(new Rect(81,723,109,51),"Назад",Cmd.Next,-1,firstRow>0,Ink,16);
-                Label(new Rect(197,723,200,51),(firstRow+1)+"–"+(firstRow+6)+" из "+list.Count,18,Ink,strong);
-                Button(new Rect(401,723,113,51),"Далее",Cmd.Next,1,firstRow+6<list.Count,Ink,16);
-            }
-            if (chosen==null)
-            {
-                Panel(new Rect(597,255,777,241),Cream);
-                Label(new Rect(620,290,730,170),"Сравни две версии. Изменится только выбранный экземпляр.",28,Ink,display);
-            }
-            else
-            {
-                Info(new Rect(590,187,389,261),chosen.Card);
-                Info(new Rect(995,187,389,261),Book.Get(chosen.id,true));
-                var owner=run.party.Find(x=>x.kit.Contains(chosen));
-                Panel(new Rect(611,484,754,94),Cream);
-                Label(new Rect(627,488,722,85),owner==null?"Сейчас в рюкзаке":owner.Name+(chosen.slot<0?"   /   в запасе":"   /   ячейка "+(chosen.slot+1)),21,Ink,strong);
-                Button(new Rect(743,605,495,69),"Подтвердить улучшение",Cmd.Improve);
-            }
-            Button(new Rect(829,740,327,56),"К развилке",Cmd.Pack,0,true,Ink);
+
+            Label(new Rect(376,416,208,56),"Разрешение",21,Ink,strong,TextAnchor.MiddleLeft);
+            Button(new Rect(600,416,56,56),"‹",Cmd.Resolution,-1,CanChangeResolution,36);
+            Label(new Rect(668,416,328,56),ResolutionLabel,24,Ink,strong);
+            Button(new Rect(1008,416,56,56),"›",Cmd.Resolution,1,CanChangeResolution,36);
+
+            Label(new Rect(376,504,208,56),"Звук",21,Ink,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(600,504,224,56),quiet?"Выключен":"Включён",20,Slate,regular);
+            Button(new Rect(840,504,224,56),quiet?"Включить":"Выключить",Cmd.Quiet);
+
+            Box(new Rect(376,588,688,2),Pale);
+            Button(new Rect(376,616,224,60),"Назад",Cmd.Close);
+            Button(new Rect(616,616,448,60),"Применить",Cmd.ApplyDisplay,active:DisplayChanged,size:22);
         }
 
         void DrawOverlay()
@@ -278,31 +269,37 @@ namespace Origami.Runtime.Dice
             Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.56f));
             if (manual)
             {
-                Panel(new Rect(206,68,1028,760),Cream,24);
-                Label(new Rect(250,93,940,68),"Как играть",40,Ink,display);
-                Label(new Rect(265,168,910,537),
-                    "Цель — дойти до замка и победить отряд Королевы. В мастерской у каждого героя четыре места. Большая вещь занимает столбец. Переноси вещи между рюкзаком и героем. Полоски отмечают общие вещи.\n\n"+
-                    "Выбери героя, перетащи кубик на приём или нажми по очереди. Для пары добавь второй кубик на ту же карту. Для помощи выбери друга. Прицел держится до гибели врага. Без метки цель — самый раненый.\n\n"+
-                    "Сгиб добавляет 2 к следующему удару. Щит принимает урон до начала своего хода. Клякса обходит щит, в начале хода наносит свой урон и уменьшается на 1. Слабость отнимает 2 у следующей атаки до конца хода. Сила усиливает следующий удар, по группе максимум на 1.\n\n"+
-                    "С 7-го раунда все теряют 1, затем 2, 3 здоровья и так далее. Отдых или письмо вернут смятых вместе с их отложенным опытом.\n\n"+
-                    "Q / E — герой, Tab — обзор, 1–6 — кубики, R — переброс, пробел — конец хода, Esc — назад. На геймпаде используй крестовину, A, B и бамперы.",21,Ink,regular,TextAnchor.MiddleLeft);
-                Button(new Rect(534,730,372,61),"Понятно",Cmd.Close);
+                Panel(new Rect(164,48,1112,804),Cream);
+                Label(new Rect(212,72,320,64),"Как играть",38,Ink,display,TextAnchor.MiddleLeft);
+                Label(new Rect(540,72,688,64),"Доберись до замка и победи отряд Королевы.",21,Slate,strong,TextAnchor.MiddleRight);
+                void Row(int y,string heading,string body)
+                {
+                    Box(new Rect(212,y,1016,2),Pale);
+                    Label(new Rect(212,y+16,204,44),heading,24,Ink,display,TextAnchor.MiddleLeft);
+                    Label(new Rect(432,y+16,796,88),body,20,Ink,regular,TextAnchor.UpperLeft);
+                }
+                Row(156,"Мастерская","У героя четыре места. Большая вещь занимает столбец. Перетащи вещь из рюкзака или нажми на неё, затем на место. Три полоски означают, что вещь подходит всем.");
+                Row(272,"Кубики","Перетащи кубик на карту или нажми на них по очереди. Пустое гнездо примет любой кубик. Если гнёзд два, добавь второй кубик. Квадрат в тексте означает число на кубике.");
+                Row(388,"Прицел","Нажми на врага, чтобы выбрать цель. Повторный клик по нему снимет прицел. Отряд снова будет автоматически бить самого раненого врага.");
+                Row(504,"В бою","Наведи курсор на значок на карточке или фигурке, чтобы узнать его эффект. С 7-го раунда все теряют здоровье. Сначала по 1, потом по 2, по 3 и так далее. Отдых или письмо вернут смятых и их опыт.");
+                Row(620,"Управление","Q и E меняют героя, Tab открывает обзор. Клавиши 1–6 выбирают кубик, R перебрасывает его. Пробел завершает ход, Esc возвращает назад. На геймпаде используй крестовину, A, B и бамперы.");
+                Button(new Rect(536,756,368,60),"Понятно",Cmd.Close);
                 return;
             }
             Panel(new Rect(441,196,558,506),Cream,22);
             Label(new Rect(474,234,492,79),confirm?"Новый путь?":"Пауза",41,Ink,display);
             if (confirm)
             {
-                Label(new Rect(492,325,456,119),"Текущее прохождение будет заменено. Продолжить?",23,Ink);
-                Button(new Rect(516,469,408,60),"Начать заново",Cmd.Yes,0,true,Red);
+                Label(new Rect(492,325,456,119),"Если начнёшь заново, прежнее сохранение исчезнет.",23,Ink);
+                Button(new Rect(516,469,408,60),"Начать заново",Cmd.Yes);
                 Button(new Rect(516,552,408,60),"Отмена",Cmd.Close);
             }
             else
             {
                 Button(new Rect(516,336,408,60),"Продолжить",Cmd.Close);
                 Button(new Rect(516,417,408,60),"Как играть",Cmd.Manual);
-                Button(new Rect(516,498,408,60),quiet?"Включить звук":"Выключить звук",Cmd.Quiet,0,true,Ink);
-                Button(new Rect(516,579,408,60),"В меню",Cmd.Title,0,true,Ink);
+                Button(new Rect(516,498,408,60),"Настройки",Cmd.Settings);
+                Button(new Rect(516,579,408,60),"В меню",Cmd.Title);
             }
         }
     }

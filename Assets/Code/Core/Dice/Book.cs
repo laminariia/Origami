@@ -13,7 +13,7 @@ namespace Origami.Core.Dice
         Pinwheel, Stitch, Pencil, Scissors, Compass, Bandage, Ink, Foil, Stamp, Ribbon, Star, Kite,
         Sweep, Dust, Bite, Clamp, Rub, Tape, Order, Decree
     }
-    public enum Need { Any, Low, High, Even, Odd, Three, Twins, Different, Pair, Passive }
+    public enum Need { Any, Low, High, Even, Odd, Three, Twins, Different, Pair, Passive, MaxFive, MinTwo }
     public enum Aim { Enemy, AllEnemies, Adjacent, WeakestPair, Random, Self, Friend, Everyone, Dice }
 
     public sealed class Card
@@ -21,15 +21,19 @@ namespace Origami.Core.Dice
         public readonly Item Id;
         public readonly Kind Owner;
         public readonly string Name, Text;
+        public readonly string[] Lines;
         public readonly Aim Aim;
         public readonly Need Need;
         public readonly int Size, Uses, Charge;
         public readonly bool Plus;
         public int Cost => Need == Need.Passive ? 0 :
             Need == Need.Twins || Need == Need.Different || Need == Need.Pair ? 2 : 1;
-        public string Rule => Id == Item.Scissors && Plus ? "2–6" : Id == Item.Pencil ? "1–5" : Need switch {
-            Need.Low => "1–3", Need.High => "4–6", Need.Even => "Чётное", Need.Odd => "Нечётное",
-            Need.Three => "Ровно 3", Need.Twins => "Дубль", Need.Different => "Разные",
+        public int MinFace => Need switch { Need.High => 4, Need.MinTwo => 2, Need.Three => 3, _ => 1 };
+        public int MaxFace => Need switch { Need.Low or Need.Three => 3, Need.MaxFive => 5, _ => 6 };
+        public string Rule => Need switch {
+            Need.Low or Need.High or Need.MaxFive or Need.MinTwo => MinFace + "–" + MaxFace,
+            Need.Even => "Чётное", Need.Odd => "Нечётное",
+            Need.Three => "Ровно " + MinFace, Need.Twins => "Дубль", Need.Different => "Разные",
             Need.Pair => "Два любых", Need.Passive => "Авто", _ => Charge > 0 ? "Сумма " + Charge : "Любое"
         };
         public string Target => Aim switch {
@@ -39,10 +43,9 @@ namespace Origami.Core.Dice
         };
         public bool Accepts(int a, int b = 0)
         {
-            if (a < 1 || a > 6 || Cost == 0 || (Cost == 2 && (b < 1 || b > 6))) return false;
+            if (a < MinFace || a > MaxFace || Cost == 0 || (Cost == 2 && (b < 1 || b > 6))) return false;
             return Need switch {
-                Need.Low => a <= 3, Need.High => a >= 4, Need.Even => a % 2 == 0,
-                Need.Odd => a % 2 == 1, Need.Three => a == 3, Need.Twins => a == b,
+                Need.Even => a % 2 == 0, Need.Odd => a % 2 == 1, Need.Twins => a == b,
                 Need.Different => a != b, _ => true
             };
         }
@@ -51,7 +54,8 @@ namespace Origami.Core.Dice
                     Need need, int size, int uses, int charge)
         {
             Id = id; Owner = owner; Name = name + (plus ? " +" : ""); Aim = target;
-            Text = text; Plus = plus; Need = need; Size = size; Uses = uses; Charge = charge;
+            Lines = text.Split('\n');
+            Text = text.Replace("\n", ". "); Plus = plus; Need = need; Size = size; Uses = uses; Charge = charge;
         }
     }
 
@@ -87,59 +91,59 @@ namespace Origami.Core.Dice
                 {
                     Catalog[(int)id, i] = new Card(id, k, name, aim, text, p, rule, size, uses, charge);
                 }
-                Add(Item.Hop, "Пружинка", Aim.Enemy, p ? "Урон по грани +1. На 1–3 даёт сгиб." : "Урон по грани. На 1–3 даёт сгиб.", uses:2);
-                Add(Item.Tongue, "Язычок", Aim.Enemy, "4 урона. По сгибу ещё +3.", p ? Need.Any : Need.Low);
-                Add(Item.Spring, "Разгон", Aim.Self, p ? "Сила +3. Верни грань на 1 выше." : "Сила +2. Верни грань на 1 выше.", Need.Odd);
-                Add(Item.Splash, "Брызги", Aim.WeakestPair, "По 3 урона и сгиб двум слабым.", Need.Even, p ? 1 : 2);
-                Add(Item.Leap, "В высоту", Aim.Enemy, "15 урона при полном заряде.", size:2, uses:3, charge:p ? 8 : 10);
+                Add(Item.Hop, "Пружинка", Aim.Enemy, p ? "Нанести □ + 1 урона\nСгиб на 1, 2 или 3" : "Нанести □ урона\nСгиб на 1, 2 или 3", uses:2);
+                Add(Item.Tongue, "Язычок", Aim.Enemy, "Нанести 4 урона\n+3 по сгибу", p ? Need.Any : Need.Low);
+                Add(Item.Spring, "Разгон", Aim.Self, p ? "Вернуть □ + 1\nСила +3 себе" : "Вернуть □ + 1\nСила +2 себе", Need.Odd);
+                Add(Item.Splash, "Брызги", Aim.WeakestPair, "Двум слабейшим врагам\nпо 3 урона и сгиб", Need.Even, p ? 1 : 2);
+                Add(Item.Leap, "В высоту", Aim.Enemy, "Нанести 15 урона", size:2, uses:3, charge:p ? 8 : 10);
 
                 k = Kind.Turtle;
-                Add(Item.Shell, "Створки", Aim.Friend, p ? "Щит по грани +2. Дай силу +1." : "Щит по грани +1. Дай силу +1.");
-                Add(Item.Patch, "Заплатка", Aim.Friend, p ? "Лечит 5. Снимает кляксу и сгиб." : "Лечит 4. Снимает кляксу.", Need.Low);
-                Add(Item.Bash, "Панцирь", Aim.Enemy, "Урон по грани + свой щит, до +6.", p ? Need.Any : Need.Even);
-                Add(Item.Canopy, "Под зонтом", Aim.Everyone, p ? "Всем по 4 щита." : "Всем по 3 щита.", Need.High, 2);
-                Add(Item.Current, "Волна", Aim.Everyone, "Всем +4 здоровья и +2 силы.", p ? Need.Pair : Need.Different, 2);
+                Add(Item.Shell, "Створки", Aim.Friend, p ? "Щит □ + 2 союзнику\nСила +1" : "Щит □ + 1 союзнику\nСила +1");
+                Add(Item.Patch, "Заплатка", Aim.Friend, p ? "Лечение 5\nСнять кляксы и сгиб" : "Лечение 4\nСнять все кляксы", Need.Low);
+                Add(Item.Bash, "Панцирь", Aim.Enemy, "Урон = □ + свой щит\nБонус до +6", p ? Need.Any : Need.Even);
+                Add(Item.Canopy, "Под зонтом", Aim.Everyone, p ? "Щит 4 всему отряду" : "Щит 3 всему отряду", Need.High, 2);
+                Add(Item.Current, "Волна", Aim.Everyone, "Всему отряду\nЛечение 4 и сила +2", p ? Need.Pair : Need.Different, 2);
 
                 k = Kind.Crane;
-                Add(Item.Fan, "Взмах", Aim.AllEnemies, p ? "Всем 2/3/4. На 6 ещё сгиб." : "Всем урон 2. С 3 — 3, на 6 — 4.", size:2);
-                Add(Item.Tailwind, "Ветер", Aim.Dice, "Переверни кубик. Сила +1 себе.", uses:p ? 2 : 1);
-                Add(Item.Beak, "Клюв", Aim.Enemy, "5 урона и 2 кляксы.", p ? Need.Any : Need.Odd);
-                Add(Item.PaperCut, "По кромке", Aim.Adjacent, "Цели 6 урона, соседям по 3.", p ? Need.Low : Need.Three, 2);
-                Add(Item.Flight, "Перелёт", Aim.WeakestPair, "Сумма урона каждому из двух.", p ? Need.Pair : Need.Different, 2);
+                Add(Item.Fan, "Взмах", Aim.AllEnemies, p ? "Всем врагам по 2 урона\nНа 3, 4 или 5 по 3\nНа 6 по 4 и сгиб" : "Всем врагам по 2 урона\nНа 3, 4 или 5 по 3\nНа 6 по 4", size:2);
+                Add(Item.Tailwind, "Ветер", Aim.Dice, "Перевернуть кубик\nСила +1 себе", uses:p ? 2 : 1);
+                Add(Item.Beak, "Клюв", Aim.Enemy, "Нанести 5 урона\nКлякса +2", p ? Need.Any : Need.Odd);
+                Add(Item.PaperCut, "По кромке", Aim.Adjacent, "Цели 6 урона\nСоседям по 3", p ? Need.Low : Need.Three, 2);
+                Add(Item.Flight, "Перелёт", Aim.WeakestPair, "Двум слабейшим врагам\nпо □ + □ урона", p ? Need.Pair : Need.Different, 2);
 
                 k = Kind.Lion;
-                Add(Item.Roar, "Рык", Aim.Enemy, p ? "Урон по грани. При ране +3." : "Урон по грани. При ране +2.", uses:2);
-                Add(Item.Pride, "Прайд", Aim.Everyone, "Сила +2 каждому.", p ? Need.Any : Need.Low);
-                Add(Item.Claw, "Коготь", Aim.Enemy, p ? "9 урона. Себе 1 урон." : "9 урона. Себе 3 урона.", Need.High);
-                Add(Item.Mane, "Грива", Aim.AllEnemies, "Всем 7 урона при полном заряде.", size:2, uses:3, charge:p ? 9 : 12);
-                Add(Item.Dawn, "Рассвет", Aim.Friend, "Лечит 8. Сила +4.", p ? Need.Pair : Need.Twins);
+                Add(Item.Roar, "Рык", Aim.Enemy, p ? "Нанести □ урона\n+3, если Лев ранен" : "Нанести □ урона\n+2, если Лев ранен", uses:2);
+                Add(Item.Pride, "Прайд", Aim.Everyone, "Сила +2 всему отряду", p ? Need.Any : Need.Low);
+                Add(Item.Claw, "Коготь", Aim.Enemy, p ? "Нанести 9 урона\nПотерять 1 ед. здоровья" : "Нанести 9 урона\nПотерять 3 ед. здоровья", Need.High);
+                Add(Item.Mane, "Грива", Aim.AllEnemies, "Всем врагам по 7 урона", size:2, uses:3, charge:p ? 9 : 12);
+                Add(Item.Dawn, "Рассвет", Aim.Friend, "Лечение 8 союзнику\nСила +4", p ? Need.Pair : Need.Twins);
 
                 k = Kind.Any;
-                Add(Item.Pinwheel, "Вертушка", Aim.Dice, "Брось этот кубик ещё раз.", uses:p ? 2 : 1);
-                Add(Item.Stitch, "Стежок", Aim.Enemy, "3 урона и сгиб.", p ? Need.Any : Need.Odd);
-                Add(Item.Pencil, "Карандаш", Aim.Dice, "Повысь грань на 1, до 6.", uses:p ? 2 : 1);
-                Add(Item.Scissors, "Ножницы", Aim.Dice, p ? "Раздели 2–6 пополам." : "Раздели 4–6 пополам.", p ? Need.Any : Need.High, 2);
-                Add(Item.Compass, "Циркуль", Aim.Enemy, "Урон по сумме +3.", p ? Need.Pair : Need.Twins, 2);
-                Add(Item.Bandage, "Скотч", Aim.Friend, p ? "Лечит 4. Дважды за бой." : "Лечит 3. Дважды за бой.", Need.Even);
-                Add(Item.Ink, "Чернила", Aim.Enemy, "Клякса 3. Обходит щит.", p ? Need.Low : Need.Three);
-                Add(Item.Foil, "Фольга", Aim.Self, p ? "В начале хода +2 щита." : "В начале хода +1 щит.", Need.Passive,uses:0);
-                Add(Item.Stamp, "Штамп", Aim.Dice, "Две копии грани вместо одной.", p ? Need.Low : Need.Three, 2);
-                Add(Item.Ribbon, "Лента", Aim.Friend, "Сними сгиб и слабость. Щит 3.", p ? Need.Any : Need.Odd);
-                Add(Item.Star, "Искра", Aim.Random, p ? "Случайному врагу 6 урона." : "Случайному врагу 5 урона.", Need.Low);
-                Add(Item.Kite, "Змей", Aim.Enemy, "Урон по грани +1.", size:p ? 1 : 2);
+                Add(Item.Pinwheel, "Вертушка", Aim.Dice, "Перебросить кубик", uses:p ? 2 : 1);
+                Add(Item.Stitch, "Стежок", Aim.Enemy, "Нанести 3 урона\nНаложить сгиб", p ? Need.Any : Need.Odd);
+                Add(Item.Pencil, "Карандаш", Aim.Dice, "Вернуть □ + 1", Need.MaxFive, uses:p ? 2 : 1);
+                Add(Item.Scissors, "Ножницы", Aim.Dice, "Разделить кубик пополам\nИз 5 выйдут 3 и 2", p ? Need.MinTwo : Need.High, 2);
+                Add(Item.Compass, "Циркуль", Aim.Enemy, "Нанести □ + □ + 3 урона", p ? Need.Pair : Need.Twins, 2);
+                Add(Item.Bandage, "Скотч", Aim.Friend, p ? "Лечение 4 союзнику" : "Лечение 3 союзнику", Need.Even);
+                Add(Item.Ink, "Чернила", Aim.Enemy, "Клякса +3\nСквозь щит", p ? Need.Low : Need.Three);
+                Add(Item.Foil, "Фольга", Aim.Self, p ? "В начале хода\nЩит 2 себе" : "В начале хода\nЩит 1 себе", Need.Passive,uses:0);
+                Add(Item.Stamp, "Штамп", Aim.Dice, "Скопировать кубик\nВернуть оба", p ? Need.Low : Need.Three, 2);
+                Add(Item.Ribbon, "Лента", Aim.Friend, "Щит 3 союзнику\nСнять сгиб и слабость", p ? Need.Any : Need.Odd);
+                Add(Item.Star, "Искра", Aim.Random, p ? "Случайному врагу\n6 урона" : "Случайному врагу\n5 урона", Need.Low);
+                Add(Item.Kite, "Змей", Aim.Enemy, "Нанести □ + 1 урона", size:p ? 1 : 2);
 
                 k = Kind.Broom;
-                Add(Item.Sweep, "Вжух", Aim.Enemy, "Половина грани вверх +1.", uses:2);
-                Add(Item.Dust, "Пыль", Aim.Enemy, "1 урон, сгиб и слабость.", Need.Low);
+                Add(Item.Sweep, "Вжух", Aim.Enemy, "Урон = □ / 2 + 1\nОкруглить вверх", uses:2);
+                Add(Item.Dust, "Пыль", Aim.Enemy, "Нанести 1 урон\nСгиб и слабость", Need.Low);
                 k = Kind.Pin;
-                Add(Item.Bite, "Щелчок", Aim.Enemy, "Урон по грани. По сгибу +2.");
-                Add(Item.Clamp, "Зажим", Aim.Friend, "Щит 4.", Need.Even);
+                Add(Item.Bite, "Щелчок", Aim.Enemy, "Нанести □ урона\n+2 по сгибу");
+                Add(Item.Clamp, "Зажим", Aim.Friend, "Щит 4 союзнику", Need.Even);
                 k = Kind.Eraser;
-                Add(Item.Rub, "Затирка", Aim.Enemy, "2 урона и 2 кляксы.");
-                Add(Item.Tape, "Подклейка", Aim.Friend, "Лечит 4 и убирает сгиб.", Need.High);
+                Add(Item.Rub, "Затирка", Aim.Enemy, "Нанести 2 урона\nКлякса +2");
+                Add(Item.Tape, "Подклейка", Aim.Friend, "Лечение 4\nСнять сгиб", Need.High);
                 k = Kind.Queen;
-                Add(Item.Order, "Уберите!", Aim.AllEnemies, "По 3 урона всем. На 6 — сгиб.");
-                Add(Item.Decree, "Указ", Aim.Enemy, "9 урона. Нужна сумма 8.", size:2, uses:3, charge:8);
+                Add(Item.Order, "Уберите!", Aim.AllEnemies, "Всем врагам по 3 урона\nСгиб на 6");
+                Add(Item.Decree, "Указ", Aim.Enemy, "Нанести 9 урона", size:2, uses:3, charge:8);
             }
         }
     }

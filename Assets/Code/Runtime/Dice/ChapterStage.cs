@@ -192,6 +192,7 @@ namespace Origami.Runtime.Dice
             if (shadowMap) Destroy(shadowMap);
             if (grain) Destroy(grain);
             if (glyphs) Destroy(glyphs);
+            if (foldCorner) Destroy(foldCorner);
             foreach(var clip in clips) if(clip) Destroy(clip);
         }
     }

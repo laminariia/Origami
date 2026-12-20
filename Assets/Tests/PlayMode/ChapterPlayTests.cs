@@ -77,6 +77,79 @@ namespace Origami.PlayTests
         }
 
         [Test]
+        public void DisplaySettingsCancelReturnsToTheSameScreen()
+        {
+            Click("Settings");
+            Assert.True(Get<bool>("settings"));
+            var sizes=Get<List<Vector2Int>>("sizes");
+            Assert.IsNotEmpty(sizes);
+            int start=Get<int>("resolutionIndex");
+            Click("Resolution",-1);
+            Assert.AreEqual((start+sizes.Count-1)%sizes.Count,Get<int>("resolutionIndex"));
+            Click("Resolution",1);
+            Assert.AreEqual(start,Get<int>("resolutionIndex"));
+            Click("Close");
+            Assert.True(Get<bool>("title"));
+            Assert.False(Get<bool>("settings"));
+
+            var j=Crowd();
+            Reset(j);
+            string before=JsonUtility.ToJson(j);
+            Click("Pause");
+            Click("Settings");
+            Click("WindowMode",0);
+            Assert.False(Get<bool>("draftFullscreen"));
+            Click("WindowMode",1);
+            Assert.True(Get<bool>("draftFullscreen"));
+            Call("Back");
+            Assert.False(Get<bool>("settings"));
+            Assert.True(Get<bool>("pause"));
+            Assert.AreEqual(before,JsonUtility.ToJson(j));
+        }
+
+        [Test]
+        public void StartOfTurnDamageAndFadingShieldAreVisible()
+        {
+            var j=Crowd();
+            Reset(j);
+            var f=j.battle.foes[0];
+            f.shield=5;
+            f.blot=3;
+            int hp=f.hp;
+            Call("EndPlayer");
+            Assert.AreEqual(hp-3,f.hp);
+            Assert.AreEqual(2,f.blot);
+            Assert.AreEqual(0,f.shield);
+            StringAssert.Contains("−3",Get<string[]>("floats")[3]);
+            StringAssert.Contains("Клякса 2",Get<string[]>("floats")[3]);
+            Assert.AreEqual(8,Get<int>("affected"));
+            Assert.Greater(Get<float>("impact"),0);
+        }
+
+        [Test]
+        public void ClickingPinnedFoeRestoresAutoTargetWithoutDroppingDie()
+        {
+            var j=Crowd();
+            Reset(j);
+            var b=j.battle;
+            int weakest=b.DefaultTarget;
+            int other=weakest==0?1:0;
+            Click("Foe",weakest);
+            Assert.AreEqual(weakest,b.priority);
+            Click("Ally");
+            Click("Die",0);
+            Click("Foe",other);
+            Assert.AreEqual(other,b.DefaultTarget);
+            Click("Foe",other);
+            Assert.AreEqual(-1,b.priority);
+            Assert.AreEqual(-1,Get<ChapterSave>("file").Load().battle.priority);
+            Assert.AreEqual(weakest,b.DefaultTarget);
+            int hp=b.foes[weakest].hp;
+            Click("Card");
+            Assert.AreEqual(hp-6,b.foes[weakest].hp);
+        }
+
+        [Test]
         public void DragClickCancelAndSwitchPreserveExactlyOneCommit()
         {
             var j=Crowd();
@@ -191,6 +264,87 @@ namespace Origami.PlayTests
             Assert.AreEqual(Item.Hop,active.At(1).id);
             Assert.IsTrue(active.At(2).plus);
             Assert.AreSame(active.At(2),active.At(3));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PressUpgradesOnlyTheSelectedCopyAndFreesItsLowerCell(bool inBag)
+        {
+            var j=new Journey(72){page=Page.Fork,stage=2};
+            j.party.Add(new Figure(Kind.Turtle));
+            var worn=j.party[1].Learn(Item.Kite);
+            var stored=new Piece(Item.Kite){pocket=10};
+            j.box.Add(stored);
+            Reset(j);
+            Click("Fork",1);
+            Assert.AreEqual(Page.Upgrade,j.page);
+            Click("Hero",1);
+            if (inBag) Click("PressView");
+            Assert.AreEqual(inBag,Get<bool>("pressBag"));
+            var target=inBag?stored:worn;
+            Spot("Inspect",inBag?stored.pocket:worn.slot,100,target);
+            Press(100);
+            Assert.AreSame(target,Get<Piece>("chosen"));
+            Assert.IsFalse(worn.plus || stored.plus);
+            Click("Improve");
+
+            var saved=Get<ChapterSave>("file").Load();
+            Assert.AreEqual(Page.Map,saved.page);
+            var equipped=saved.party[1].At(2);
+            var packed=saved.PocketAt(10);
+            Assert.AreEqual(Item.Kite,equipped.id);
+            Assert.AreEqual(Item.Kite,packed.id);
+            Assert.AreEqual(!inBag,equipped.plus);
+            Assert.AreEqual(inBag,packed.plus);
+            Assert.AreSame(inBag?equipped:null,saved.party[1].At(3));
+            Assert.AreSame(inBag?null:packed,saved.PocketAt(11));
+        }
+
+        [Test]
+        public void ScrollingWhileHoldingImproveRequiresANewClick()
+        {
+            var j=new Journey(72){page=Page.Fork,stage=2};
+            var first=new Piece(Item.Kite){pocket=0};
+            var second=new Piece(Item.Kite){pocket=Journey.PageSize};
+            j.box.Add(first);
+            j.box.Add(second);
+            Reset(j);
+            Click("Fork",1);
+            Click("PressView");
+            Assert.AreSame(first,Get<Piece>("chosen"));
+            Spot("Improve",0,400);
+            Press(400,true,false);
+            Call("Scroll",1);
+            Assert.AreSame(second,Get<Piece>("chosen"));
+            Spot("Improve",0,400);
+            Press(400,false,true);
+            Assert.AreEqual(Page.Upgrade,j.page);
+            Assert.IsFalse(first.plus || second.plus);
+
+            Click("Improve");
+            var saved=Get<ChapterSave>("file").Load();
+            Assert.AreEqual(Page.Map,saved.page);
+            Assert.IsFalse(saved.PocketAt(0).plus);
+            Assert.IsTrue(saved.PocketAt(Journey.PageSize).plus);
+        }
+
+        [Test]
+        public void LeavingResumedPressKeepsTheForkAndBothItems()
+        {
+            var j=new Journey(72){page=Page.Upgrade,stage=2};
+            var spare=new Piece(Item.Pencil){pocket=5};
+            j.box.Add(spare);
+            Reset(j);
+            Click("PressView");
+            Spot("Inspect",spare.pocket,100,spare);
+            Press(100);
+            Assert.AreSame(spare,Get<Piece>("chosen"));
+            Click("Pack");
+            var saved=Get<ChapterSave>("file").Load();
+            Assert.AreEqual(Page.Fork,saved.page);
+            Assert.IsFalse(saved.party[0].At(0).plus);
+            Assert.IsFalse(saved.PocketAt(5).plus);
+            Assert.True(saved.Visit(1));
         }
 
         [Test]

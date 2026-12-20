@@ -25,19 +25,38 @@ static class Experiments
         return new Battle(group,Journey.Encounter(3,seed),seed);
     }
 
-    static int Best(Battle b,int actor=-1)
+    // Compare disjoint plans. Keep the unrestricted score for the separate loadout test.
+    static (int best,int solo,int team,int soloDamage,int teamDamage) Best(Battle start)
     {
-        int max=0;
-        foreach(var move in b.Choices(actor))
+        int best=0,solo=int.MinValue,team=int.MinValue,soloDamage=-1,teamDamage=-1;
+        void Visit(Battle b,int actors,int score)
         {
-            var card=b.Team[move.Actor].At(move.Slot).Card;
-            if(card.Id==Item.Pinwheel || card.Aim==Aim.Random) continue;
-            var after=b.Preview(move);
-            int value=Tactics.Value(b,move,after);
-            int score=value+(after.Done?0:Best(after,actor));
-            max=Math.Max(max,score);
+            best=Math.Max(best,score);
+            if (b.Left==0 || b.Done)
+            {
+                int damage=b.foes.Sum(f=>f.max-f.hp);
+                if ((actors & (actors-1))==0)
+                {
+                    solo=Math.Max(solo,score);
+                    soloDamage=Math.Max(soloDamage,damage);
+                }
+                else
+                {
+                    team=Math.Max(team,score);
+                    teamDamage=Math.Max(teamDamage,damage);
+                }
+                return;
+            }
+            foreach(var move in b.Choices())
+            {
+                var card=b.Team[move.Actor].At(move.Slot).Card;
+                if(card.Id==Item.Pinwheel || card.Aim==Aim.Random) continue;
+                var after=b.Preview(move);
+                Visit(after,actors | (1<<move.Actor),score+Tactics.Value(b,move,after));
+            }
         }
-        return max;
+        Visit(start,0,0);
+        return (best,solo,team,soloDamage,teamDamage);
     }
 
     // Search the full deterministic remainder of a small turn. This deliberately
@@ -108,27 +127,50 @@ static class Experiments
             }
         }
         using var pairs=new StreamWriter(Path.Combine(folder,"pairs.csv"));
-        pairs.WriteLine("condition,combos,exact_plan_beats_solo,ties,small_wins,large_wins,loadout_ties");
+        pairs.WriteLine("partner,foes,condition,kit,combos,team_wins,solo_wins,ties,only_team,only_solo,neither,team_damage,solo_damage,equal_damage,small_wins,large_wins,loadout_ties");
+        foreach (var partner in new[]{Kind.Crane,Kind.Turtle})
+        for (int foes=1;foes<=2;foes++)
         for (int wound=0;wound<3;wound++)
         {
-            int team=0,small=0,big=0;
+            var plans=new (int team,int solo,int ties,int onlyTeam,int onlySolo,int neither,int teamHP,int soloHP,int sameHP)[2];
+            int small=0,big=0;
             for(int i=0;i<216;i++)
             {
                 Battle With(params Item[] kit)
                 {
                     var b=Fixture(Kind.Frog,kit,1);
-                    b.heroes[0].hp=wound==2?2:b.heroes[0].max-6*wound;
-                    b.heroes[1].hp=wound==2?2:b.heroes[1].max-6*wound;
+                    if (foes==1) b.foes=new[]{b.foes[0]};
+                    if (partner!=Kind.Crane) b.heroes[1]=Sim.Build(partner,3);
+                    foreach(var f in b.heroes) f.hp=wound==2?2:f.max-6*wound;
                     b.dice=new[]{i%6+1,i/6%6+1,i/36+1,0,0,0};
                     return b;
                 }
-                var many=With(Item.Hop,Item.Stitch,Item.Bandage);
-                var one=With(Item.Hop,Item.Kite);
-                int a=Best(many),z=Best(one);
-                if(a>Math.Max(Best(many,0),Best(many,1))) team++;
-                if(a>z) small++;else if(a<z)big++;
+                var scores=new[]{Best(With(Item.Hop,Item.Stitch,Item.Bandage)),Best(With(Item.Hop,Item.Kite))};
+                for (int k=0;k<2;k++)
+                {
+                    var a=scores[k];
+                    ref var counts=ref plans[k];
+                    if (a.solo==int.MinValue && a.team==int.MinValue) counts.neither++;
+                    else if (a.solo==int.MinValue) counts.onlyTeam++;
+                    else if (a.team==int.MinValue) counts.onlySolo++;
+                    else if (a.team>a.solo) counts.team++;
+                    else if (a.solo>a.team) counts.solo++;
+                    else counts.ties++;
+                    if (a.soloDamage<0 || a.teamDamage<0) continue;
+                    if (a.soloDamage>a.teamDamage) counts.soloHP++;
+                    else if (a.teamDamage>a.soloDamage) counts.teamHP++;
+                    else counts.sameHP++;
+                }
+                if(scores[0].best>scores[1].best) small++;
+                else if(scores[0].best<scores[1].best) big++;
             }
-            pairs.WriteLine($"{wound},{216},{team},{216-team},{small},{big},{216-small-big}");
+            for (int k=0;k<plans.Length;k++)
+            {
+                var (team,solo,ties,onlyTeam,onlySolo,neither,teamHP,soloHP,sameHP)=plans[k];
+                if (team+solo+ties+onlyTeam+onlySolo+neither!=216 || teamHP+soloHP+sameHP!=team+solo+ties)
+                    throw new Exception("Incomplete hand comparison");
+                pairs.WriteLine($"{partner},{foes},{wound},{k},216,{team},{solo},{ties},{onlyTeam},{onlySolo},{neither},{teamHP},{soloHP},{sameHP},{small},{big},{216-small-big}");
+            }
         }
     }
 

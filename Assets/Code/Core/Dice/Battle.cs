@@ -163,8 +163,6 @@ namespace Origami.Core.Dice
             if (card.Cost == 1 && m.Other != -1) return "Нужен один кубик";
             int face = dice[m.Die];
             if (!card.Accepts(face, card.Cost == 2 ? dice[m.Other] : 0)) return "Нужно: " + card.Rule;
-            if (piece.id == Item.Pencil && face == 6) return "Шесть — предел";
-            if (piece.id == Item.Scissors && face < 2) return "Единицу не разделить";
             if ((piece.id == Item.Scissors || piece.id == Item.Stamp) && Left == dice.Length)
                 return "Нет места для ещё одного кубика";
             if (piece.id == Item.Claw && actor.hp <= (piece.plus ? 1 : 3)) return "Слишком мало здоровья";
@@ -185,7 +183,7 @@ namespace Origami.Core.Dice
             int mask = 0;
             switch (card.Aim)
             {
-                case Aim.Dice: return 0;
+                case Aim.Dice: return card.Id == Item.Tailwind ? 1 << m.Actor : 0;
                 case Aim.Self: return 1 << m.Actor;
                 case Aim.Enemy:
                 case Aim.Friend: return 1 << m.Target;

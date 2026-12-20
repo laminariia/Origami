@@ -53,9 +53,34 @@ static class Loadouts
         writer.WriteLine(FormattableString.Invariant($"{name},{k},{tracked},{count},{results.Sum(x=>x.win)},{results.Average(x=>x.turns):F2},{results.Average(x=>x.hurt):F2},{results.Average(x=>x.heal):F2},{results.Average(x=>x.guard):F2},{results.Sum(x=>x.legal[slot])},{results.Sum(x=>x.use[slot])},{results.Sum(x=>x.by[0])},{results.Sum(x=>x.by[1])},{results.Sum(x=>x.by[2])}"));
     }
 
+    static void PartnerTurns(string folder,int seed)
+    {
+        using var output=new StreamWriter(Path.Combine(folder,"partners.csv"));
+        output.WriteLine("lead,partner,hand,first,details,hp,shield,damage");
+        foreach (var lead in Options.Keys)
+        foreach (var hand in new[]{"116","136","246","336","555","666"})
+        foreach (var partner in Options.Keys.Where(k=>k!=lead))
+        {
+            var pair=new[]{Equip(lead,Options[lead][0]),Equip(partner,Options[partner][0])};
+            var b=new Battle(pair,Journey.Encounter(5,seed),seed);
+            for (int i=0;i<3;i++) b.dice[i]=hand[i]-'0';
+            var moves=new List<string>();
+            while (!b.Done && Tactics.Choose(b) is Move m)
+            {
+                var actor=b.Team[m.Actor];
+                string used=b.dice[m.Die].ToString()+(m.Other>=0?"+"+b.dice[m.Other]:"");
+                moves.Add($"{actor.kind}.{actor.At(m.Slot).id}({used})>{m.Target}");
+                if (!b.Play(m)) throw new Exception("Invalid partner turn");
+            }
+            output.WriteLine($"{lead},{partner},{hand},{moves.FirstOrDefault()},{string.Join(" ",moves)},"+
+                $"{b.heroes.Sum(f=>f.hp)},{b.heroes.Sum(f=>f.shield)},{b.foes.Sum(f=>f.max-f.hp)}");
+        }
+    }
+
     public static void Run(string folder,int first,int count)
     {
         Directory.CreateDirectory(folder);
+        PartnerTurns(folder,first);
         using var csv=new StreamWriter(Path.Combine(folder,"builds.csv"));
         csv.WriteLine("case,hero,watch,n,wins,turns,taken,healed,blocked,legalTurns,uses,paid1,paid2,paid3");
         using var turns=new StreamWriter(Path.Combine(folder,"turns.txt"));

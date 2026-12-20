@@ -4,7 +4,7 @@ namespace Origami.Core.Dice
 {
     public sealed partial class Journey
     {
-        public const int PageSize = 16;
+        public const int PageSize = 5 * 4;
 
         // Stored personal schemes keep their owner. The common box holds only unassigned gear.
         public IEnumerable<Piece> Backpack()
@@ -56,22 +56,27 @@ namespace Origami.Core.Dice
             }
         }
 
-        public bool MoveGear(int hero,Piece item,int cell,bool toBag)
+        public int DropCell(int hero,Piece item,int cell,bool toBag) => Exchange(hero,item,cell,toBag,false);
+        public bool MoveGear(int hero,Piece item,int cell,bool toBag) => Exchange(hero,item,cell,toBag,true)>=0;
+
+        int Exchange(int hero,Piece item,int cell,bool toBag,bool apply)
         {
             if (!Edit || item==null || hero<0 || hero>=party.Count || cell<0 || cell>=(toBag?65536:4))
-                return false;
+                return -1;
             var f=party[hero];
             bool stored=item.slot<0;
-            if (stored ? PocketAt(item.pocket)!=item : !f.kit.Contains(item)) return false;
+            if (stored ? PocketAt(item.pocket)!=item : !f.kit.Contains(item)) return -1;
             int from=stored?item.pocket:item.slot;
             Piece At(int n) => toBag?PocketAt(n):f.At(n);
             var target=At(cell);
-            if (target==item) return false;
+            if (target==item) return -1;
 
+            // Only a small item entering the kit can replace a tall one without swapping both rows.
+            bool column=item.Card.Size==2 || (target?.Card.Size==2 && (toBag || !stored));
+            int drop=column?(cell&~1)+(from&1):cell;
             if (stored==toBag)
             {
-                // Exchanging a tall card moves the opposite column as one unit.
-                bool column=item.Card.Size==2 || target?.Card.Size==2;
+                if (!apply) return drop;
                 if (column) { from &= ~1; cell &= ~1; }
                 var a=At(from);
                 var b=At(cell);
@@ -86,19 +91,16 @@ namespace Origami.Core.Dice
                 Set(a,cell); Set(b,from);
                 if (a!=c) Set(c,cell+1);
                 if (b!=d) Set(d,from+1);
-                return true;
+                return drop;
             }
 
-            // Cross-grid moves keep the dragged footprint. A tall item on either
-            // side of a drop into the bag exchanges both halves of the column.
-            bool pair=item.Card.Size==2 || (toBag && target?.Card.Size==2);
             int slot=stored?cell:from;
             int pocket=stored?from:cell;
-            if (pair) { slot &= ~1; pocket &= ~1; }
+            if (column) { slot &= ~1; pocket &= ~1; }
             var oldTop=f.At(slot);
-            var oldBottom=pair?f.At(slot+1):null;
+            var oldBottom=column?f.At(slot+1):null;
             var newTop=PocketAt(pocket);
-            var newBottom=pair?PocketAt(pocket+1):null;
+            var newBottom=column?PocketAt(pocket+1):null;
             if (oldTop==oldBottom) oldBottom=null;
             if (newTop==newBottom) newBottom=null;
 
@@ -109,19 +111,20 @@ namespace Origami.Core.Dice
                 return box.Contains(p) && !f.kit.Exists(x=>x.id==p.id && x!=oldTop && x!=oldBottom);
             }
             if (!CanWear(newTop) || !CanWear(newBottom) ||
-                (newTop!=null && newBottom!=null && newTop.id==newBottom.id)) return false;
+                (newTop!=null && newBottom!=null && newTop.id==newBottom.id)) return -1;
 
+            if (!apply) return drop;
             // Complete validation before detaching anything, including the second half.
             if (oldTop!=null) Store(hero,oldTop);
             if (oldBottom!=null) Store(hero,oldBottom);
             if ((newTop!=null && !Place(hero,newTop,slot)) ||
                 (newBottom!=null && !Place(hero,newBottom,slot+1)))
                 throw new System.InvalidOperationException("Invalid equipment exchange");
-            if (oldTop!=null && (pair || oldTop.Card.Size==1 || PocketAt(pocket^1)==null))
+            if (oldTop!=null && (column || oldTop.Card.Size==1 || PocketAt(pocket^1)==null))
                 oldTop.pocket=oldTop.Anchor(pocket);
             if (oldBottom!=null) oldBottom.pocket=pocket+1;
             Pack();
-            return true;
+            return drop;
         }
     }
 }

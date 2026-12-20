@@ -6,14 +6,15 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        static readonly Color Ink = new Color32(26,58,54,255), Cream = new Color32(255,249,230,255),
-            Moss = new Color32(30,95,77,255), Red = new Color32(179,53,47,255),
-            Gold = new Color32(249,189,68,255), Slate = new Color32(88,100,96,255),
-            Plum = new Color32(104,57,94,255), Paper = new Color32(250,232,193,255),
-            Shadow = new Color(0.14f,.065f,.02f,.26f), Pale=new Color32(222,228,205,255);
-        static readonly Color[] Dye = { new Color32(38,109,73,255),new Color32(43,81,136,255),
-            new Color32(178,61,53,255),Plum,Red,Plum,new Color32(146,73,26,255),Plum,Ink,
-            new Color32(91,70,108,255) };
+        static readonly Color Ink = new Color32(48,45,43,255), Cream = new Color32(255,249,239,255),
+            Moss = new Color32(75,86,97,255), Red = new Color32(168,63,44,255),
+            Gold = new Color32(235,193,107,255), Slate = new Color32(96,89,81,255),
+            Plum = new Color32(100,65,84,255), Paper = new Color32(241,228,206,255),
+            HealthTrack = new Color32(21,19,18,255), HealthFill = new Color32(87,111,130,255),
+            Shadow = new Color32(43,35,29,43), Pale=new Color32(226,219,207,255);
+        static readonly Color[] Dye = { new Color32(57,83,70,255),new Color32(53,77,106,255),
+            new Color32(135,58,51,255),Plum,new Color32(112,67,84,255),Plum,
+            new Color32(121,71,29,255),new Color32(90,58,80,255),Ink,new Color32(86,69,101,255) };
         GUIStyle style;
         readonly GUIContent content=new GUIContent();
         static Rect Grow(Rect r,float n)=>new Rect(r.x-n,r.y-n,r.width+n*2,r.height+n*2);
@@ -25,8 +26,8 @@ namespace Origami.Runtime.Dice
         }
         static void Panel(Rect r,Color color,float radius=16)
         {
-            Box(Offset(r,2,7),Shadow,radius);
-            Box(Offset(r,0,3),Color.Lerp(color,Ink,.24f),radius);
+            radius=Math.Min(12,radius);
+            Box(Offset(r,0,3),Shadow,radius);
             Box(r,color,radius);
         }
         static void Line(Vector2 a,Vector2 b,float w,Color color)
@@ -49,15 +50,31 @@ namespace Origami.Runtime.Dice
             GUI.Label(r,content,style);
         }
 
-        void Button(Rect r,string text,Cmd cmd,int id=0,bool active=true,Color? tint=null,int size=20,Piece p=null)
+        void Button(Rect r,string text,Cmd cmd,int id=0,bool active=true,int size=20)
         {
+            if (active) Add(r,cmd,id);
             bool hover=active && r.Contains(pointer);
-            var color=active?tint??Moss:Slate;
-            if (hover) color=Color.Lerp(color,Color.white,.10f);
-            if (active) Add(r,cmd,id,p);
-            var box=Offset(r,0,hover?(pressed.cmd==cmd?2:-2):0);
-            Panel(box,color,Math.Min(15,r.height/2));
-            Label(box,text,size,active && tint==Gold?Ink:Cream,strong);
+            bool down=hover && pressed.cmd==cmd && pressed.id==id;
+            bool primary=active && (cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
+                cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
+                cmd==Cmd.Yes || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
+            bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;
+            var box=Offset(r,0,down?2:hover?-1:0);
+            if (primary)
+            {
+                Box(new Rect(box.x,box.yMax-6,box.width-16,9),Shadow,4);
+                Box(new Rect(box.x,box.y,box.width-16,box.height),Red,4);
+                Box(new Rect(box.xMax-32,box.y,32,box.height-16),Red,4);
+                GUI.DrawTexture(new Rect(box.xMax-20,box.yMax-20,20,20),foldCorner);
+            }
+            else
+            {
+                float radius=r.height<44?5:8;
+                var fill=!active?Pale:inParty?Ink:hover?Paper:Cream;
+                Box(box,hover?Ink:Color.Lerp(Paper,Ink,.4f),radius);
+                Box(Grow(box,-2),fill,radius-2);
+            }
+            Label(box,text,size,!active?Slate:primary || inParty?Cream:Ink,strong);
         }
 
         static Rect UV(Rect r)=>new Rect(r.x/1254,1-r.yMax/1254,r.width/1254,r.height/1254);
@@ -119,20 +136,6 @@ namespace Origami.Runtime.Dice
             if (value>=4) { Dot(-1,-1);Dot(1,1); }
             if (value==6) { Dot(-1,0);Dot(1,0); }
         }
-        static void Socket(Rect r,Color c)
-        {
-            Box(r,c,10);
-            Box(Grow(r,-3),Ink,8);
-            for (int i=0;i<3;i++)
-            {
-                float start=r.width*(.16f+i*.25f);
-                Box(new Rect(r.x+start,r.y+6,r.width*.16f,2),Cream);
-                Box(new Rect(r.x+start,r.yMax-8,r.width*.16f,2),Cream);
-                Box(new Rect(r.x+6,r.y+start,2,r.width*.16f),Cream);
-                Box(new Rect(r.xMax-8,r.y+start,2,r.width*.16f),Cream);
-            }
-        }
-
         int poolSize;
         Rect DieRect(int index)
         {
@@ -149,8 +152,8 @@ namespace Origami.Runtime.Dice
 
         static Rect Equipped(Rect grid,int slot,int size,float gap) => Cell(grid,2,2,slot,size,gap);
 
-        Rect CardRect(int slot,int size) => Field.enemy ? new Rect(527,271,386,262) :
-            Equipped(new Rect(339,235,762,315),slot,size,15);
+        Rect CardRect(int slot,int size) => Field.enemy ? new Rect(544,263,352,252) :
+            Equipped(new Rect(378,231,684,318),slot,size,15);
 
         static void EmptyCell(Rect r,Color line)
         {
@@ -191,20 +194,16 @@ namespace Origami.Runtime.Dice
                 Glyph(new Rect(r.center.x+3,r.center.y-11,22,22),p.id);
                 if (p.plus) Marker(new Vector2(r.xMax-5,r.y+5),3,Gold);
                 if (r.Contains(pointer) && !Field.enemy && !Dragging && pending<0)
-                    hoverInfo = p.Card.Name+"  ·  "+p.Card.Rule+"  /  "+p.Card.Text;
+                    hoverInfo = p.Card.Name+" · "+p.Card.Rule+"\n"+p.Card.Text;
                 if (!ready && p.Card.Cost!=0) Line(new Vector2(r.x+3,r.yMax-3),new Vector2(r.xMax-3,r.y+3),2,Paper);
             }
         }
 
-        static string Flags(Figure f) =>
-            (f.shield>0?"Щит "+f.shield+"  ":"")+(f.crease>0?"Сгиб  ":"")+
-            (f.blot>0?"Клякса "+f.blot+"  ":"")+(f.power>0?"Сила "+f.power+"  ":"")+
-            (f.weak>0?"Слабость":"");
         void Health(Figure f,Rect r)
         {
-            Box(r,Ink,9);
+            Box(r,HealthTrack,5);
             float w=(r.width-6)*f.hp/f.max;
-            if (w>0) Box(new Rect(r.x+3,r.y+3,w,r.height-6),f.hp*3<=f.max?Red:Moss,7);
+            if (w>0) Box(new Rect(r.x+3,r.y+3,w,r.height-6),f.hp*3<=f.max?Red:HealthFill,3);
             Label(r,f.Alive?f.hp+" / "+f.max:"Смята",16,Cream,strong);
         }
 
@@ -218,13 +217,14 @@ namespace Origami.Runtime.Dice
                 var f=row[i];
                 var r=UnitRect(foe,i,row.Length);
                 int key=foe?i+3:i;
-                bool target=foe && !Field.enemy && i==Field.DefaultTarget;
+                bool target=foe && !Field.enemy && i==Field.priority;
                 bool highlight=(hintMask & (1<<key))!=0;
                 if (foe && f.Alive && !Field.enemy && r.Contains(pointer) && pending<0 && !Dragging)
                 {
-                    hoverInfo="";
+                    hoverInfo=focus<0?"":target?"Цель закреплена. Нажми ещё раз, чтобы снять прицел.\n":
+                        "Нажми, чтобы закрепить цель.\n";
                     foreach (var p in f.kit)
-                        if (p.slot>=0) hoverInfo+=p.Card.Name+" ("+p.Card.Rule+")  "+p.Card.Text+"\n";
+                        if (p.slot>=0) hoverInfo+=p.Card.Name+" ("+p.Card.Rule+") · "+p.Card.Text+"\n";
                     hoverInfo=hoverInfo.TrimEnd();
                 }
                 var panel=new Rect(r.x+4,r.y+(foe?94:84),r.width-8,foe?60:113);
@@ -232,8 +232,8 @@ namespace Origami.Runtime.Dice
                 if (!Field.enemy && !Field.Done && f.Alive)
                     Add(r,foe?Cmd.Foe:Cmd.Ally,i);
                 if (target || highlight || selected || (r.Contains(pointer) && f.Alive))
-                    Box(Grow(panel,5),target?Red:highlight?Gold:Ink,17);
-                Panel(panel,Cream,12);
+                    Box(Grow(panel,4),target?Red:highlight || selected?Gold:Ink,12);
+                Panel(panel,Cream,8);
                 Label(new Rect(panel.x,panel.y+1,panel.width,30),f.Name,19,Ink,strong);
                 Health(f,new Rect(panel.x+9,panel.y+32,panel.width-18,23));
                 if (!foe) Mini(f,new Rect(panel.x+7,panel.y+59,panel.width-14,49));
@@ -244,13 +244,7 @@ namespace Origami.Runtime.Dice
                     Box(new Rect(v.x-23,v.y-1,46,2),foe?Red:Moss);
                     Box(new Rect(v.x-1,v.y-23,2,46),foe?Red:Moss);
                 }
-                string flags=Flags(f);
-                if (flags!="" && f.Alive)
-                {
-                    var flag=new Rect(r.x,foe?panel.yMax+5:r.y-35,r.width,30);
-                    Box(flag,Ink,10);
-                    Label(flag,flags,flags.Length>20?13:15,Cream,strong);
-                }
+                if (f.Alive) Flags(f,new Rect(r.x,foe?panel.yMax+6:r.y-36,r.width,30));
                 if (impact>0 && !string.IsNullOrEmpty(floats[key]))
                 {
                     var box=new Rect(r.x,r.y+26*impact,r.width,49);
