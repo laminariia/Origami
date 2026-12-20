@@ -21,13 +21,14 @@ namespace Origami.Core.Dice
     public sealed class Figure
     {
         public Kind kind;
+        public string nickname = "";
         public int hp, max, xp, level = 1;
         public bool active = true;
         public int pendingXp;
         public int shield, crease, blot, weak, power;
         public List<Piece> kit = new List<Piece>();
         public bool Alive => hp > 0;
-        public string Name => Book.Names[(int)kind];
+        public string Name => string.IsNullOrEmpty(nickname) ? Book.Names[(int)kind] : nickname;
         public int Next => Book.Next[level - 1];
         public int Room
         {
@@ -49,6 +50,28 @@ namespace Origami.Core.Dice
         }
         public static bool IsHero(Kind k) =>
             k == Kind.Frog || k == Kind.Crane || k == Kind.Turtle || k == Kind.Lion;
+
+        public static bool ValidName(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return true;
+            if (value.Length > 12 || value[0] == ' ' || value[value.Length - 1] == ' ') return false;
+            bool letter = false;
+            foreach (char c in value)
+            {
+                if (c is >= 'А' and <= 'я' or 'Ё' or 'ё' or >= 'A' and <= 'Z' or >= 'a' and <= 'z')
+                    letter = true;
+                else if (c != ' ' && c != '-' && (c < '0' || c > '9')) return false;
+            }
+            return letter;
+        }
+
+        public bool TryName(string value)
+        {
+            value = value?.Trim(' ');
+            if (kind != Kind.Frog || string.IsNullOrEmpty(value) || !ValidName(value)) return false;
+            nickname = value;
+            return true;
+        }
 
         public Figure Copy()
         {

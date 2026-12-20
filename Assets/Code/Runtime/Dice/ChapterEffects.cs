@@ -86,10 +86,10 @@ namespace Origami.Runtime.Dice
         Sign tip;
         int tipValue;
         Rect tipAnchor;
-        void InspectSign(Rect area,Sign sign,int value=0)
+        void InspectSign(Rect area,Sign sign,int value=0,bool onHero=false)
         {
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
-            if (Probe) printed.Add((area,sign,value));
+            if (Probe) printed.Add((area,sign,value,onHero));
 #endif
             if (!area.Contains(pointer) || Dragging || MovingGear || pause || confirm || manual) return;
             tip=sign;
@@ -110,7 +110,7 @@ namespace Origami.Runtime.Dice
                 Box(area,Ink,8);
                 SignIcon(new Rect(chip.center.x-20,chip.center.y-10,20,20),sign);
                 Label(new Rect(chip.center.x,chip.y,w/2,chip.height),value.ToString(),16,Cream,strong);
-                InspectSign(chip,sign,value);
+                InspectSign(chip,sign,value,Figure.IsHero(f.kind));
                 if (chip.Contains(pointer)) Box(new Rect(chip.x+5,chip.yMax-3,w-10,3),SignColor(sign),1);
                 chip.x+=w;
             }
@@ -142,12 +142,22 @@ namespace Origami.Runtime.Dice
                 box.center=new Vector2(box.center.x,tipAnchor.center.y);
             }
             else if (run.page==Page.Upgrade) box=PressSpeech;
+            else if (ShowingShop) box=new Rect(52,40,826,126);
             else if (!InFight) box.y=199;
             else
             {
-                // Both sides of the equipped cards stay clear of dice and status rows.
-                float y=Mathf.Clamp(tipAnchor.center.y-75,236,390);
-                box=new Rect(tipAnchor.center.x>Width/2?1079:15,y,346,150);
+                // The user can park dice anywhere, including both sides of the hint.
+                bool Clear(Rect area)
+                {
+                    if(tipAnchor.Overlaps(area)) return false;
+                    foreach(var s in spots) if(s.rect.Overlaps(area)) return false;
+                    return true;
+                }
+                box=new Rect(23,83,702,88);
+                if(!Clear(box)) box=new Rect(787,576,616,88);
+                if(!Clear(box)) box.y=686;
+                if(!Clear(box)) box=new Rect(747,12,666,66);
+                if(!Clear(box)) return;
             }
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe && (tipAnchor.Overlaps(box) || InFight && spots.Exists(s=>s.rect.Overlaps(box))))
@@ -155,6 +165,14 @@ namespace Origami.Runtime.Dice
 #endif
             Box(Grow(box,3),SignColor(tip),17);
             Panel(box,Ink,15);
+            if(InFight)
+            {
+                SignIcon(new Rect(box.x+15,box.center.y-13,26,26),tip);
+                Label(new Rect(box.x+49,box.y,115,box.height),SignNames[(int)tip]+(tipValue>0?"  "+tipValue:""),
+                    17,SignColor(tip),strong,TextAnchor.MiddleLeft);
+                Label(new Rect(box.x+168,box.y+3,box.width-180,box.height-6),body,box.height<80?16:17,Cream,regular,TextAnchor.MiddleLeft);
+                return;
+            }
             SignIcon(new Rect(box.x+17,box.y+13,26,26),tip);
             Label(new Rect(box.x+53,box.y+7,box.width-65,38),SignNames[(int)tip]+(tipValue>0?"  "+tipValue:""),
                 23,SignColor(tip),strong,TextAnchor.MiddleLeft);

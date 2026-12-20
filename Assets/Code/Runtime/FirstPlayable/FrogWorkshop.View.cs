@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using UnityEngine;
 
 namespace Origami.Runtime.FirstPlayable
@@ -186,6 +187,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             if (!CanAdjustView) return;
             reversed = !reversed;
+            Sound(Fx.Page);
             if(Cue==Lesson.Flip&&reversed)Cue=Lesson.Front;
             else if(Cue==Lesson.Front&&!reversed)Cue=Lesson.Eyes;
             var axis = Vector3.forward;

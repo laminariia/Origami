@@ -12,11 +12,81 @@ namespace Origami.Tests
     public sealed class ChapterTests
     {
         [Test]
-        public void BuildStartsAtChapterAndIncludesBothWorkshops()
+        public void BuildStartsAtChapterAndIncludesBothWorkshopsAndTheLake()
         {
             var list = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             CollectionAssert.AreEqual(new[] {"Assets/Scenes/PaperChapter.unity","Assets/Scenes/Workshop.unity",
-                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity","Assets/Scenes/AstraMain.unity"}, list);
+                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity","Assets/Scenes/AstraMain.unity",
+                "Assets/Scenes/AstraFirstPerson.unity"}, list);
+        }
+
+        [Test]
+        public void PrintedLakeSignsMatchEveryStopInTheJourney()
+        {
+            string svg=File.ReadAllText("ArtSource/Sunroom/Board/LakeWind.svg");
+            string[] symbols={"flag","coin","find","battle","upgrade","rest","letter","shop","wind","crown"};
+            var atlas=Resources.Load<Texture2D>("City/BoardMarks");
+            Assert.IsNotNull(atlas);
+            Assert.AreEqual(StopKind.Start,Journey.StopAt(0));
+            Assert.AreEqual(StopKind.Crown,Journey.StopAt(34));
+            int from=svg.IndexOf("id=\"step01\"",StringComparison.Ordinal);
+            Assert.Greater(from,0);
+            for (int i=1;i<=34;i++)
+            {
+                int next=svg.IndexOf($"id=\"step{i+1:D2}\"",from,StringComparison.Ordinal);
+                Assert.Greater(next,from);
+                if (i>1)
+                {
+                    string symbol=symbols[(int)Journey.StopAt(i-1)];
+                    StringAssert.Contains($"href=\"#lake-{symbol}\"",svg.Substring(from,next-from),$"Cell {i-1}");
+                }
+                from=next;
+            }
+        }
+
+        [Test]
+        public void TableRequiresARealStopAndPreservesAnUnspentThrow()
+        {
+            var j=new Journey(99){tabletop=true,stage=1,space=1};
+            Assert.IsTrue(j.RollTravel(6));
+            Assert.IsTrue(j.Land(2));
+            Assert.IsTrue(j.RollTravel(4));
+            var stored=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.IsTrue(stored.braked);
+            Assert.AreEqual(2,stored.space);
+            Assert.AreEqual(4,stored.travel);
+            Assert.AreEqual(6,stored.Reach);
+            j.space=34;
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            j.space=2;
+            j.page=Page.Market;
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+        }
+
+        [Test]
+        public void NamedFrogAndPendingRewardSurviveReloadWithoutPayingTwice()
+        {
+            var j=new Journey(438){tabletop=true};
+            Assert.IsTrue(j.party[0].TryName("Тинка"));
+            Assert.IsTrue(j.RollTravel(6) && j.Land(1) && j.Enter());
+            var reload=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual("Тинка",reload.battle.heroes[0].Name);
+            j.battle.heroes[0].nickname="Иная";
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            j.party[0].nickname=j.battle.heroes[0].nickname="<i>подлог</i>";
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            reload.battle.foes[0].hp=0;
+            Assert.IsTrue(reload.Finish());
+            j=ChapterSave.Decode(JsonUtility.ToJson(reload));
+            Assert.AreEqual(Page.Victory,j.page);
+            Assert.AreEqual("Тинка",j.party[0].Name);
+            Assert.AreEqual(2,j.party[0].level);
+            Assert.IsTrue(j.HasTurtlePlan);
+            Assert.IsFalse(j.Finish() || j.RollTravel(4));
+            Assert.IsTrue(j.ReturnToBoard());
+            Assert.IsFalse(j.ReturnToBoard());
+            Assert.AreEqual(2,j.coins);
+            Assert.AreEqual(2,j.party.Count);
         }
 
         [TestCase(1,1)] [TestCase(1,2)] [TestCase(1,3)]
@@ -44,7 +114,7 @@ namespace Origami.Tests
         }
 
         [Test]
-        public void InterruptedRoutePreservesEachRewardAndMapVisit()
+        public void InterruptedRoutePreservesLevelUpsPurchasesAndMapVisits()
         {
             var original = new Journey(324);
             var loaded = new Journey(324);
@@ -57,26 +127,64 @@ namespace Origami.Tests
                     foreach(var e in j.battle.foes) e.hp=0;
                     Assert.True(j.Finish());
                     Assert.False(j.Finish());
+                    Assert.AreEqual(i==Journey.Last ? Page.Crown : Page.Fork,j.page);
+                    Assert.AreEqual(Math.Min(i+1,Journey.Last),j.stage);
                 }
                 loaded=ChapterSave.Decode(JsonUtility.ToJson(loaded));
                 Assert.AreEqual(JsonUtility.ToJson(original),JsonUtility.ToJson(loaded));
                 if (i==Journey.Last) break;
                 foreach (var j in new[] {original, loaded})
                 {
-                    Assert.True(j.Take(0));
                     Assert.False(j.Take(0));
-                    Assert.True(j.Visit(1));
-                    var reward=j.box.Last();
-                    Assert.True(j.Improve(reward));
-                    Assert.False(j.Improve(reward));
+                    if (j.Path(2)==Tile.Stall)
+                    {
+                        Assert.True(j.Visit(2));
+                        Assert.True(j.Take(0));
+                        Assert.False(j.Take(0));
+                    }
+                    else
+                    {
+                        Assert.True(j.Visit(1));
+                        var piece=j.party.SelectMany(f=>f.kit).First(p=>!p.plus);
+                        Assert.True(j.Improve(piece));
+                        Assert.False(j.Improve(piece));
+                    }
                     Assert.False(j.Visit(0));
                 }
                 loaded=ChapterSave.Decode(JsonUtility.ToJson(loaded));
                 Assert.AreEqual(JsonUtility.ToJson(original),JsonUtility.ToJson(loaded));
             }
             Assert.AreEqual(Page.Crown,loaded.page);
-            Assert.AreEqual(16,loaded.coins);
-            Assert.AreEqual(7,loaded.box.Count);
+            Assert.AreEqual(10,loaded.coins);
+            Assert.AreEqual(2,loaded.box.Count);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void OldPrizeSaveAdvancesOnceWithoutPayingAgain(int version)
+        {
+            var old=new Journey(9001){ version=version,page=(Page)2,stage=2,coins=6 };
+            old.party[0].Gain(6);
+            old.party.Add(new Figure(Kind.Turtle));
+            old.party.Add(new Figure(Kind.Crane));
+            old.box.Add(new Piece(Item.Scissors));
+            var loaded=ChapterSave.Decode(JsonUtility.ToJson(old));
+            Assert.AreEqual(Page.Fork,loaded.page);
+            Assert.AreEqual(3,loaded.stage);
+            Assert.AreEqual(6,loaded.coins);
+            Assert.AreEqual(Item.Scissors,loaded.box.Single().id);
+            Assert.AreEqual(3,loaded.party.Count);
+            Assert.AreEqual(3,loaded.party[0].level);
+            Assert.AreEqual(3,loaded.party[0].kit.Count);
+            Assert.False(loaded.Finish());
+            Assert.False(loaded.Take(0));
+            Assert.False(loaded.Take(2));
+            string next=JsonUtility.ToJson(loaded);
+            Assert.AreEqual(next,JsonUtility.ToJson(ChapterSave.Decode(next)));
+            Assert.True(loaded.Visit(2));
+            Assert.AreEqual(Page.Market,loaded.page);
+            old.stage=Journey.Last;
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(old)));
         }
 
         [Test]
@@ -210,7 +318,7 @@ namespace Origami.Tests
             j.party[0].kit[0].plus=true;
             j.Enter();j.battle.heroes[0].hp=0;
             foreach (var f in j.battle.foes) f.hp=0;
-            j.Finish();j.Take(1);
+            Assert.True(j.Finish());
             j=ChapterSave.Decode(JsonUtility.ToJson(j));
             Assert.AreEqual(0,j.party[0].hp);
             Assert.AreEqual(1,j.party[0].level);

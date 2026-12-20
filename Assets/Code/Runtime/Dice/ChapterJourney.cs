@@ -8,29 +8,39 @@ namespace Origami.Runtime.Dice
     {
         void DrawTitle()
         {
-            Panel(new Rect(96,216,604,508),Cream);
-            Label(new Rect(136,244,240,40),"Origami",21,Red,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(420,244,240,40),"Глава 1",19,Slate,strong,TextAnchor.MiddleRight);
-            Box(new Rect(136,296,524,2),Pale);
-            Label(new Rect(136,312,524,80),"Бумажный город",54,Ink,display,TextAnchor.MiddleLeft);
-            Label(new Rect(136,396,524,72),"«Мам, смотри, целый город!\nМожно оставить его на краешке стола?»",23,Ink,regular,TextAnchor.MiddleLeft);
-            if (run==null)
+            if (inviting)
             {
-                Button(new Rect(136,492,524,64),"Начать путь",Cmd.New,size:24);
-                Button(new Rect(136,572,524,52),"Сложить лягушку",Cmd.Desk);
+                Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.38f));
+                Panel(new Rect(313,215,814,470),Cream);
+                Label(new Rect(360,248,720,70),"Первое оригами",46,Ink,display);
+                Portrait(Kind.Frog,new Rect(361,340,248,180));
+                Label(new Rect(642,342,424,166),
+                    "Сложи лягушку по подсказкам в мастерской. Дай ей имя и возьми в отряд. Вместе вы отправитесь в Бумажный город.",24,Ink,regular,TextAnchor.MiddleLeft);
+                Button(new Rect(600,565,472,68),"Сложить лягушку",Cmd.Desk,size:23);
+                Button(new Rect(368,565,210,68),"В меню",Cmd.Title,size:20);
+                return;
             }
-            else
+
+            bool saved=run!=null;
+            float bottom=saved?361:296;
+            var paper=new Rect(46,45,502,bottom+24);
+            Panel(paper,Cream);
+            Fibres(paper);
+            Label(new Rect(82,68,205,40),"Origami",24,Red,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(282,68,230,40),"Ветер с озера",19,Slate,strong,TextAnchor.MiddleRight);
+            Box(new Rect(82,117,430,2),Pale);
+            Label(new Rect(82,128,430,73),"Бумажный город",40,Ink,display,TextAnchor.MiddleLeft);
+            Button(new Rect(82,216,430,62),"Зайти в игру",saved?Cmd.Load:Cmd.New,size:24);
+            if (saved)
             {
-                Button(new Rect(136,492,524,64),"Продолжить  ·  "+Journey.Places[run.stage],Cmd.Load,size:22);
-                Button(new Rect(136,572,212,52),"Новая игра",Cmd.New);
-                Button(new Rect(360,572,300,52),"Сложить лягушку",Cmd.Desk,active:run.page==Page.Map);
+                Label(new Rect(82,288,238,53),Journey.Places[run.stage],19,Slate,strong,TextAnchor.MiddleLeft);
+                Button(new Rect(328,290,184,49),"Новая игра",Cmd.New,size:18);
             }
-            Button(new Rect(136,640,172,48),"Как играть",Cmd.Manual,size:18);
-            Button(new Rect(320,640,200,48),"Настройки",Cmd.Settings,size:18);
-            Button(new Rect(532,640,128,48),"Выход",Cmd.Quit,size:18);
-            Portrait(Kind.Paper,new Rect(820,211,401,477));
-            Portrait(Kind.Frog,new Rect(719,522,279,240));
-            Portrait(Kind.Crane,new Rect(1120,377,244,217));
+            Button(new Rect(82,bottom,144,47),"Как играть",Cmd.Manual,size:17);
+            Button(new Rect(236,bottom,152,47),"Настройки",Cmd.Settings,size:17);
+            Button(new Rect(398,bottom,114,47),"Выход",Cmd.Quit,size:17);
+            if (previousRun!=null)
+                Button(new Rect(46,bottom+87,502,52),"Прежняя глава  ·  "+Journey.Places[previousRun.stage],Cmd.Previous,size:19);
         }
 
         void Top(string name)
@@ -39,7 +49,6 @@ namespace Origami.Runtime.Dice
             Label(new Rect(56,24,564,76),name,30,Ink,display,TextAnchor.MiddleLeft);
             bool fork=!wardrobe && run.page==Page.Fork;
             string detail=wardrobe?"В отряде  "+run.Active+" из 3":
-                run.page==Page.Prize?"Награда  +2 монеты":
                 fork || run.page==Page.Map?"Бой "+(run.stage+1)+" из "+(Journey.Last+1):null;
             Label(new Rect(624,24,240,76),detail,20,Slate,strong,TextAnchor.MiddleLeft);
             Label(new Rect(fork?872:1072,24,152,76),"Монеты  "+run.coins,20,Ink,strong,TextAnchor.MiddleRight);
@@ -93,7 +102,9 @@ namespace Origami.Runtime.Dice
 
         void DrawJourney()
         {
+            if (ShowingShop) { DrawShop();return; }
             if (run.page==Page.Upgrade) { DrawPress();return; }
+            if (run.tabletop && run.page==Page.Map) { DrawTable(); return; }
             if (run.page==Page.Map || run.page==Page.Fork)
             {
                 bool fork=run.page==Page.Fork;
@@ -159,25 +170,6 @@ namespace Origami.Runtime.Dice
                         Label(new Rect(252,813,936,48),run.report,18,Ink,strong);
                     }
                 }
-                return;
-            }
-            bool shop=run.page==Page.Market;
-            if (run.page==Page.Prize || shop)
-            {
-                Top(shop?"Лавка у моста":"Победа");
-                string report=shop?(run.coins<3?"На покупку не хватает монет.":"Можно купить одну вещь."):
-                    run.report.Length==0?"Выбери одну вещь или возьми ещё монету.":run.report.TrimEnd();
-                float height=report.Contains("\n")?172:88;
-                var note=new Rect(222,340-height,996,height);
-                Panel(note,Cream);
-                Label(Grow(note,-16),report,22,Ink,strong);
-                for(int i=0;i<2;i++)
-                {
-                    var card=Book.Get(run.Offer(i));
-                    Info(new Rect(222+i*516,373,480,260),card);
-                    Button(new Rect(222+i*516,656,480,60),shop?"Купить за 3 монеты":"В рюкзак",Cmd.Pick,i,!shop||run.coins>=3);
-                }
-                Button(new Rect(480,756,480,56),shop?"Пройти мимо":"Взять монету вместо вещи",Cmd.Pick,2);
                 return;
             }
             Panel(new Rect(226,185,988,545),Cream,23);
@@ -279,18 +271,19 @@ namespace Origami.Runtime.Dice
                     Label(new Rect(432,y+16,796,88),body,20,Ink,regular,TextAnchor.UpperLeft);
                 }
                 Row(156,"Мастерская","У героя четыре места. Большая вещь занимает столбец. Перетащи вещь из рюкзака или нажми на неё, затем на место. Три полоски означают, что вещь подходит всем.");
-                Row(272,"Кубики","Перетащи кубик на карту или нажми на них по очереди. Пустое гнездо примет любой кубик. Если гнёзд два, добавь второй кубик. Квадрат в тексте означает число на кубике.");
-                Row(388,"Прицел","Нажми на врага, чтобы выбрать цель. Повторный клик по нему снимет прицел. Отряд снова будет автоматически бить самого раненого врага.");
+                Row(272,"Кубики","Кубик можно положить на поле или на карту. Нажми по очереди на кубик и карту, чтобы сделать то же без перетаскивания. Для пары повтори. Повторный клик по верхнему кубику открывает нижний.");
+                Row(388,"Прицел","Нажми на врага для прицела. Нажми ещё раз, чтобы снова бить самого раненого. Лупа у имени покажет карты врага. Осмотр сохраняет прицел и выбранные кубики.");
                 Row(504,"В бою","Наведи курсор на значок на карточке или фигурке, чтобы узнать его эффект. С 7-го раунда все теряют здоровье. Сначала по 1, потом по 2, по 3 и так далее. Отдых или письмо вернут смятых и их опыт.");
-                Row(620,"Управление","Q и E меняют героя, Tab открывает обзор. Клавиши 1–6 выбирают кубик, R перебрасывает его. Пробел завершает ход, Esc возвращает назад. На геймпаде используй крестовину, A, B и бамперы.");
-                Button(new Rect(536,756,368,60),"Понятно",Cmd.Close);
+                Row(620,"Управление","Q/E — герои, Tab — обзор, F1–F3 — прицел, I — осмотр. 1–6 — кубики, R — переброс, A/Z и S/X — карты. Пробел завершает ход. Стрелки ↑/↓ и Enter выбирают кнопки. На геймпаде — крестовина, A, B и бамперы.");
+                if(InFight) Button(new Rect(323,756,389,60),"Подсказки заново",Cmd.ReplayTips);
+                Button(new Rect(InFight?742:536,756,368,60),"Понятно",Cmd.Close);
                 return;
             }
             Panel(new Rect(441,196,558,506),Cream,22);
             Label(new Rect(474,234,492,79),confirm?"Новый путь?":"Пауза",41,Ink,display);
             if (confirm)
             {
-                Label(new Rect(492,325,456,119),"Если начнёшь заново, прежнее сохранение исчезнет.",23,Ink);
+                Label(new Rect(492,325,456,119),"Прежняя игра будет заменена, когда первая фигурка войдёт в отряд.",23,Ink);
                 Button(new Rect(516,469,408,60),"Начать заново",Cmd.Yes);
                 Button(new Rect(516,552,408,60),"Отмена",Cmd.Close);
             }

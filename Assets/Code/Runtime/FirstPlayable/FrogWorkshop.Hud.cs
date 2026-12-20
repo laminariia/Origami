@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using UnityEngine;
 using Tool=Origami.Runtime.FirstPlayable.PaperInk.Tool;
 
@@ -58,7 +59,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 paletteDrag=-1;wheelTouched=true;
                 draftMarkerColor=new Color32(0,0,0,255);
-                Sound(tick);return;
+                Sound(Fx.Tap);return;
             }
             var d=(p-Circle.center)/Circle.width*2;
             if(press&&d.magnitude<=1){paletteDrag=0;wheelTouched=true;}
@@ -83,18 +84,18 @@ namespace Origami.Runtime.FirstPlayable
                 return true;
             }
             if(started&&!CanAdjustView)return true;
-            if(LeaveButton.Contains(p)){LeaveWorkshop();return true;}
+            if(LeaveButton.Contains(p)||(firstPiece!=null&&Finished&&SaveButton.Contains(p))){LeaveWorkshop();return true;}
             if(ShowAstraButton&&AstraButton.Contains(p)){OpenAstraMain();return true;}
             if(Finished&&SaveButton.Contains(p)){OpenNotebook(true);return true;}
             if(NotebookButton.Contains(p)){OpenNotebook(false);return true;}
             if((Templates.Contains(p)||Supplies.Contains(p))&&tool!=Tool.Fold)ReturnTool();
             if(Templates.Contains(p))
             {
-                Visit();menu=menu==Menu.Templates?Menu.None:Menu.Templates; Sound(tick);return true;
+                Visit();menu=menu==Menu.Templates?Menu.None:Menu.Templates; Sound(Fx.Page);return true;
             }
             if(started&&Supplies.Contains(p))
             {
-                SelectTab(false);menu=menu==Menu.Supplies?Menu.None:Menu.Supplies;Sound(tick);return true;
+                SelectTab(false);menu=menu==Menu.Supplies?Menu.None:Menu.Supplies;Sound(Fx.Page);return true;
             }
             if(menu!=Menu.None)
             {
@@ -107,7 +108,7 @@ namespace Origami.Runtime.FirstPlayable
                 else
                 {
                     if(Tab(0).Contains(p)||Tab(1).Contains(p))
-                    {SelectTab(Tab(1).Contains(p));Sound(tick);}
+                    {SelectTab(Tab(1).Contains(p));Sound(Fx.Tap);}
                     if(!ListArea.Contains(p))return true;
                     if(!stickers)
                     {
@@ -115,12 +116,12 @@ namespace Origami.Runtime.FirstPlayable
                         {
                             bool lined=ink.Lined;
                             if(lined!=(i==1))Remember(()=>ink.SetLined(lined));
-                            ink.SetLined(i==1);Sound(tick);
+                            ink.SetLined(i==1);Sound(Fx.Page);
                             if(Cue==Lesson.Paper)Cue=Lesson.Sticker;
                         }
                     }
                     else if(Tile(0).Contains(p)&&tool==Tool.Fold&&foil)
-                    {stickerDrag=true;menu=Menu.None;Sound(tick);}
+                    {stickerDrag=true;menu=Menu.None;Sound(Fx.Pick);}
                 }
                 return true;
             }
@@ -128,7 +129,7 @@ namespace Origami.Runtime.FirstPlayable
             if(tool!=Tool.Fold&&Brush.Contains(p))
             {
                 if(CloseTool.Contains(p)){ReturnTool();return true;}
-                for(int i=0;i<3;i++)if(SizeDot(i).Contains(p)){sizeChosen=true;widths[(int)tool]=i;Sound(tick);}
+                for(int i=0;i<3;i++)if(SizeDot(i).Contains(p)){sizeChosen=true;widths[(int)tool]=i;Sound(Fx.Tap);}
                 if(tool!=Tool.Eraser&&PaintButton.Contains(p))
                 {draftMarkerColor=PaintColor;paletteOpen=true;paletteDrag=-1;}
                 return true;
@@ -333,7 +334,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if(ShowAstraButton)Button(AstraButton,"К столу",true,CanAdjustView,15);
                 if(CanSave)Round(Pad(SaveButton,4),Gold,12);
-                Button(SaveButton,"Сохранить оригами",true,CanSave,19);
+                Button(SaveButton,firstOrigami?FirstAction:"Сохранить оригами",true,CanSave,19);
             }
             Toolbar(Templates,templatesIcon,"Шаблоны",menu==Menu.Templates);
             if(started)

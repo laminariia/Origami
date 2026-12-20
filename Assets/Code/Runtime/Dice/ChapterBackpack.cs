@@ -60,7 +60,7 @@ namespace Origami.Runtime.Dice
             chosen=null;
             notice=null;
             RefreshPack(bagPage);
-            Sound(2);
+            Sound(Cue.Equip);
             return true;
         }
 
@@ -182,7 +182,7 @@ namespace Origami.Runtime.Dice
             else
             {
                 Panel(new Rect(971,210,405,132),Cream);
-                Label(new Rect(986,219,375,114),"Здесь появятся снятые вещи и награды за бои.",22,Ink,strong);
+                Label(new Rect(986,219,375,114),"Здесь будут снятые вещи, находки и покупки.",22,Ink,strong);
             }
             var footer=new Rect(33,818,1018,57);
             Box(footer,Cream,14);

@@ -131,7 +131,7 @@ namespace Origami.Runtime.Dice
             Fibres(Grow(r,-5));
             Stamp(new Rect(r.x+10,r.y+head/2-14,28,28),card.Owner,Cream);
             string badge=spent?"Сыграно":card.Id==Item.Bandage?(2-(live?.heals??0))+" за бой":
-                (card.Uses>1 || (compare && Book.Get(card.Id,true).Uses>card.Uses))?"×"+(card.Uses-(live?.spent??0)):null;
+                (live!=null && card.Cost>0 || card.Uses>1 || (compare && Book.Get(card.Id,true).Uses>card.Uses))?"×"+(card.Uses-(live?.spent??0)):null;
             var title=new Rect(r.x+44,r.y,r.width-88,head);
             if (badge!=null)
             {

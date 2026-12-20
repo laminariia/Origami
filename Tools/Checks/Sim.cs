@@ -206,7 +206,7 @@ static class Sim
             {
                 team.Enter();
                 foreach(var e in team.battle.foes) e.hp = 0;
-                team.Finish(); team.Take(2); team.Visit(0);
+                team.Finish(); team.Visit(0);
             }
             Match("route"+stage, seed => new Battle(team.party.ToArray(),Journey.Encounter(stage,seed),seed ^ (stage*7919)));
         }

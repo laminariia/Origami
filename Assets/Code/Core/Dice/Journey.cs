@@ -3,16 +3,22 @@ using System.Collections.Generic;
 
 namespace Origami.Core.Dice
 {
-    public enum Page { Map, Battle, Prize, Fork, Upgrade, Market, Event, Lost, Crown, Won }
+    // Keep Prize at index 2 for saves made before the direct transition to Fork.
+    public enum Page { Map, Battle, Prize, Fork, Upgrade, Market, Event, Lost, Crown, Won, Victory }
     public enum Tile { Rest, Press, Stall, Letter, Find }
+    public enum StopKind { Start, Coin, Find, Fight, Press, Rest, Letter, Market, Wind, Crown }
 
     [Serializable]
     public sealed partial class Journey
     {
         public const int Last = 7;
+        public const int ShopPrice = 3;
         public const int Format = 2;
         public int version = Format;
         public int seed, stage, coins, crowns, folds;
+        public int lessons;
+        public bool tabletop, braked, tailwind;
+        public int space, travel;
         public Page page;
         public string report = "";
         public List<Figure> party = new List<Figure>();
@@ -27,6 +33,87 @@ namespace Origami.Core.Dice
 
         public static readonly string[] Places = { "Крыльцо", "Переулок", "Площадь", "Старый мост",
             "Почта", "Крыши", "У ворот", "Замок Королевы" };
+
+        static readonly int[] Gates = { 1, 7, 11, 16, 20, 25, 29, 34 };
+        public bool HasTurtlePlan => tabletop && party.Exists(f => f.kind == Kind.Turtle);
+        public int Gate => Gates[stage];
+        public int Reach => travel == 0 ? space : Math.Min(Gate, space + travel + (tailwind ? 2 : 0));
+
+        public static StopKind StopAt(int index) => index switch {
+            0 => StopKind.Start,
+            3 or 18 => StopKind.Coin,
+            2 or 17 or 26 => StopKind.Find,
+            4 or 12 or 22 or 28 or 31 => StopKind.Press,
+            5 or 10 or 15 or 19 or 24 or 33 => StopKind.Rest,
+            6 or 13 or 30 => StopKind.Letter,
+            8 or 14 or 21 or 27 or 32 => StopKind.Market,
+            9 or 23 => StopKind.Wind,
+            34 => StopKind.Crown,
+            _ when Array.IndexOf(Gates, index) >= 0 => StopKind.Fight,
+            _ => throw new ArgumentOutOfRangeException(nameof(index))
+        };
+
+        public bool ValidTable()
+        {
+            if (!tabletop) return page != Page.Victory && space == 0 && travel == 0 && !braked && !tailwind;
+            if (stage < 0 || stage > Last || travel < 0 || travel > 6) return false;
+            if (stage == 0 && (travel > 1 || braked)) return false;
+            int start = stage == 0 ? 0 : Gates[stage - 1];
+            if (space < start || space > Gate || (braked && space == start) ||
+                (travel != 0 && (page != Page.Map || space == Gate))) return false;
+            var stop = StopAt(space);
+            if (tailwind != (stop == StopKind.Wind)) return false;
+            return page switch {
+                Page.Map => true,
+                Page.Victory => stage > 0 && space == start,
+                Page.Battle or Page.Lost => space == Gate,
+                Page.Crown or Page.Won => stop == StopKind.Crown && !braked,
+                Page.Upgrade => stop == StopKind.Press,
+                Page.Event => stop == StopKind.Letter,
+                Page.Market => stop == StopKind.Market,
+                _ => false
+            };
+        }
+
+        public bool RollTravel(int face)
+        {
+            if (!tabletop || page != Page.Map || travel != 0 || space >= Gate || face < 1 || face > 6)
+                return false;
+            travel = stage == 0 && space == 0 ? 1 : face;
+            return true;
+        }
+
+        public bool CanLand(int to) => tabletop && page == Page.Map && travel > 0 &&
+            to > space && (to == Reach || (!braked && to < Reach));
+
+        public bool Land(int to)
+        {
+            if (!CanLand(to)) return false;
+            if (to < Reach) braked = true;
+            space = to;
+            travel = 0;
+            tailwind = false;
+            report = "";
+            switch (StopAt(to))
+            {
+                case StopKind.Coin:
+                    coins++;
+                    report = "Нашли монету. +1";
+                    break;
+                case StopKind.Wind:
+                    tailwind = true;
+                    report = "Попутный ветер. Следующий ход на две клетки дальше.";
+                    break;
+                case StopKind.Press:
+                    if (!Resolve(Tile.Press)) report = "Все вещи уже улучшены.";
+                    break;
+                case StopKind.Rest: return Resolve(Tile.Rest);
+                case StopKind.Find: return Resolve(Tile.Find);
+                case StopKind.Letter: return Resolve(Tile.Letter);
+                case StopKind.Market: return Resolve(Tile.Stall);
+            }
+            return true;
+        }
 
         public static Figure[] Encounter(int stage, int seed, int crowns = 0)
         {
@@ -99,6 +186,7 @@ namespace Origami.Core.Dice
         public string Blocked()
         {
             if (page != Page.Map) return "Заверши встречу";
+            if (tabletop && space != Gate) return "Дойди до клетки боя";
             if (Active < 1 || Active > 3) return "Выбери от одного до трёх героев";
             foreach (var f in party)
                 if (f.active && f.Alive && f.CanDamage) return null;
@@ -144,6 +232,7 @@ namespace Origami.Core.Dice
             }
             battle = null;
             coins += 2;
+            if (tabletop) braked = false;
             if (stage == Last)
             {
                 page = Page.Crown;
@@ -156,31 +245,36 @@ namespace Origami.Core.Dice
                 party.Add(join);
                 report += "Теперь с нами " + join.Name + "!";
             }
-            page = Page.Prize;
+            stage++;
+            page = tabletop ? Page.Victory : Page.Fork;
+            return true;
+        }
+
+        public bool ReturnToBoard()
+        {
+            if (!tabletop || page != Page.Victory) return false;
+            page = Page.Map;
             return true;
         }
 
         public Item Offer(int choice)
         {
-            if (stage == 0 && page == Page.Prize) return choice == 0 ? Item.Stitch : Item.Pinwheel;
             int count = stage < 2 ? 4 : stage < 4 ? 8 : Book.Loot.Length;
             int start = Battle.Roll(seed, stage + 10, false, page == Page.Market ? 42 : 24, count);
             return Book.Loot[(start + choice) % count];
         }
         public bool Take(int choice)
         {
-            bool shop = page == Page.Market;
-            if (page != Page.Prize && !shop) return false;
-            if (choice < 0 || choice > 2 || (shop && choice < 2 && coins < 3)) return false;
+            if (page != Page.Market || choice < 0 || choice > 2) return false;
             if (choice < 2)
             {
+                if (coins < ShopPrice) return false;
                 box.Add(new Piece(Offer(choice)));
-                if (shop) coins -= 3;
+                coins -= ShopPrice;
+                report = "Покупка в рюкзаке. Её можно надеть в мастерской.";
             }
-            else if (!shop) coins++;
-            if (shop) report=choice<2?"Покупка в рюкзаке. Её можно надеть в мастерской.":"Прошли мимо лавки.";
-            if (!shop) stage++;
-            page = shop ? Page.Map : Page.Fork;
+            else report = "Прошли мимо лавки.";
+            page = Page.Map;
             return true;
         }
 
@@ -202,8 +296,13 @@ namespace Origami.Core.Dice
 
         public bool Visit(int i)
         {
-            if (page != Page.Fork || i < 0 || i > 2) return false;
-            switch (Path(i))
+            if (tabletop || page != Page.Fork || i < 0 || i > 2) return false;
+            return Resolve(Path(i));
+        }
+
+        bool Resolve(Tile tile)
+        {
+            switch (tile)
             {
                 case Tile.Rest:
                     foreach (var f in party) Recover(f, (f.max + 1) / 2);
@@ -267,7 +366,8 @@ namespace Origami.Core.Dice
             if (page != Page.Won) return false;
             stage = 3;
             seed = Battle.Roll(seed, crowns, false, 0, int.MaxValue);
-            page = Page.Fork;
+            if (tabletop) space = Gates[stage - 1];
+            page = tabletop ? Page.Map : Page.Fork;
             return true;
         }
     }

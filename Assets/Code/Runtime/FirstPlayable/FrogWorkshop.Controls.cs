@@ -17,6 +17,8 @@ namespace Origami.Runtime.FirstPlayable
 
         // A press and a release can arrive in the same input update. Polling
         // position only in Update would start such a drag at its destination.
+        // A recorded walkthrough owns its virtual mouse even if another window takes focus.
+        internal Mouse ReplayMouse { get; set; }
         InputAction mouseButton;
         Vector2? pressPoint, releasePoint;
 
@@ -30,7 +32,7 @@ namespace Origami.Runtime.FirstPlayable
 
         void SampleButton(InputAction.CallbackContext ctx)
         {
-            if (!(ctx.control.device is Mouse device)) return;
+            if (!(ctx.control.device is Mouse device) || ReplayMouse!=null && device!=ReplayMouse) return;
             if (ctx.ReadValueAsButton())
             {
                 pressPoint = device.position.ReadValue();
@@ -49,7 +51,7 @@ namespace Origami.Runtime.FirstPlayable
 
         void OnApplicationFocus(bool focused)
         {
-            if (!focused) CancelGesture();
+            if (!focused && ReplayMouse==null) CancelGesture();
         }
 
         void Update()
@@ -63,9 +65,10 @@ namespace Origami.Runtime.FirstPlayable
             // Process a new grab before advancing inertia so the paper under the pointer is
             // exactly the paper that was displayed last frame. Only one device owns a drag.
             var overlay=(ClaimOpen,naming,journal,deletePrompt,paletteOpen,confirmRestart,helpOpen,menu);
-            if (!ReadTouch()) ReadMouse(Mouse.current, Keyboard.current);
+            if (ReplayMouse!=null) ReadMouse(ReplayMouse,null);
+            else if (!ReadTouch()) ReadMouse(Mouse.current, Keyboard.current);
             pressPoint = releasePoint = null;
-            if(overlay==(ClaimOpen,naming,journal,deletePrompt,paletteOpen,confirmRestart,helpOpen,menu))
+            if(ReplayMouse==null && overlay==(ClaimOpen,naming,journal,deletePrompt,paletteOpen,confirmRestart,helpOpen,menu))
                 ReadKeyboard(Keyboard.current, Mathf.Min(dt, .05f));
             else
                 pendingOverlayKey=KeyCode.None;

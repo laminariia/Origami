@@ -26,13 +26,18 @@ namespace Origami.Runtime.FirstPlayable
                 Card(r);
                 Tape(new Vector2(r.xMax-70,r.y),6);
                 JournalGlyph(new Rect(r.x+28,r.y+20,36,36));
-                Write(new Rect(r.x+76,r.y+14,390,48),"Сохранить оригами",27,Pen,fontDisplay);
-                Write(new Rect(r.x+30,r.y+62,450,33),"Название фигурки",17,Pen,fontStrong);
+                Write(new Rect(r.x+76,r.y+14,390,48),firstOrigami?"Имя первой фигурки":"Сохранить оригами",27,Pen,fontDisplay);
+                Write(new Rect(r.x+30,r.y+62,450,33),firstOrigami?"Как зовут лягушку?":"Название фигурки",17,Pen,fontStrong);
                 Round(Pad(NameBox,Focused(NameBox)?4:2),Focused(NameBox)?BlueInk:Gray,9);
                 Round(NameBox,PrintPaper,7);
-                Write(new Rect(r.x+30,r.y+159,450,30),"«Отмена» сохранит фигурку как «"+originalName+"».",16,BlueInk);
-                Button(AcceptName,"ОК",true,true,19);
-                Button(CancelName,"Отмена",false,true,18);
+                if(firstOrigami)
+                {
+                    Write(new Rect(r.x+30,r.y+154,450,28),"От 1 до 12 знаков, хотя бы одна буква.",16,ValidHeroName?BlueInk:Berry);
+                    if(!saveFailed)Write(new Rect(r.x+30,r.y+180,450,28),"Буквы А–Я и A–Z, цифры, пробел и дефис.",16,ValidHeroName?BlueInk:Berry);
+                }
+                else Write(new Rect(r.x+30,r.y+159,450,30),"«Отмена» сохранит фигурку как «"+originalName+"».",16,BlueInk);
+                Button(AcceptName,firstOrigami?"Добавить в отряд":"ОК",true,true,19);
+                Button(CancelName,firstOrigami?"Назад":"Отмена",false,true,18);
                 if(saveFailed)
                 {
                     Write(new Rect(r.x+30,r.y+184,450,27),"Не удалось сохранить. Проверь место на диске.",16,Berry,fontStrong);

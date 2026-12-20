@@ -47,6 +47,12 @@ namespace Origami.Runtime.Dice
             style.fontSize=size;
             style.normal.textColor=color;
             content.text=text;
+            // Keep one-line captions readable even with a wide, twelve-letter name.
+            if (text.Length>6 && r.height<size*2.3f && !text.Contains("\n"))
+            {
+                float width=style.CalcSize(content).x;
+                if (width>r.width) style.fontSize=Mathf.Max(10,Mathf.FloorToInt(size*(r.width-2)/width));
+            }
             GUI.Label(r,content,style);
         }
 
@@ -55,9 +61,9 @@ namespace Origami.Runtime.Dice
             if (active) Add(r,cmd,id);
             bool hover=active && r.Contains(pointer);
             bool down=hover && pressed.cmd==cmd && pressed.id==id;
-            bool primary=active && (cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
-                cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
-                cmd==Cmd.Yes || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
+            bool primary=active && (cmd==Cmd.Throw || cmd==Cmd.Land || cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
+                cmd==Cmd.ReturnBoard || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
+                cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
             bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;
             var box=Offset(r,0,down?2:hover?-1:0);
             if (primary)
@@ -136,14 +142,6 @@ namespace Origami.Runtime.Dice
             if (value>=4) { Dot(-1,-1);Dot(1,1); }
             if (value==6) { Dot(-1,0);Dot(1,0); }
         }
-        int poolSize;
-        Rect DieRect(int index)
-        {
-            int n=Field.dice.Length;
-            while (n>0 && Field.dice[n-1]==0) n--;
-            poolSize=Math.Max(n,poolSize);
-            return new Rect(720+(index-(poolSize-1)*.5f)*93-36,804,72,72);
-        }
         static Rect Cell(Rect grid,int columns,int rows,int slot,int size,float gap)
         {
             float dx=(grid.width+gap)/columns, dy=(grid.height+gap)/rows;
@@ -152,8 +150,8 @@ namespace Origami.Runtime.Dice
 
         static Rect Equipped(Rect grid,int slot,int size,float gap) => Cell(grid,2,2,slot,size,gap);
 
-        Rect CardRect(int slot,int size) => Field.enemy ? new Rect(544,263,352,252) :
-            Equipped(new Rect(378,231,684,318),slot,size,15);
+        Rect CardRect(int slot,int size) => Field.enemy ? new Rect(840,210,520,292) :
+            Equipped(new Rect(795,153,614,392),slot,size,14);
 
         static void EmptyCell(Rect r,Color line)
         {
@@ -180,25 +178,6 @@ namespace Origami.Runtime.Dice
             }
         }
 
-        void Mini(Figure f,Rect grid)
-        {
-            for (int i=0;i<4;i++)
-            {
-                var p=f.At(i);
-                if (p!=null && p.slot!=i) continue;
-                var r=Equipped(grid,i,p?.Card.Size??1,3);
-                bool ready=p!=null && f.Alive && (p.Card.Cost==0 || (p.spent<p.Card.Uses && p.heals<2));
-                Box(r,p==null?Fade(Ink,.13f):ready?Dye[(int)p.Card.Owner]:Slate,5);
-                if (p==null) continue;
-                Stamp(new Rect(r.center.x-28,r.center.y-10,20,20),p.Card.Owner,Cream);
-                Glyph(new Rect(r.center.x+3,r.center.y-11,22,22),p.id);
-                if (p.plus) Marker(new Vector2(r.xMax-5,r.y+5),3,Gold);
-                if (r.Contains(pointer) && !Field.enemy && !Dragging && pending<0)
-                    hoverInfo = p.Card.Name+" · "+p.Card.Rule+"\n"+p.Card.Text;
-                if (!ready && p.Card.Cost!=0) Line(new Vector2(r.x+3,r.yMax-3),new Vector2(r.xMax-3,r.y+3),2,Paper);
-            }
-        }
-
         void Health(Figure f,Rect r)
         {
             Box(r,HealthTrack,5);
@@ -212,45 +191,53 @@ namespace Origami.Runtime.Dice
         void Units(bool foe)
         {
             var row=foe?Field.foes:Field.heroes;
-            for (int i=0;i<row.Length;i++)
+            for(int i=0;i<row.Length;i++)
             {
-                var f=row[i];
-                var r=UnitRect(foe,i,row.Length);
                 int key=foe?i+3:i;
+                var r=UnitRect(foe,i,row.Length);
+                var actual=row[i];
+                var f=impact>.66f && hitBefore!=null ? (foe?hitBefore.foes:hitBefore.heroes)[i] : actual;
                 bool target=foe && !Field.enemy && i==Field.priority;
                 bool highlight=(hintMask & (1<<key))!=0;
-                if (foe && f.Alive && !Field.enemy && r.Contains(pointer) && pending<0 && !Dragging)
+                bool selected=foe?inspecting==i || (Field.enemy && aiMove?.Actor==i):inspecting<0 && focus==i;
+                var panel=new Rect(r.center.x-84,r.yMax+2,168,50);
+                bool active=!Field.enemy && !Field.Done && actual.Alive;
+                var hit=new Rect(r.x+5,r.y,r.width-10,panel.yMax-r.y);
+                if (active && inspecting<0) Add(new Rect(hit.x,hit.y,hit.width,foe?hit.height-50:hit.height),foe?Cmd.Foe:Cmd.Ally,i);
+                if(target || highlight || selected || (active && hit.Contains(pointer)))
+                    Box(Grow(panel,4),target?Red:highlight || selected?Gold:Ink,10);
+                Panel(panel,Cream,7);
+                if (foe)
                 {
-                    hoverInfo=focus<0?"":target?"Цель закреплена. Нажми ещё раз, чтобы снять прицел.\n":
-                        "Нажми, чтобы закрепить цель.\n";
-                    foreach (var p in f.kit)
-                        if (p.slot>=0) hoverInfo+=p.Card.Name+" ("+p.Card.Rule+") · "+p.Card.Text+"\n";
-                    hoverInfo=hoverInfo.TrimEnd();
+                    if (active && inspecting<0) Add(new Rect(panel.x,panel.y,121,50),Cmd.Foe,i);
+                    var look=new Rect(panel.xMax-44,panel.y+3,44,44);
+                    if (!Field.enemy && !Field.Done)
+                    {
+                        Add(look,Cmd.InspectFoe,i);
+                        Box(look,inspecting==i?Gold:look.Contains(pointer)?Pale:Paper,7);
+                        var p=look.center-new Vector2(3,3);
+                        Marker(p,11,Ink);
+                        Marker(p,7,Cream);
+                        Line(p+new Vector2(6,6),p+new Vector2(15,15),4,Ink);
+                        if(look.Contains(pointer)) hoverInfo="Осмотреть снаряжение · "+f.Name;
+                    }
+                    panel.width-=44;
                 }
-                var panel=new Rect(r.x+4,r.y+(foe?94:84),r.width-8,foe?60:113);
-                bool selected=foe?Field.enemy && aiMove?.Actor==i:!Field.enemy && focus==i;
-                if (!Field.enemy && !Field.Done && f.Alive)
-                    Add(r,foe?Cmd.Foe:Cmd.Ally,i);
-                if (target || highlight || selected || (r.Contains(pointer) && f.Alive))
-                    Box(Grow(panel,4),target?Red:highlight || selected?Gold:Ink,12);
-                Panel(panel,Cream,8);
-                Label(new Rect(panel.x,panel.y+1,panel.width,30),f.Name,19,Ink,strong);
-                Health(f,new Rect(panel.x+9,panel.y+32,panel.width-18,23));
-                if (!foe) Mini(f,new Rect(panel.x+7,panel.y+59,panel.width-14,49));
-                if (target || highlight)
+                Label(new Rect(panel.x,panel.y,panel.width,24),f.Name,17,Ink,strong);
+                Health(f,new Rect(panel.x+4,panel.y+23,panel.width-8,23));
+                if(target || highlight)
                 {
-                    var v=new Vector2(r.xMax-22,r.y+42);
-                    Marker(v,19,foe?Red:Moss); Marker(v,13,Cream); Marker(v,8,foe?Red:Moss);
-                    Box(new Rect(v.x-23,v.y-1,46,2),foe?Red:Moss);
-                    Box(new Rect(v.x-1,v.y-23,2,46),foe?Red:Moss);
+                    var v=new Vector2(r.center.x,r.y-17);
+                    for(int pass=0;pass<2;pass++)
+                    {
+                        float w=pass==0?12:7;
+                        Color c=pass==0?Cream:foe?Red:Moss;
+                        Line(v+new Vector2(-14,-8),v+new Vector2(0,6),w,c);
+                        Line(v+new Vector2(0,6),v+new Vector2(14,-8),w,c);
+                    }
                 }
-                if (f.Alive) Flags(f,new Rect(r.x,foe?panel.yMax+6:r.y-36,r.width,30));
-                if (impact>0 && !string.IsNullOrEmpty(floats[key]))
-                {
-                    var box=new Rect(r.x,r.y+26*impact,r.width,49);
-                    Box(box,Ink,12);
-                    Label(box,floats[key],16,Gold,strong);
-                }
+                if(f.Alive) Flags(f,new Rect(r.x,panel.yMax+4,r.width,28));
+                Outcome(r,key);
             }
         }
     }

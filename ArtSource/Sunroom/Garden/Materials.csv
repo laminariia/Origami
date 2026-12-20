@@ -1,0 +1,8 @@
+name,hex,gloss,metallic,texture,alpha
+GdRidge,#FFFFFF,0.09,0,GdRidge.png,1
+GdRind,#929398,0.09,0,GdRind.png,1
+GdRindHaze,#F4FFFF,0.09,0,GdRind.png,1
+GdCanopyShade,#87A3A6,0.09,0,GdCanopy.png,1
+GdCanopyNew,#FFFFD8,0.09,0,GdCanopy.png,1
+GdSprig,#FFFFDE,0.09,0,GdSprig.png,1
+GdSprigDeep,#9EB3A1,0.09,0,GdSprig.png,1

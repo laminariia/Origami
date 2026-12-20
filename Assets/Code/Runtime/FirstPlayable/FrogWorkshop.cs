@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using System.Collections.Generic;
 using UnityEngine;
 using Tool = Origami.Runtime.FirstPlayable.PaperInk.Tool;
@@ -98,7 +99,7 @@ namespace Origami.Runtime.FirstPlayable
             edits[^1].restore();
             edits.RemoveAt(edits.Count-1);
             ink.Apply();
-            Sound(tick);
+            Sound(Fx.Clear);
         }
 
         void NewInk()
@@ -145,6 +146,7 @@ namespace Origami.Runtime.FirstPlayable
             finishCameraTime=1f;
             deskCamera.transform.SetPositionAndRotation(seatedCamera,seatedRotation);
             NewInk(); stickerPlaced=false; RestoreStep(0);
+            Sound(Fx.Page);
         }
 
         public WorkshopToolProp HoverAtScreen(Vector2 screen,bool leftDown=false)
@@ -183,7 +185,7 @@ namespace Origami.Runtime.FirstPlayable
             if(next!=Tool.Fold&&Finished&&NeedsTool)requestedZoom=1;
             if(tool!=next)sizeChosen=colorChosen=wheelTouched=false;
             SetHeldProp(prop);
-            drawing=false; lastPanel=null;paintingSample=false; wrongWay=false; tool=next; Sound(tick); menu=Menu.None;
+            drawing=false; lastPanel=null;paintingSample=false; wrongWay=false; tool=next; Sound(next==Tool.Fold?Fx.Drop:Fx.Pick); menu=Menu.None;
         }
 
         bool Hit(Vector2 screen,out PaperRayPick.Surface hit,out Panel panel)
@@ -246,7 +248,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             if(stickerDrag||dragging||snapping||paletteOpen||orbiting||!Hit(screen,out var hit,out _)) return false;
             ink.BeginStroke();
-            ink.Stroke(hit.Front,hit.UV,hit.UV,selected,selected==Tool.Pencil?graphite:markerColor,widths[(int)selected]);
+            if (ink.Stroke(hit.Front,hit.UV,hit.UV,selected,selected==Tool.Pencil?graphite:markerColor,widths[(int)selected]))
+                StrokeSound(selected);
             Remember(ink.EndStroke());
             ink.Apply();return true;
         }
@@ -290,6 +293,7 @@ namespace Origami.Runtime.FirstPlayable
             if(wheelTouched&&sizeChosen)colorChosen=true;
             if(tool==Tool.Pencil)graphite=draftMarkerColor;else markerColor=draftMarkerColor;
             CancelMarkerPalette();
+            Sound(Fx.Tap);
         }
 
         public void CancelMarkerPalette()
@@ -304,12 +308,12 @@ namespace Origami.Runtime.FirstPlayable
             if(oldEyes==eyes&&oldMouth==mouth)return;
             Remember(()=>ink.SetFace(oldEyes,oldMouth));
             ink.SetFace(eyes,mouth);
+            Sound(Fx.Tap);
         }
 
         void OnDestroy()
         {
             SetHeldProp(null);
-            ReleaseSounds();
             ReleaseDesk();
             ink?.Dispose();
             if(portraitTexture)Destroy(portraitTexture);
