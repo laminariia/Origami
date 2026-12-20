@@ -23,6 +23,16 @@ namespace Origami.Runtime.FirstPlayable
         public string dismissHelp=null;
         public string[] pull=null;
         public string[] help=null;
+        public static readonly string[] TurtleHelp={
+            "Тяни красную бусину к колечку. Пробел выполнит шаг.",
+            "Правая кнопка вращает, колесо приближает. R вернёт вид.",
+            "F перевернёт лист. Backspace отменит последний шаг.",
+            "Возьми инструмент и рисуй с зажатой левой кнопкой.",
+            "Esc вернёт инструмент. Ctrl+Z отменит правку.",
+            "Двойной щелчок по столу вернёт фигурку к тебе.",
+            "Сложи черепаху и нажми «Дать имя».",
+            "Напиши имя и нажми «Добавить в отряд»."
+        };
         public string chooseTemplate=null;
         public string chooseFrog=null;
         public string applyColor=null;

@@ -678,13 +678,104 @@ namespace Origami.Tests.FirstPlayable
             Assert.AreEqual(Lesson.None,app.Cue);
         }
 
+        void SetChapterReturn(System.Action leave)
+        {
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            typeof(FrogWorkshop).GetField("ChapterDestination",flags).SetValue(app,"К карте");
+            typeof(FrogWorkshop).GetField("ReturnToChapter",flags).SetValue(app,leave);
+        }
+
+        [UnityTest]
+        public IEnumerator TurtleCanLeaveWithoutAddingAHero()
+        {
+            yield return Load();
+            bool left=false;
+            SetChapterReturn(()=>left=true);
+            app.BeginTurtleOrigami();
+            yield return new WaitForSecondsRealtime(.65f);
+            Click(W-120,95);
+            Assert.False(left);
+            Click(W-120,95);
+            Assert.True(left);
+            Assert.IsNull(app.FirstHeroName);
+        }
+
+        [UnityTest]
+        public IEnumerator TurtleBlueprintOpensOnlyItsOwnSheetAndReturnsOneNamedHero()
+        {
+            var folder=System.IO.Path.Combine(Application.temporaryCachePath,"Turtle-"+System.Guid.NewGuid().ToString("N"));
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            int returns=0;
+            try
+            {
+                yield return Load();
+                SetChapterReturn(()=>returns++);
+                app.BeginTurtleOrigami(folder);
+                yield return new WaitForSecondsRealtime(.65f);
+                Assert.True(app.Ready);
+                Assert.AreEqual(Lesson.Fold,app.Cue);
+                Assert.IsNotEmpty(app.ContextNote);
+                app.HoverAtScreen(UI(3,3));
+                Assert.True(app.ArrowVisible);
+                Assert.True(app.TryGetFoldGuide(Screen.width,Screen.height,out _));
+                app.CommitCurrentStepImmediately();
+                Click(80,40);
+                Click(W/2-116,H/2+63);
+                Assert.Zero(app.StepIndex);
+                app.StartFrog();
+                for(int i=0;i<WorkshopTemplates.Turtle.Folds.Count;i++)app.CommitCurrentStepImmediately();
+                yield return new WaitForSecondsRealtime(.7f);
+                Assert.True(app.Finished);
+                StringAssert.Contains("черепахе",app.ContextNote);
+                Click(W/2,H-48);
+                Assert.AreEqual("Черепаха",app.DraftName);
+                app.DraftName="123";
+                Click(W/2-118,H/2+94);
+                Assert.True(app.Naming);
+                Click(W/2+118,H/2+94);
+                Assert.False(app.Naming);
+                Assert.IsNull(app.FirstHeroName);
+                Assert.Zero(returns);
+                Click(W/2,H-48);
+                app.DraftName="  Тина  ";
+                Click(W/2-118,H/2+94);
+                Assert.AreEqual("Тина",app.FirstHeroName);
+                Assert.AreEqual(1,returns);
+                typeof(FrogWorkshop).GetMethod("RetryChapterReturn",flags).Invoke(app,null);
+                Click(W/2,H-48);
+                Assert.AreEqual(2,returns);
+                Assert.AreEqual("Тина",app.FirstHeroName);
+                Assert.True(System.IO.File.Exists(System.IO.Path.Combine(folder,"1.squad.fold")));
+                typeof(FrogWorkshop).GetMethod("RetryChapterReturn",flags).Invoke(app,null);
+                Click(W-120,142);
+                Assert.AreEqual(2,returns);
+                Click(W-120,142);
+                Assert.AreEqual(3,returns);
+                Assert.IsNull(app.FirstHeroName);
+                Assert.False(PlayerPrefs.HasKey(Key));
+                Assert.False(new TemplateInventory().Owns(WorkshopTemplates.Turtle));
+
+                yield return Load();
+                app.JournalTestPath=folder;
+                Click(95,94);
+                Assert.AreEqual(1,app.PieceCount);
+                Assert.AreEqual("turtle",app.SelectedPiece.Template);
+                Assert.AreEqual("Тина",app.SelectedPiece.Name);
+                Assert.False(app.SelectedPiece.InSquad);
+                using(var paper=app.SelectedPiece.ReadPaper())Assert.False(paper.Lined);
+            }
+            finally
+            {
+                if(System.IO.Directory.Exists(folder))System.IO.Directory.Delete(folder,true);
+            }
+        }
+
         [UnityTest]
         public IEnumerator FirstFrogNamingAndExitAreSeparateActions()
         {
             yield return Load();
             bool left=false;
-            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
-            typeof(FrogWorkshop).GetField("ReturnToChapter",flags).SetValue(app,(System.Action)(()=>left=true));
+            SetChapterReturn(()=>left=true);
             app.BeginFirstOrigami();
             Click(80,40);
             Click(110,220);

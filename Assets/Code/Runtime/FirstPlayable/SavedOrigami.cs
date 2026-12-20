@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace Origami.Runtime.FirstPlayable
@@ -18,7 +19,8 @@ namespace Origami.Runtime.FirstPlayable
         int marks;
         public int Number {get;private set;}
         public string Template {get;private set;}
-        public static string DefaultName(int number)=>$"{WorkshopTemplates.Frog.Title} № {number}";
+        public static string DefaultName(int number)=>DefaultName(number,WorkshopTemplates.Frog);
+        static string DefaultName(int number,WorkshopTemplate template)=>$"{template.Title} № {number}";
         public string Name {get;private set;}
         public bool Lined {get;private set;}
         public bool Eyes {get;private set;}
@@ -37,7 +39,7 @@ namespace Origami.Runtime.FirstPlayable
         static Vector4 Vector(BinaryReader reader)=>
             new Vector4(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
 
-        internal static SavedOrigami Save(string folder,int number,string template,PaperInk ink,
+        internal static SavedOrigami Save(string folder,int number,WorkshopTemplate template,PaperInk ink,
             Vector4 front,Vector4 back,Vector4 axes,byte[] portrait,string name,string pendingReward=null)
         {
             Directory.CreateDirectory(folder);
@@ -49,8 +51,8 @@ namespace Origami.Runtime.FirstPlayable
                 {
                     writer.Write(pendingReward==null?Format:RewardFormat);
                     writer.Write(number);
-                    writer.Write(template);
-                    writer.Write(string.IsNullOrWhiteSpace(name)?DefaultName(number):name.Trim());
+                    writer.Write(template.Id);
+                    writer.Write(string.IsNullOrWhiteSpace(name)?DefaultName(number,template):name.Trim());
                     // The eligibility and final name commit together in the same atomic move.
                     if(pendingReward!=null)writer.Write(pendingReward);
                     writer.Write(ink.Lined);writer.Write(ink.EyesEnabled);writer.Write(ink.MouthEnabled);
@@ -76,15 +78,17 @@ namespace Origami.Runtime.FirstPlayable
             var version=reader.ReadInt32();
             if(version!=Format&&version!=LegacyFormat&&version!=RewardFormat)throw new InvalidDataException();
             int number=reader.ReadInt32();
+            var id=reader.ReadString();
+            var template=WorkshopTemplates.All.FirstOrDefault(t=>t.Id==id)??throw new InvalidDataException();
             var piece=new SavedOrigami {
-                path=file,Number=number,Template=reader.ReadString(),
-                Name=version==LegacyFormat?DefaultName(number):reader.ReadString(),
+                path=file,Number=number,Template=id,
+                Name=version==LegacyFormat?DefaultName(number,template):reader.ReadString(),
                 PendingReward=version==RewardFormat?reader.ReadString():null,
                 Lined=reader.ReadBoolean(),Eyes=reader.ReadBoolean(),Mouth=reader.ReadBoolean(),
                 Front=Vector(reader),Back=Vector(reader),Axes=Vector(reader),marks=reader.ReadInt32(),
                 drawingOffset=reader.BaseStream.Position
             };
-            if(piece.Template!=WorkshopTemplates.Frog.Id||piece.marks<0||piece.marks>2*PaperInk.Size*PaperInk.Size||
+            if(piece.marks<0||piece.marks>2*PaperInk.Size*PaperInk.Size||
                 reader.BaseStream.Length!=piece.drawingOffset+piece.marks*12+PortraitBytes)
                 throw new InvalidDataException();
             return piece;
@@ -113,6 +117,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 paper.SetLined(Lined);
                 paper.SetFace(Eyes,Mouth);
+                if(Template==WorkshopTemplates.Turtle.Id)paper.PrintTurtle();
                 paper.ReadDrawing(reader,marks);
                 return paper;
             }

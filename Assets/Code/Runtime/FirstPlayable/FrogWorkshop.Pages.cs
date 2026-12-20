@@ -1,4 +1,6 @@
 using UnityEngine;
+using DiceBook=Origami.Core.Dice.Book;
+using Origami.Core.Dice;
 
 namespace Origami.Runtime.FirstPlayable
 {
@@ -8,7 +10,7 @@ namespace Origami.Runtime.FirstPlayable
         static readonly Color PrintPaper=new Color32(255,253,247,255);
         const int Columns=3,VisibleRows=4;
         int MaxFirst=>Mathf.Max(0,(entries.Count+Columns-1)/Columns-VisibleRows);
-        Rect NotebookButton=>new Rect(18,started?136:81,200,46);
+        Rect NotebookButton=>FoldingTurtle?Supplies:new Rect(18,started?136:81,200,46);
         Rect NameCard=>new Rect((W-510)/2,(H-302)/2,510,302);
         Rect NameBox=>new Rect(NameCard.x+30,NameCard.y+100,450,49);
         Rect AcceptName=>new Rect(NameCard.x+30,NameCard.y+218,214,54);
@@ -26,8 +28,8 @@ namespace Origami.Runtime.FirstPlayable
                 Card(r);
                 Tape(new Vector2(r.xMax-70,r.y),6);
                 JournalGlyph(new Rect(r.x+28,r.y+20,36,36));
-                Write(new Rect(r.x+76,r.y+14,390,48),firstOrigami?"Имя первой фигурки":"Сохранить оригами",27,Pen,fontDisplay);
-                Write(new Rect(r.x+30,r.y+62,450,33),firstOrigami?"Как зовут лягушку?":"Название фигурки",17,Pen,fontStrong);
+                Write(new Rect(r.x+76,r.y+14,390,48),FoldingTurtle?"Новая фигурка":firstOrigami?"Имя первой фигурки":"Сохранить оригами",27,Pen,fontDisplay);
+                Write(new Rect(r.x+30,r.y+62,450,33),FoldingTurtle?"Как зовут черепаху?":firstOrigami?"Как зовут лягушку?":"Название фигурки",17,Pen,fontStrong);
                 Round(Pad(NameBox,Focused(NameBox)?4:2),Focused(NameBox)?BlueInk:Gray,9);
                 Round(NameBox,PrintPaper,7);
                 if(firstOrigami)
@@ -98,7 +100,7 @@ namespace Origami.Runtime.FirstPlayable
             if(entries.Count==0)
             {
                 Write(new Rect(r.x+45,r.y+196,355,42),"Здесь пока пусто",23,Pen,fontStrong,true);
-                Write(new Rect(r.x+45,r.y+242,355,78),"Сложи фигурку и нажми\n«Сохранить оригами».",18,Pen,fontText,true);
+                Write(new Rect(r.x+45,r.y+242,355,78),firstOrigami?"Сложи фигурку и нажми\n«Дать имя».":"Сложи фигурку и нажми\n«Сохранить оригами».",18,Pen,fontText,true);
                 var frame=new Rect(r.x+558,r.y+80,274,213);
                 Card(frame,4);
                 Round(Pad(frame,-15),Soft,3);
@@ -207,11 +209,13 @@ namespace Origami.Runtime.FirstPlayable
             Tape(new Vector2(frame.center.x,frame.y),-6);
             GUI.matrix=matrix;
 
-            int bonus=item.Foil?profile.foilHP:0;
-            Write(new Rect(x,y+279,192,34),"Здоровье   "+(profile.hp+bonus)+" HP",19,Pen,fontStrong);
-            Write(new Rect(x+218,y+279,162,34),"Защита   "+profile.defense,19,Pen,fontStrong);
-            Write(new Rect(x,y+315,380,29),"Приёмы   "+profile.moves,17,Pen);
-            Write(new Rect(x,y+345,380,29),"Бумага   "+(item.Lined?"В линейку":"Зелёная"),17,Pen);
+            bool turtle=item.Template==WorkshopTemplates.Turtle.Id;
+            int bonus=item.Foil&&!turtle?profile.foilHP:0;
+            int hp=turtle?DiceBook.Health[(int)Kind.Turtle]:profile.hp+bonus;
+            Write(new Rect(x,y+279,192,34),"Здоровье   "+hp+" HP",19,Pen,fontStrong);
+            Write(new Rect(x+218,y+279,162,34),turtle?WorkshopTemplates.Turtle.Title:"Защита   "+profile.defense,19,Pen,fontStrong);
+            Write(new Rect(x,y+315,380,29),"Приёмы   "+(turtle?DiceBook.Get(Item.Shell).Name:profile.moves),17,Pen);
+            Write(new Rect(x,y+345,380,29),"Бумага   "+(turtle?"С узором":item.Lined?"В линейку":"Зелёная"),17,Pen);
             Write(new Rect(x,y+381,380,31),"Украшения",20,Pen,fontDisplay);
             string names=item.Eyes?"Глаза":"";
             if(item.Mouth)names+=(names.Length==0?"":"  ·  ")+"Рот";
