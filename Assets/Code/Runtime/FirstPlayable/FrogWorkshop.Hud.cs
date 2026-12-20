@@ -84,7 +84,7 @@ namespace Origami.Runtime.FirstPlayable
                 return true;
             }
             if(started&&!CanAdjustView)return true;
-            if(LeaveButton.Contains(p)){LeaveWorkshop();return true;}
+            if(LeaveButton.Contains(p)||(firstPiece!=null&&Finished&&SaveButton.Contains(p))){LeaveWorkshop();return true;}
             if(ShowAstraButton&&AstraButton.Contains(p)){OpenAstraMain();return true;}
             if(Finished&&SaveButton.Contains(p)){OpenNotebook(true);return true;}
             if(NotebookButton.Contains(p)){OpenNotebook(false);return true;}
@@ -334,7 +334,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if(ShowAstraButton)Button(AstraButton,"К столу",true,CanAdjustView,15);
                 if(CanSave)Round(Pad(SaveButton,4),Gold,12);
-                Button(SaveButton,"Сохранить оригами",true,CanSave,19);
+                Button(SaveButton,firstOrigami?FirstAction:"Сохранить оригами",true,CanSave,19);
             }
             Toolbar(Templates,templatesIcon,"Шаблоны",menu==Menu.Templates);
             if(started)

@@ -119,7 +119,8 @@ namespace Origami.Runtime.Dice
             else if (!enemy)
             {
                 if (heldSlot==piece.slot && held>=0) first=b.dice[held];
-                if ((over || pending==piece.slot) && matches && d>=0)
+                bool teaching=AtLake && run.stage==0 && card.Id==Item.Hop && (run.lessons&SkipGuidance)==0;
+                if ((over || pending==piece.slot || teaching && !Dragging) && matches && d>=0)
                 {
                     if (first==0) first=b.dice[d];
                     else second=b.dice[d];
@@ -139,7 +140,7 @@ namespace Origami.Runtime.Dice
             GUI.color=Fade(old,t);
             var deck=new Rect(778,91,648,471);
             Panel(deck,new Color32(35,72,75,242),14);
-            Label(new Rect(811,93,585,59),reading?"Снаряжение · "+wearer.Name:wearer.Name+"  ·  ур. "+wearer.level,27,Cream,display,TextAnchor.MiddleLeft);
+            Label(new Rect(811,93,395,59),reading?"Снаряжение · "+wearer.Name:wearer.Name+"  ·  ур. "+wearer.level,27,Cream,display,TextAnchor.MiddleLeft);
             if (reading) Button(new Rect(1221,101,186,42),"Вернуться",Cmd.Return);
             else BattleLink(new Rect(1216,100,191,44),"Общий вид",Cmd.Overview);
             for(int slot=0;slot<4;slot++)

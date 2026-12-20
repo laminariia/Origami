@@ -47,6 +47,12 @@ namespace Origami.Runtime.Dice
             style.fontSize=size;
             style.normal.textColor=color;
             content.text=text;
+            // Keep one-line captions readable even with a wide, twelve-letter name.
+            if (text.Length>6 && r.height<size*2.3f && !text.Contains("\n"))
+            {
+                float width=style.CalcSize(content).x;
+                if (width>r.width) style.fontSize=Mathf.Max(10,Mathf.FloorToInt(size*(r.width-2)/width));
+            }
             GUI.Label(r,content,style);
         }
 
@@ -56,7 +62,7 @@ namespace Origami.Runtime.Dice
             bool hover=active && r.Contains(pointer);
             bool down=hover && pressed.cmd==cmd && pressed.id==id;
             bool primary=active && (cmd==Cmd.Throw || cmd==Cmd.Land || cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
-                cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
+                cmd==Cmd.ReturnBoard || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
                 cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
             bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;
             var box=Offset(r,0,down?2:hover?-1:0);

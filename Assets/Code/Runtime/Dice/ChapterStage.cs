@@ -89,7 +89,7 @@ namespace Origami.Runtime.Dice
         void RefreshFrog()
         {
             if (portrait) Destroy(portrait);
-            if (madeFrog) portrait=Cut(madeFrog,new Rect(0,0,madeFrog.width,madeFrog.height));
+            portrait=madeFrog?Cut(madeFrog,new Rect(0,0,madeFrog.width,madeFrog.height)):null;
             staged=null;
         }
 
@@ -206,10 +206,11 @@ namespace Origami.Runtime.Dice
         {
             if (!lens || !lens.isActiveAndEnabled) return;
             if (madeFrog && !portrait) RefreshFrog();
-            artCamera.renderPostProcessing=AtLake || InFight || ShowingShop || ShowingLevel;
+            bool atTable=AtLake || title && tray;
+            artCamera.renderPostProcessing=atTable || InFight || ShowingShop || ShowingLevel;
             artCamera.antialiasing=artCamera.renderPostProcessing ?
                 AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None;
-            if (roomVisible && AtLake && !InFight && unfolded>0)
+            if (roomVisible && AtLake && !InFight && !Awarded && unfolded>0)
             {
                 unfolded=Mathf.MoveTowards(unfolded,0,FrameStep/.58f);
                 if (unfolded>0) { OpenCity(); return; }
@@ -217,9 +218,15 @@ namespace Origami.Runtime.Dice
             }
             UpdateLevel();
             if (!ShowingLevel) UpdateShop();
-            ShowRoom(AtLake && !ShowingShop && !ShowingLevel);
-            if (!roomVisible) unfolded=0;
+            ShowRoom(atTable && !ShowingShop && !ShowingLevel);
+            if (!roomVisible && !Awarded) unfolded=0;
             if (ShowingShop || ShowingLevel) return;
+            if (Awarded && unfolded>0)
+            {
+                piazza.SetActive(true);
+                OpenCity();
+                return;
+            }
             if (roomVisible && !InFight)
             {
                 if (landmarks) landmarks.gameObject.SetActive(true);

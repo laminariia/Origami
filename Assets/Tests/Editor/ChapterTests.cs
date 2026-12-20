@@ -47,7 +47,7 @@ namespace Origami.Tests
         [Test]
         public void TableRequiresARealStopAndPreservesAnUnspentThrow()
         {
-            var j=new Journey(99){tabletop=true};
+            var j=new Journey(99){tabletop=true,stage=1,space=1};
             Assert.IsTrue(j.RollTravel(6));
             Assert.IsTrue(j.Land(2));
             Assert.IsTrue(j.RollTravel(4));
@@ -55,12 +55,38 @@ namespace Origami.Tests
             Assert.IsTrue(stored.braked);
             Assert.AreEqual(2,stored.space);
             Assert.AreEqual(4,stored.travel);
-            Assert.AreEqual(3,stored.Reach);
+            Assert.AreEqual(6,stored.Reach);
             j.space=34;
             Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
             j.space=2;
             j.page=Page.Market;
             Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+        }
+
+        [Test]
+        public void NamedFrogAndPendingRewardSurviveReloadWithoutPayingTwice()
+        {
+            var j=new Journey(438){tabletop=true};
+            Assert.IsTrue(j.party[0].TryName("Тинка"));
+            Assert.IsTrue(j.RollTravel(6) && j.Land(1) && j.Enter());
+            var reload=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual("Тинка",reload.battle.heroes[0].Name);
+            j.battle.heroes[0].nickname="Иная";
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            j.party[0].nickname=j.battle.heroes[0].nickname="<i>подлог</i>";
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            reload.battle.foes[0].hp=0;
+            Assert.IsTrue(reload.Finish());
+            j=ChapterSave.Decode(JsonUtility.ToJson(reload));
+            Assert.AreEqual(Page.Victory,j.page);
+            Assert.AreEqual("Тинка",j.party[0].Name);
+            Assert.AreEqual(2,j.party[0].level);
+            Assert.IsTrue(j.HasTurtlePlan);
+            Assert.IsFalse(j.Finish() || j.RollTravel(4));
+            Assert.IsTrue(j.ReturnToBoard());
+            Assert.IsFalse(j.ReturnToBoard());
+            Assert.AreEqual(2,j.coins);
+            Assert.AreEqual(2,j.party.Count);
         }
 
         [TestCase(1,1)] [TestCase(1,2)] [TestCase(1,3)]

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Origami.Core.Dice
 {
     // Keep Prize at index 2 for saves made before the direct transition to Fork.
-    public enum Page { Map, Battle, Prize, Fork, Upgrade, Market, Event, Lost, Crown, Won }
+    public enum Page { Map, Battle, Prize, Fork, Upgrade, Market, Event, Lost, Crown, Won, Victory }
     public enum Tile { Rest, Press, Stall, Letter, Find }
     public enum StopKind { Start, Coin, Find, Fight, Press, Rest, Letter, Market, Wind, Crown }
 
@@ -34,13 +34,14 @@ namespace Origami.Core.Dice
         public static readonly string[] Places = { "Крыльцо", "Переулок", "Площадь", "Старый мост",
             "Почта", "Крыши", "У ворот", "Замок Королевы" };
 
-        static readonly int[] Gates = { 3, 7, 11, 16, 20, 25, 29, 34 };
+        static readonly int[] Gates = { 1, 7, 11, 16, 20, 25, 29, 34 };
+        public bool HasTurtlePlan => tabletop && party.Exists(f => f.kind == Kind.Turtle);
         public int Gate => Gates[stage];
         public int Reach => travel == 0 ? space : Math.Min(Gate, space + travel + (tailwind ? 2 : 0));
 
         public static StopKind StopAt(int index) => index switch {
             0 => StopKind.Start,
-            1 or 18 => StopKind.Coin,
+            3 or 18 => StopKind.Coin,
             2 or 17 or 26 => StopKind.Find,
             4 or 12 or 22 or 28 or 31 => StopKind.Press,
             5 or 10 or 15 or 19 or 24 or 33 => StopKind.Rest,
@@ -54,8 +55,9 @@ namespace Origami.Core.Dice
 
         public bool ValidTable()
         {
-            if (!tabletop) return space == 0 && travel == 0 && !braked && !tailwind;
+            if (!tabletop) return page != Page.Victory && space == 0 && travel == 0 && !braked && !tailwind;
             if (stage < 0 || stage > Last || travel < 0 || travel > 6) return false;
+            if (stage == 0 && (travel > 1 || braked)) return false;
             int start = stage == 0 ? 0 : Gates[stage - 1];
             if (space < start || space > Gate || (braked && space == start) ||
                 (travel != 0 && (page != Page.Map || space == Gate))) return false;
@@ -63,6 +65,7 @@ namespace Origami.Core.Dice
             if (tailwind != (stop == StopKind.Wind)) return false;
             return page switch {
                 Page.Map => true,
+                Page.Victory => stage > 0 && space == start,
                 Page.Battle or Page.Lost => space == Gate,
                 Page.Crown or Page.Won => stop == StopKind.Crown && !braked,
                 Page.Upgrade => stop == StopKind.Press,
@@ -76,7 +79,7 @@ namespace Origami.Core.Dice
         {
             if (!tabletop || page != Page.Map || travel != 0 || space >= Gate || face < 1 || face > 6)
                 return false;
-            travel = face;
+            travel = stage == 0 && space == 0 ? 1 : face;
             return true;
         }
 
@@ -243,7 +246,14 @@ namespace Origami.Core.Dice
                 report += "Теперь с нами " + join.Name + "!";
             }
             stage++;
-            page = tabletop ? Page.Map : Page.Fork;
+            page = tabletop ? Page.Victory : Page.Fork;
+            return true;
+        }
+
+        public bool ReturnToBoard()
+        {
+            if (!tabletop || page != Page.Victory) return false;
+            page = Page.Map;
             return true;
         }
 

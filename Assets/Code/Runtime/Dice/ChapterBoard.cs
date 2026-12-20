@@ -49,7 +49,7 @@ namespace Origami.Runtime.Dice
                 Mark(Journey.StopAt(i),point,r);
                 Add(new Rect(point.x-r,point.y-r,2*r,2*r),Cmd.Land,i);
             }
-            if (run.space<run.Gate && run.travel==0 && lean<.2f)
+            if (run.space<run.Gate && run.travel==0)
             {
                 var felt=tray.felt;
                 var centre=BoardPoint(felt.transform.TransformPoint(felt.center));
@@ -82,6 +82,7 @@ namespace Origami.Runtime.Dice
             Label(new Rect(449,34,41,58),run.coins.ToString(),22,Ink,strong);
             if (!moving)
             {
+                if (run.HasTurtlePlan) Button(new Rect(519,35,198,52),"Чертежи",Cmd.Plan,size:18);
                 Button(new Rect(735,35,162,52),closeView?"Отдалить":"Приблизить",Cmd.Look,size:18);
                 Button(new Rect(907,35,215,52),"Сложить лягушку",Cmd.Desk,size:18);
                 Button(new Rect(1132,35,149,52),"Правила",Cmd.Rules,size:18);
@@ -141,6 +142,17 @@ namespace Origami.Runtime.Dice
                 else if (run.report.Length>0) body=run.report;
                 else if (kind!=StopKind.Start) body="Можно бросать кубик и идти дальше.";
             }
+            if (run.space==0)
+            {
+                heading=rolled?"Выпало 1   ·   Первый бой":"Первый ход   ·   "+run.party[0].Name;
+                body=rolled?"Нажми на подсвеченные мечи, чтобы пройти одну клетку.":
+                    "Брось красный кубик в лотке. В первый раз выпадет единица.";
+            }
+            else if (fight && run.stage==0)
+            {
+                heading="Первый бой   ·   "+EncounterPreview()[0].Name;
+                body="Нажми «В бой». Научимся атаковать с помощью кубиков.";
+            }
             Label(new Rect(494,765,558,47),heading,26,Ink,display,left);
             Label(new Rect(494,808,558,58),body,19,Slate,strong,left);
             if (fight) Button(new Rect(1074,781,318,72),"В бой",Cmd.Enter,size:25);
@@ -159,6 +171,44 @@ namespace Origami.Runtime.Dice
                 Label(new Rect(512,116,499,33),StopNames[(int)info],21,Gold,strong,left);
                 Label(new Rect(512,147,499,48),StopNotes[(int)info],17,Cream,regular,left);
             }
+        }
+
+        Texture2D turtlePlan;
+        void PlanImage(Rect rect)
+        {
+            if (!turtlePlan) turtlePlan=Resources.Load<Texture2D>("City/TurtlePlan");
+            GUI.DrawTexture(rect,turtlePlan);
+        }
+
+        void DrawPlan()
+        {
+            Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.73f));
+            Panel(new Rect(164,29,1112,842),Cream);
+            PlanImage(new Rect(180,45,1080,720));
+            Button(new Rect(539,786,362,62),"Назад",Cmd.Plan,size:22);
+        }
+
+        void DrawVictory()
+        {
+            Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.44f));
+            Panel(new Rect(210,150,1020,600),Cream);
+            Label(new Rect(260,177,920,74),"Победа!",48,Ink,display);
+            Label(new Rect(260,249,920,37),Journey.Places[run.stage-1]+"    ·    +2 монеты",21,Red,strong);
+            Box(new Rect(268,303,904,2),Pale);
+            if (run.stage==1 && run.crowns==0 && run.HasTurtlePlan)
+            {
+                var hero=run.party[0];
+                Portrait(hero.kind,new Rect(391,322,175,127));
+                Label(new Rect(258,452,442,44),hero.Name+"   ·   Уровень "+hero.level,25,Ink,display);
+                Label(new Rect(265,505,428,64),"Новый приём «"+hero.kit[hero.kit.Count-1].Card.Name+"»\nЗдоровье восстановлено",19,Slate,strong);
+                Box(new Rect(719,340,2,225),Pale);
+                var sheet=new Rect(813,327,294,196);
+                PlanImage(sheet);
+                Add(sheet,Cmd.Plan);
+                Button(new Rect(761,540,398,51),"Новый чертёж «Черепаха»",Cmd.Plan,size:19);
+            }
+            else Label(new Rect(265,327,910,262),run.report.Trim(),24,Ink,strong);
+            Button(new Rect(497,632,446,69),"Вернуться на карту",Cmd.ReturnBoard,size:23);
         }
 
         void DrawMapRules()

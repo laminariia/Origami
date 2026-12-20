@@ -446,6 +446,33 @@ namespace Origami.PlayTests
             Assert.IsNull(Lesson());
         }
 
+        [UnityTest]
+        public IEnumerator LakeLessonsGuideTwoHighDiceAndTheNextRound()
+        {
+            var j=new Journey(4){tabletop=true,space=1};
+            Assert.IsTrue(j.Enter());
+            j.battle.dice=new[]{6,4,0,0,0,0};
+            Reset(j);
+            yield return new WaitForSecondsRealtime(1.3f);
+            string Lesson()=>(string)Call("LessonText");
+            Click("Ally");
+            Click("Die");
+            Click("Card");
+            Call("TickBattle",1f);
+            StringAssert.Contains("кубик",Lesson());
+            Click("Die",1);
+            StringAssert.DoesNotContain("сгиб",Lesson());
+            Click("Card");
+            Call("TickBattle",1f);
+            StringAssert.Contains("Завершить ход",Lesson());
+            Click("End");
+            for(int i=0;j.battle.enemy && i<20;i++) Call("TickBattle",1f);
+            Assert.IsFalse(j.battle.enemy);
+            StringAssert.Contains("Лягушку",Lesson());
+            Click("SkipTips");
+            Assert.IsNull(Lesson());
+        }
+
         [Test]
         public void NoFoldOnHighFacesOrTargetHintWithOneFoe()
         {
@@ -520,8 +547,11 @@ namespace Origami.PlayTests
             yield return SceneManager.LoadSceneAsync("PaperChapter");
             game=UnityEngine.Object.FindFirstObjectByType<ChapterGame>();
             Assert.NotNull(game);
+            if (Get<bool>("loading")) yield return WaitForTransition();
             path=Path.Combine(Application.temporaryCachePath,"trial-"+Guid.NewGuid().ToString("N")+".json");
             Set("file",new ChapterSave(path));
+            Set("portraitPath",path+".rgba");
+            Set("firstJournal",path+".journal");
             Set("quiet",true);
         }
         [TearDown]
@@ -529,6 +559,7 @@ namespace Origami.PlayTests
         {
             if (game) game.enabled=false;
             if (path==null) return;
+            if (Directory.Exists(path+".journal")) Directory.Delete(path+".journal",true);
             foreach (var suffix in new[]{"",".tmp",".bak",".rgba",".rgba.tmp",".rgba.bak",".rgba.sheet",".rgba.sheet.tmp"})
                 if (File.Exists(path+suffix)) File.Delete(path+suffix);
         }
@@ -704,6 +735,21 @@ namespace Origami.PlayTests
                 settings.backgroundBehavior=background;
                 settings.editorInputBehaviorInPlayMode=focus;
             }
+        }
+
+        [Test]
+        public void FocusLossCancelsThePlayersAimWithoutSpendingTheDie()
+        {
+            var j=Crowd();
+            Reset(j);
+            Click("Ally");
+            Click("Die",1);
+            Assert.AreEqual(1,Get<int>("die"));
+            var before=JsonUtility.ToJson(j);
+            Call("OnApplicationFocus",false);
+            Call("OnApplicationFocus",true);
+            Assert.AreEqual(-1,Get<int>("die"));
+            Assert.AreEqual(before,JsonUtility.ToJson(j));
         }
 
         [TestCase(3,0)]
@@ -1168,25 +1214,72 @@ namespace Origami.PlayTests
                 var archive=new ChapterSave(previous);
                 archive.Queue(old);
                 Set("previousFile",archive);
+                Set("previousPortraitPath",previous+".rgba");
                 Set("previousRun",old);
                 Set("run",null);
+                Assert.IsTrue(Get<bool>("title") && Get<bool>("roomVisible"));
                 Click("New");
+                Assert.IsTrue(Get<bool>("inviting"));
+                Assert.IsNull(Get<Journey>("run"));
+                Click("Desk");
+                yield return WaitForTransition();
+                var desk=Get<FrogWorkshop>("workshop");
+                Assert.IsFalse(desk.Ready);
+                Assert.AreEqual(FrogWorkshop.Lesson.Welcome,desk.Cue);
+                var area=Screen.safeArea;
+                float scale=Mathf.Min(area.width/1050f,area.height/710f);
+                float w=area.width/scale,h=area.height/scale;
+                DeskClick(desk,w-80,40);
+                yield return null;
+                Assert.AreEqual(FrogWorkshop.Lesson.Select,desk.Cue);
+                DeskClick(desk,w-100,230);
+                Assert.AreEqual(FrogWorkshop.Lesson.Fold,desk.Cue);
+                yield return new WaitForSecondsRealtime(.8f);
+                for (int i=0;i<FrogWorkshop.StepCount;i++) desk.CommitCurrentStepImmediately();
+                yield return new WaitForSecondsRealtime(.8f);
+                Assert.IsTrue(desk.Finished);
+                DeskClick(desk,w/2,h-48);
+                Assert.IsTrue(desk.Naming);
+                desk.DraftName="<>";
+                DeskClick(desk,w/2+118,h/2+94);
+                Assert.IsTrue(desk.Naming);
+                Assert.IsFalse(File.Exists(path));
+                desk.DraftName="Квакша";
+                DeskClick(desk,w/2+118,h/2+94);
                 yield return WaitForTransition();
                 var table=Get<Journey>("run");
+                Assert.AreEqual(1,Directory.GetFiles(path+".journal","*.squad.fold").Length);
+                Assert.AreEqual("Квакша",table.party[0].Name);
+                Assert.IsTrue(table.party[0].active);
+                Assert.IsTrue(Get<Texture2D>("madeFrog"));
                 Assert.IsTrue(table.tabletop);
                 Click("Title");
                 yield return null;
                 Click("Previous");
                 Assert.AreSame(old,Get<Journey>("run"));
+                Assert.IsNull(Get<Texture2D>("madeFrog"));
                 Click("Enter");
                 Assert.AreEqual(Page.Battle,old.page);
                 Click("Title");
                 Assert.AreSame(table,Get<Journey>("run"));
+                Assert.IsTrue(Get<Texture2D>("madeFrog"));
                 Assert.AreEqual(Page.Battle,new ChapterSave(previous).Load().page);
                 var first=new ChapterSave(path).Load();
                 Assert.IsTrue(first.tabletop);
                 Assert.AreEqual(Page.Map,first.page);
                 Assert.Zero(first.coins);
+                Assert.AreEqual("Квакша",first.party[0].Name);
+                Click("New");
+                Click("Yes");
+                Click("Desk");
+                yield return WaitForTransition();
+                DeskClick(Get<FrogWorkshop>("workshop"),121,39);
+                yield return WaitForTransition();
+                Assert.IsTrue(Get<bool>("inviting"));
+                Click("Title");
+                Click("Load");
+                Assert.AreSame(table,Get<Journey>("run"));
+                Assert.AreEqual("Квакша",Get<ChapterSave>("file").Load().party[0].Name);
             }
             finally
             {
@@ -1200,7 +1293,7 @@ namespace Origami.PlayTests
         {
             var j=new Journey(7){tabletop=true,stage=2,space=8,page=Page.Market,coins=3};
             Reset(j);
-            yield return WaitForTransition();
+            yield return null;
             var tray=Get<TrayRoll>("tray");
             Assert.IsFalse(tray.gameObject.activeInHierarchy);
             Assert.AreEqual("PaperChapter",SceneManager.GetActiveScene().name);
@@ -1217,11 +1310,12 @@ namespace Origami.PlayTests
         }
 
         [UnityTest]
-        public IEnumerator LakeMoveRestoresTheDiePaysOnceAndOpensTheArenaOnTheBoard()
+        public IEnumerator LakeFirstRollRestoresOneAndOpensTheArenaOnTheBoard()
         {
             var j=new Journey(9001){tabletop=true};
+            Assert.True(j.party[0].TryName("Квакша"));
             Reset(j);
-            yield return WaitForTransition();
+            yield return null;
             var tray=UnityEngine.Object.FindFirstObjectByType<TrayRoll>();
             Assert.IsTrue(tray && tray.Guided);
             Click("Throw");
@@ -1229,7 +1323,8 @@ namespace Origami.PlayTests
             Click("Throw");
             float deadline=Time.realtimeSinceStartup+30;
             while (j.travel==0 && Time.realtimeSinceStartup<deadline) yield return null;
-            Assert.That(j.travel,Is.InRange(1,6));
+            Assert.AreEqual(1,j.travel);
+            Assert.AreEqual(1,TrayRoll.UpwardFace(tray.die.rotation));
             Assert.AreEqual(0,tray.Space);
             var held=Get<ChapterSave>("file").Load();
             Assert.AreEqual(j.travel,held.travel);
@@ -1240,15 +1335,10 @@ namespace Origami.PlayTests
             Click("Land",1);
             while (held.space!=1 && Time.realtimeSinceStartup<deadline) yield return null;
             Assert.AreEqual(1,tray.Space);
-            Assert.AreEqual(1,held.coins);
+            Assert.Zero(held.coins);
             Click("Land",1);
             Assert.IsFalse(tray.Busy);
-            Assert.AreEqual(1,Get<ChapterSave>("file").Load().coins);
-            Assert.IsTrue(held.RollTravel(6));
-            Reset(held);
-            Click("Land",3);
-            while (held.space!=3 && Time.realtimeSinceStartup<deadline) yield return null;
-            Assert.AreEqual(3,tray.Space);
+            Assert.IsFalse(held.RollTravel(6));
             Assert.AreEqual(0,held.travel);
             Click("Enter");
             yield return new WaitForSecondsRealtime(1.6f);
@@ -1261,6 +1351,26 @@ namespace Origami.PlayTests
             Assert.AreEqual(1,Camera.allCamerasCount);
             Assert.IsTrue(SceneManager.GetSceneByName("AstraFirstPerson").isLoaded);
             Assert.AreEqual(Page.Battle,Get<ChapterSave>("file").Load().page);
+            StringAssert.Contains("Квакша",(string)Call("LessonText"));
+            held.battle.foes[0].hp=0;
+            Call("TickBattle",1f);
+            yield return null;
+            Assert.AreEqual(Page.Victory,held.page);
+            Assert.AreEqual(2,held.party[0].level);
+            Click("Level");
+            yield return null;
+            Assert.IsTrue(stage.gameObject.activeInHierarchy);
+            Click("Plan");
+            Assert.IsTrue(Get<bool>("planOpen"));
+            Call("Back");
+            Assert.IsFalse(Get<bool>("planOpen"));
+            Assert.AreEqual(Page.Victory,Get<ChapterSave>("file").Load().page);
+            Click("ReturnBoard");
+            yield return new WaitForSecondsRealtime(.9f);
+            Assert.AreEqual(Page.Map,held.page);
+            Assert.AreEqual(1,tray.Space);
+            Assert.IsFalse(stage.gameObject.activeInHierarchy);
+            Assert.IsTrue(held.HasTurtlePlan);
         }
 
         [UnityTest]
@@ -1268,7 +1378,7 @@ namespace Origami.PlayTests
         {
             var j=new Journey(1){tabletop=true,stage=1,space=4,page=Page.Upgrade};
             Reset(j);
-            yield return WaitForTransition();
+            yield return null;
             Click("Pack");
             Assert.AreEqual(Page.Map,j.page);
             Assert.IsTrue(j.RollTravel(4));

@@ -9,7 +9,7 @@ namespace Origami.Runtime.Dice
     public sealed partial class ChapterGame
     {
         enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules,
+            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, ReturnBoard,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
             Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
         readonly struct Spot
@@ -174,6 +174,8 @@ namespace Origami.Runtime.Dice
             if (workshop || TableMoving) return;
             padSpot=-1;
             if (settings) settings=false;
+            else if (planOpen) planOpen=false;
+            else if (inviting) inviting=false;
             else if (mapRules) mapRules=false;
             else if (manual) manual=false;
             else if (pause || confirm) { pause=confirm=false; }
@@ -203,9 +205,14 @@ namespace Origami.Runtime.Dice
             {
                 case Cmd.New:
                     if (run!=null && run.page!=Page.Lost && run.page!=Page.Won) confirm=true;
-                    else NewGame();
+                    else inviting=true;
                     break;
-                case Cmd.Yes: NewGame(); break;
+                case Cmd.Yes: confirm=false; inviting=true; break;
+                case Cmd.Plan: if (run.HasTurtlePlan) planOpen=!planOpen; break;
+                case Cmd.ReturnBoard:
+                    changed=run.ReturnToBoard();
+                    if (changed) Sound(Cue.Fold);
+                    break;
                 case Cmd.Desk: StartCoroutine(VisitDesk()); break;
                 case Cmd.Load: Resume(); break;
                 case Cmd.Previous:
@@ -239,7 +246,9 @@ namespace Origami.Runtime.Dice
                     break;
                 case Cmd.Title:
                     title=true;
-                    pause=wardrobe=manual=mapRules=false;
+                    pause=wardrobe=manual=mapRules=planOpen=inviting=false;
+                    lean=unfolded=0;
+                    closeView=false;
                     if (playingPrevious) SwitchJournal();
                     break;
                 case Cmd.Quit: Application.Quit(); break;

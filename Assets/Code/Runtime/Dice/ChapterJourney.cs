@@ -8,31 +8,39 @@ namespace Origami.Runtime.Dice
     {
         void DrawTitle()
         {
-            Panel(new Rect(96,216,604,508),Cream);
-            Label(new Rect(136,244,240,40),"Origami",21,Red,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(420,244,240,40),"Ветер с озера",19,Slate,strong,TextAnchor.MiddleRight);
-            Box(new Rect(136,296,524,2),Pale);
-            Label(new Rect(136,312,524,80),"Бумажный город",54,Ink,display,TextAnchor.MiddleLeft);
-            Label(new Rect(136,396,524,72),"«Мам, смотри, целый город!\nМожно оставить его на краешке стола?»",23,Ink,regular,TextAnchor.MiddleLeft);
-            if (run==null)
+            if (inviting)
             {
-                Button(new Rect(136,492,524,64),"Сесть за стол",Cmd.New,size:24);
-                Button(new Rect(136,572,524,52),"Сложить лягушку",Cmd.Desk);
+                Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.38f));
+                Panel(new Rect(313,215,814,470),Cream);
+                Label(new Rect(360,248,720,70),"Первое оригами",46,Ink,display);
+                Portrait(Kind.Frog,new Rect(361,340,248,180));
+                Label(new Rect(642,342,424,166),
+                    "Сложи лягушку по подсказкам в мастерской. Дай ей имя и возьми в отряд. Вместе вы отправитесь в Бумажный город.",24,Ink,regular,TextAnchor.MiddleLeft);
+                Button(new Rect(600,565,472,68),"Сложить лягушку",Cmd.Desk,size:23);
+                Button(new Rect(368,565,210,68),"В меню",Cmd.Title,size:20);
+                return;
             }
-            else
+
+            bool saved=run!=null;
+            float bottom=saved?361:296;
+            var paper=new Rect(46,45,502,bottom+24);
+            Panel(paper,Cream);
+            Fibres(paper);
+            Label(new Rect(82,68,205,40),"Origami",24,Red,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(282,68,230,40),"Ветер с озера",19,Slate,strong,TextAnchor.MiddleRight);
+            Box(new Rect(82,117,430,2),Pale);
+            Label(new Rect(82,128,430,73),"Бумажный город",40,Ink,display,TextAnchor.MiddleLeft);
+            Button(new Rect(82,216,430,62),"Зайти в игру",saved?Cmd.Load:Cmd.New,size:24);
+            if (saved)
             {
-                Button(new Rect(136,492,524,64),"Продолжить  ·  "+Journey.Places[run.stage],Cmd.Load,size:22);
-                Button(new Rect(136,572,212,52),"Новая игра",Cmd.New);
-                Button(new Rect(360,572,300,52),"Сложить лягушку",Cmd.Desk,active:run.page==Page.Map);
+                Label(new Rect(82,288,238,53),Journey.Places[run.stage],19,Slate,strong,TextAnchor.MiddleLeft);
+                Button(new Rect(328,290,184,49),"Новая игра",Cmd.New,size:18);
             }
-            Button(new Rect(136,640,172,48),"Как играть",Cmd.Manual,size:18);
-            Button(new Rect(320,640,200,48),"Настройки",Cmd.Settings,size:18);
-            Button(new Rect(532,640,128,48),"Выход",Cmd.Quit,size:18);
+            Button(new Rect(82,bottom,144,47),"Как играть",Cmd.Manual,size:17);
+            Button(new Rect(236,bottom,152,47),"Настройки",Cmd.Settings,size:17);
+            Button(new Rect(398,bottom,114,47),"Выход",Cmd.Quit,size:17);
             if (previousRun!=null)
-                Button(new Rect(96,744,604,52),"Прежняя глава  ·  "+Journey.Places[previousRun.stage],Cmd.Previous,size:19);
-            Portrait(Kind.Paper,new Rect(820,211,401,477));
-            Portrait(Kind.Frog,new Rect(719,522,279,240));
-            Portrait(Kind.Crane,new Rect(1120,377,244,217));
+                Button(new Rect(46,bottom+87,502,52),"Прежняя глава  ·  "+Journey.Places[previousRun.stage],Cmd.Previous,size:19);
         }
 
         void Top(string name)
@@ -275,7 +283,7 @@ namespace Origami.Runtime.Dice
             Label(new Rect(474,234,492,79),confirm?"Новый путь?":"Пауза",41,Ink,display);
             if (confirm)
             {
-                Label(new Rect(492,325,456,119),"Если начнёшь заново, прежнее сохранение исчезнет.",23,Ink);
+                Label(new Rect(492,325,456,119),"Прежняя игра будет заменена, когда первая фигурка войдёт в отряд.",23,Ink);
                 Button(new Rect(516,469,408,60),"Начать заново",Cmd.Yes);
                 Button(new Rect(516,552,408,60),"Отмена",Cmd.Close);
             }

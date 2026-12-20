@@ -49,11 +49,11 @@ namespace Origami.Runtime.Sunroom
             if (!Guided && !Busy) StartCoroutine(Throw(autoWalk: true));
         }
 
-        public bool ThrowDie(int? tossSeed=null)
+        public bool ThrowDie(int? tossSeed=null, bool tutorial=false)
         {
             if (!Guided || Busy || !isActiveAndEnabled) return false;
             if (tossSeed.HasValue) random=new System.Random(tossSeed.Value);
-            StartCoroutine(Throw(autoWalk: false));
+            StartCoroutine(tutorial ? FirstThrow() : Throw(autoWalk: false));
             return true;
         }
 
@@ -86,6 +86,34 @@ namespace Origami.Runtime.Sunroom
         }
 
         float Range(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
+
+        // The tutorial promises exactly one step. All later rolls use free rigid-body motion.
+        IEnumerator FirstThrow()
+        {
+            Busy = true;
+            LastRoll = 0;
+            die.isKinematic = true;
+            var from = die.position;
+            var turn = die.rotation;
+            var face = Quaternion.Euler(0, 20, 0);
+            var fixedStep = new WaitForFixedUpdate();
+            for (float duration = .32f; duration > .04f; duration *= .42f)
+            {
+                for (float t = 0; t < duration; t += Time.fixedDeltaTime)
+                {
+                    float u = t / duration;
+                    die.position = Vector3.Lerp(from, start, u) + Vector3.up * (4.905f * t * (duration-t));
+                    die.rotation = Quaternion.Slerp(turn,face,u);
+                    if (duration > .2f) die.rotation *= Quaternion.Euler(360*u,0,0);
+                    yield return fixedStep;
+                }
+                die.position = from = start;
+                die.rotation = turn = face;
+                yield return fixedStep;
+            }
+            LastRoll = UpwardFace(die.rotation);
+            Busy = false;
+        }
 
         IEnumerator Throw(bool autoWalk)
         {

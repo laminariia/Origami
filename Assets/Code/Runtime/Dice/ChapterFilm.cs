@@ -125,7 +125,7 @@ namespace Origami.Runtime.Dice
             AudioRenderer.Start();
             try
             {
-                while(recording && filmFrame<900)
+                while(recording && filmFrame<2700)
                 {
                     yield return end;
                     if(checkingDice!=null)
@@ -144,7 +144,7 @@ namespace Origami.Runtime.Dice
                     sound.Write(bytes,0,bytes.Length);
                     filmFrame++;
                 }
-                if(recording) throw new InvalidOperationException("The city recording exceeded 30 seconds");
+                if(recording) throw new InvalidOperationException("The city recording exceeded 90 seconds");
                 Debug.Log($"FILM frames={filmFrame} size={tex.width}x{tex.height} channels={channels} hz={AudioSettings.outputSampleRate}");
             }
             finally
@@ -529,6 +529,25 @@ namespace Origami.Runtime.Dice
                 }
                 try
                 {
+                    run=new Journey(608){tabletop=true};
+                    Resume();
+                    yield return new WaitUntil(()=>!loading);
+                    yield return FilmWait(8);
+                    foreach(var space in tray.spaces)
+                        if(BoardPoint(space.position).y>744)
+                            throw new InvalidOperationException("Stop under the action bar "+space.name);
+                    yield return Choose(Cmd.Throw,0,Key.Space);
+                    yield return new WaitUntil(()=>!TableMoving);
+                    yield return FilmWait(14);
+                    if(run.travel!=1) throw new InvalidOperationException(device+" roll");
+                    yield return Choose(Cmd.Land,1,Key.Space);
+                    yield return new WaitUntil(()=>!TableMoving);
+                    yield return FilmWait(14);
+                    if(run.space!=1) throw new InvalidOperationException(device+" move");
+                    yield return Choose(Cmd.Enter,0,Key.Space);
+                    yield return new WaitUntil(()=>!TableMoving);
+                    if(!InFight) throw new InvalidOperationException(device+" enter");
+                    Debug.Log("CITY "+device+" roll/move/enter OK");
                     run=ExampleFight();
                     Resume();
                     padSpot=-1;
@@ -547,6 +566,10 @@ namespace Origami.Runtime.Dice
                     yield return Shot(device+"-cut");
                     if(!Field.dice.SequenceEqual(new[]{2,3,3,5,2,0})) throw new InvalidOperationException(device+" split");
                     yield return Choose(Cmd.Die,1,Key.Digit2);
+                    // A second Unity window can take focus during a scripted button sequence.
+                    OnApplicationFocus(false);
+                    OnApplicationFocus(true);
+                    if(die!=1) throw new InvalidOperationException(device+" lost scripted die on focus change");
                     yield return Choose(Cmd.Card,0,Key.A);
                     yield return FilmWait(7);
                     yield return Shot(device+"-strike");
@@ -571,16 +594,144 @@ namespace Origami.Runtime.Dice
             Time.captureFramerate=0;
         }
 
+        IEnumerator OpeningGame()
+        {
+            yield return FilmWait(30);
+            yield return Shot("lake-menu");
+            yield return ClickAt(Cmd.New);
+            yield return FilmWait(38);
+            yield return Shot("lake-invitation");
+            yield return ClickAt(Cmd.Desk);
+            yield return new WaitUntil(()=>!loading);
+            yield return FilmWait(35);
+            if(!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Welcome)
+                throw new InvalidOperationException("Workshop welcome");
+            yield return Shot("lake-workshop");
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            float w=area.width/scale,h=area.height/scale;
+            IEnumerator DeskButton(float x,float y)
+            {
+                var point=MousePoint(new Vector2(area.xMin+x*scale,area.yMax-y*scale));
+                yield return Glide(point,11);
+                yield return Glide(point,3,true);
+                yield return Glide(point,2);
+                yield return FilmWait(10);
+            }
+            yield return DeskButton(80,40);
+            yield return Shot("lake-templates");
+            yield return DeskButton(100,230);
+            if (!workshop.Ready) throw new InvalidOperationException("Choose the frog");
+            for(int step=0;step<FirstPlayable.FrogWorkshop.StepCount;step++)
+            {
+                for(int n=0;n<100 && !workshop.CanAdjustView;n++) yield return null;
+                if(!workshop.TryGetFoldGuide(Screen.width,Screen.height,out var guide))
+                    throw new InvalidOperationException("No guide for fold "+step);
+                var from=(guide.Start-Margin)/Scale;
+                var to=(guide.Target-Margin)/Scale;
+                yield return Glide(from,step==0?18:5);
+                if(step==0 || step==14) yield return Shot("lake-fold-"+step);
+                yield return Glide(from,2,true);
+                yield return Glide(to,step<2?14:7,true);
+                yield return Glide(to,2);
+                for(int n=0;n<50 && workshop.StepIndex==step;n++) yield return null;
+                if(workshop.StepIndex!=step+1) throw new InvalidOperationException("Missed fold "+step);
+            }
+            yield return FilmWait(60);
+            if(!workshop.Finished || workshop.ContextNote==null || !workshop.ContextNote.Contains("имя"))
+                throw new InvalidOperationException("Missing name prompt after the last fold");
+            yield return Shot("lake-folded");
+            yield return DeskButton(w/2,h-48);
+            if (!workshop.Naming) throw new InvalidOperationException("Name dialog");
+            const string hero="Квакша";
+            for(int i=1;i<=hero.Length;i++)
+            {
+                workshop.DraftName=hero.Substring(0,i);
+                yield return FilmWait(4);
+            }
+            yield return Shot("lake-name");
+            yield return DeskButton(w/2-118,h/2+94);
+            yield return new WaitUntil(()=>!loading);
+            if(workshop || !AtLake || run.party[0].Name!=hero || !madeFrog || !File.Exists(FoldPath) ||
+                file.Load()?.party[0].Name!=hero || Directory.GetFiles(firstJournal,"*.squad.fold").Length!=1)
+                throw new InvalidOperationException("Named frog not saved");
+            yield return FilmWait(36);
+            yield return Shot("lake-first-turn");
+            yield return ClickAt(Cmd.Throw);
+            yield return new WaitUntil(()=>!TableMoving);
+            yield return FilmWait(30);
+            if(run.travel!=1 || tray.LastRoll!=1) throw new InvalidOperationException("First throw");
+            yield return Shot("lake-one");
+            yield return ClickAt(Cmd.Land,1);
+            yield return new WaitUntil(()=>!TableMoving);
+            yield return FilmWait(29);
+            yield return Shot("lake-gate");
+            yield return ClickAt(Cmd.Enter);
+            yield return FilmWait(11);
+            yield return Shot("lake-unfold");
+            yield return new WaitUntil(()=>!TableMoving);
+            yield return FilmWait(39);
+            if(pressFrog==null || Field.heroes[0].Name!=hero) throw new InvalidOperationException("Folded fighter");
+            yield return Shot("lake-tutorial");
+            int commands=0;
+            while(InFight)
+            {
+                if (Field.enemy || Field.Done || impact>0 || !DeckVisible && focus>=0)
+                { yield return null; continue; }
+                if(++commands>25 || string.IsNullOrEmpty(LessonText()))
+                    throw new InvalidOperationException("Missing combat hint "+commands);
+                var action=suggested;
+                // Turn changes clear the old hit map. Wait for the new hand to be painted.
+                yield return new WaitForEndOfFrame();
+                if(!spots.Exists(s=>s.cmd==action.cmd && s.id==action.id))
+                    throw new InvalidOperationException("No control for hint "+action.cmd+"/"+action.id);
+                yield return ClickAt(action.cmd,action.id);
+                yield return FilmWait(11);
+                if(commands==2)
+                {
+                    yield return Glide(pointer+new Vector2(49,-59),6);
+                    yield return Shot("lake-attack");
+                }
+            }
+            if(!ShowingLevel || !Awarded || run.party[0].level!=2 || run.coins!=2 || !run.HasTurtlePlan)
+                throw new InvalidOperationException("First rewards");
+            yield return FilmWait(48);
+            yield return Shot("lake-level");
+            yield return ClickAt(Cmd.Level);
+            yield return FilmWait(33);
+            yield return Shot("lake-reward");
+            yield return ClickAt(Cmd.Plan);
+            yield return FilmWait(44);
+            yield return Shot("lake-blueprint");
+            yield return ClickAt(Cmd.Plan);
+            yield return ClickAt(Cmd.ReturnBoard);
+            yield return new WaitUntil(()=>!TableMoving);
+            yield return FilmWait(40);
+            var saved=file.Load();
+            if(saved.page!=Page.Map || saved.space!=1 || !saved.HasTurtlePlan || saved.party[0].Name!=hero ||
+                saved.party[0].level!=2 || tray.Space!=1) throw new InvalidOperationException("Board after reward");
+            yield return Shot("lake-back");
+            Debug.Log($"PROBE first game complete, folded {FirstPlayable.FrogWorkshop.StepCount}, commands={commands}, named, level 2, plan, map");
+        }
+
         IEnumerator RecordEpisode()
         {
             quiet=false;
             InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
             filmMouse=InputSystem.AddDevice<Mouse>();
             pointer=new Vector2(625,718);
-            recording=true;
-            var capture=StartCoroutine(WriteFrames());
             var args=Environment.GetCommandLineArgs();
-            if(Array.IndexOf(args,"-lakeFilm")>=0) yield return FirstSteps(true);
+            bool opening=Array.IndexOf(args,"-lakeIntro")>=0;
+            if(opening)
+            {
+                firstJournal=Path.Combine(ProofPath,"Journal-"+Guid.NewGuid().ToString("N"));
+                yield return LoadRoom();
+            }
+            recording=Array.IndexOf(args,"-stills")<0;
+            var capture=recording?StartCoroutine(WriteFrames()):null;
+            if(!recording) Time.captureFramerate=30;
+            if(opening) yield return OpeningGame();
+            else if(Array.IndexOf(args,"-lakeFilm")>=0) yield return FirstSteps(true);
             else if(Array.IndexOf(args,"-cityLearn")>=0) yield return FirstSteps();
             else if(Array.IndexOf(args,"-cityFold")>=0)
             {
@@ -593,7 +744,8 @@ namespace Origami.Runtime.Dice
             else if(Array.IndexOf(args,"-cityEffects")>=0) yield return ResponseEpisode();
             else yield return Episode();
             recording=false;
-            yield return capture;
+            if(capture!=null) yield return capture;
+            Time.captureFramerate=0;
             InputSystem.RemoveDevice(filmMouse);
         }
     }

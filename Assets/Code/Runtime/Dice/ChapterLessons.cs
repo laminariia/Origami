@@ -29,23 +29,25 @@ namespace Origami.Runtime.Dice
         {
             var b=Field;
             suggested=default;
-            if(b==null || b.enemy || b.Done || b.Left==0 || inspecting>=0 || pending>=0 ||
+            if(b==null || b.enemy || b.Done || inspecting>=0 || pending>=0 ||
                held>=0 || (run.lessons&SkipGuidance)!=0) return null;
             string Point(Cmd cmd,int id,string text)
             {
                 suggested=new Spot(default,cmd,id);
                 return text;
             }
+            if (b.Left==0) return AtLake && run.stage==0 ? Point(Cmd.End,0,"Кубики закончились. Нажми «Завершить ход»") : null;
             int d=Dragging?pressed.id:die;
             if(splitResult>=0 && d<0 && b.dice[splitResult]>0 && birth[splitResult]<.79f)
                 return Point(Cmd.Die,splitResult,"Возьми новый кубик "+b.dice[splitResult]+" под картами");
             if(impact>0) return null;
             if((run.lessons&TriedAim)==0 && b.Living(b.foes)>1 && b.priority<0 && d<0)
                 return Point(Cmd.Foe,b.DefaultTarget,"Выбери врага, чтобы поставить прицел");
-            bool first=run.stage==0 && (run.lessons&TriedHop)==0;
+            bool first=run.stage==0 && (AtLake || (run.lessons&TriedHop)==0);
             if(focus<0)
             {
-                if(first && b.heroes[0].kind==Kind.Frog && b.heroes[0].kit.Exists(p=>p.id==Item.Hop && p.slot>=0)) return Point(Cmd.Ally,0,"Выбери Лягушку");
+                if(first && b.heroes[0].kind==Kind.Frog && b.heroes[0].kit.Exists(p=>p.id==Item.Hop && p.slot>=0)) return Point(Cmd.Ally,0,
+                    string.IsNullOrEmpty(b.heroes[0].nickname)?"Выбери Лягушку":"Выбери фигурку «"+b.heroes[0].Name+"»");
                 return null;
             }
             var actor=b.heroes[focus];

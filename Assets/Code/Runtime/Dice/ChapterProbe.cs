@@ -153,7 +153,7 @@ namespace Origami.Runtime.Dice
                 yield return new WaitUntil(()=>!loading && !TableMoving);
                 LakeCheckpoint("roll");
                 if(run.travel==0) throw new InvalidOperationException("No travel roll");
-                if(run.space==0 || run.space==3) yield return Shot("lake-choices-"+run.space);
+                if(run.space==0 || run.space==1) yield return Shot("lake-choices-"+run.space);
                 bool wounded=run.party.Any(f=>f.hp<f.max);
                 // Save the brake for a rest just before the fight, once it comes into reach.
                 bool saveBrake=wounded && run.Reach<run.Gate-1 && Journey.StopAt(run.Gate-1)==StopKind.Rest;
@@ -268,8 +268,20 @@ namespace Origami.Runtime.Dice
                 if (stage==Journey.Last) break;
                 if(lake)
                 {
-                    if(run.page!=Page.Map || run.stage!=stage+1 || run.braked)
+                    if(run.page!=Page.Victory || run.stage!=stage+1 || run.braked)
                         throw new InvalidOperationException("Lake victory "+stage);
+                    if(stage==0)
+                    {
+                        if(run.coins!=2 || run.party[0].level!=2 || !run.HasTurtlePlan)
+                            throw new InvalidOperationException("First reward");
+                        yield return Shot("lake-victory");
+                        yield return Send(Cmd.Plan);
+                        yield return Shot("lake-plan");
+                        yield return Send(Cmd.Plan);
+                    }
+                    yield return Send(Cmd.ReturnBoard);
+                    if(run.page!=Page.Map) throw new InvalidOperationException("Lake return "+stage);
+                    LakeCheckpoint("victory");
                     yield return new WaitUntil(()=>!loading && !TableMoving);
                     continue;
                 }

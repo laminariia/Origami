@@ -40,23 +40,24 @@ namespace Origami.Runtime.FirstPlayable
         public Texture2D Portrait=>portraitTexture;
         public static string NotebookFolder=>Path.Combine(Application.persistentDataPath,
             Application.isBatchMode?"TestJournal": "Journal");
-#if UNITY_EDITOR
         string journalTestPath;
+#if UNITY_EDITOR
         public string JournalTestPath
         {
             get=>journalTestPath;
             set {journalTestPath=value; RestoreAward();}
         }
-        string JournalPath=>JournalTestPath??DefaultPath;
-#else
-        string JournalPath=>DefaultPath;
 #endif
+        string JournalPath=>journalTestPath??DefaultPath;
         string DefaultPath=>previewVisit?Path.Combine(Application.temporaryCachePath,"PreviewJournal"):NotebookFolder;
 
         bool CanSave=>Finished&&CanAdjustView&&!journal&&!naming;
         bool naming,submitting,selectName;
         int nextNumber;
         string originalName,editedName;
+        SavedOrigami firstPiece;
+        public string FirstHeroName=>firstPiece?.InSquad==true?firstPiece.Name:null;
+        bool ValidHeroName=>!string.IsNullOrWhiteSpace(editedName)&&Origami.Core.Dice.Figure.ValidName(editedName.Trim(' '));
         public bool Naming=>naming;
         public string DraftName
         {
@@ -70,6 +71,7 @@ namespace Origami.Runtime.FirstPlayable
         void OpenNotebook(bool save)
         {
             if(ClaimOpen||naming||journal||(save&&!CanSave))return;
+            if(firstPiece!=null){RetryChapterReturn();return;}
             StopMotion();
             if(tool!=Tool.Fold)ReturnTool();
             try
@@ -79,7 +81,7 @@ namespace Origami.Runtime.FirstPlayable
                 if(save)
                 {
                     nextNumber=entries.Count==0?1:checked(entries[0].Number+1);
-                    originalName=editedName=SavedOrigami.DefaultName(nextNumber);
+                    originalName=editedName=firstOrigami?active.Title:SavedOrigami.DefaultName(nextNumber);
                     saveFailed=false;
                     saveReminder=false;
                     naming=selectName=true;
@@ -97,24 +99,33 @@ namespace Origami.Runtime.FirstPlayable
         void SubmitName(bool useDefault)
         {
             if(!naming||submitting)return;
+            if(firstOrigami&&useDefault){CloseNaming();return;}
+            if(firstOrigami&&!ValidHeroName){focus=NameBox;Sound(Fx.Reject);return;}
             submitting=true;
             try
             {
                 var front=faceFront.GetVector("_Stamp");
                 var back=faceBack.GetVector("_Stamp");
                 var axes=(front.z>0?faceFront:faceBack).GetVector("_Axes");
-                bool eligible=visitComplete&&!AwardUnlocked;
+                bool eligible=!firstOrigami&&visitComplete&&!AwardUnlocked;
                 var piece=SavedOrigami.Save(JournalPath,nextNumber,active.Id,ink,front,back,axes,
                     Photograph(),useDefault?originalName:editedName,eligible?FirstOrigamiId:null);
-                naming=selectName=false;
-                GUIUtility.keyboardControl=0;
+                CloseNaming();
                 noticeUntil=0;
                 entries.Insert(0,piece);
-                if(eligible)ShowAward(piece.Name);
+                if(firstOrigami){firstPiece=piece;LeaveWorkshop();}
+                else if(eligible)ShowAward(piece.Name);
                 else ShowEntries(true);
             }
             catch(Exception e){JournalError(e);}
             finally{submitting=false;}
+        }
+
+        void CloseNaming()
+        {
+            naming=selectName=false;
+            GUIUtility.keyboardControl=0;
+            focus=SaveButton;
         }
 
         void ShowEntries(bool saved)
@@ -150,12 +161,7 @@ namespace Origami.Runtime.FirstPlayable
             if(AcceptName.Contains(point))SubmitName(false);
             else if(CancelName.Contains(point))SubmitName(true);
             else if(NameBox.Contains(point))focus=NameBox;
-            else if(saveFailed&&ReturnToDesk.Contains(point))
-            {
-                naming=false;
-                GUIUtility.keyboardControl=0;
-                focus=SaveButton;
-            }
+            else if(saveFailed&&ReturnToDesk.Contains(point))CloseNaming();
         }
 
         // Render just the workbench, at a repeatable framing, before drawing any IMGUI.
@@ -403,8 +409,11 @@ namespace Origami.Runtime.FirstPlayable
         internal Action ReturnToChapter;
         internal string ChapterDestination;
         float leaveDeadline;
+        bool TakeOnExit=>Finished&&(!firstOrigami||firstPiece!=null);
         string LeaveLabel => ReturnToChapter==null ? "Выйти из мастерской" :
-            Finished ? "Взять в отряд" : Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
+            TakeOnExit ? (firstOrigami ? FirstAction : "Взять в отряд") :
+            Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
+        string FirstAction=>firstPiece==null?"Дать имя":"Повторить";
 
         internal void RetryChapterReturn()
         {
@@ -416,7 +425,14 @@ namespace Origami.Runtime.FirstPlayable
         void LeaveWorkshop()
         {
             if(leaving)return;
-            if(ReturnToChapter!=null && started && !Finished && Time.unscaledTime>=leaveDeadline)
+            if(firstOrigami&&TakeOnExit)
+            {
+                // Retry a failed squad move or chapter portrait without saving another copy.
+                try {if(!firstPiece.InSquad)firstPiece.ToggleSquad();}
+                catch(IOException e){JournalError(e);return;}
+                catch(UnauthorizedAccessException e){JournalError(e);return;}
+            }
+            if(ReturnToChapter!=null && started && !TakeOnExit && Time.unscaledTime>=leaveDeadline)
             {
                 notice="Несохранённые сгибы пропадут. Нажми ещё раз для выхода.";
                 leaveDeadline=noticeUntil=Time.unscaledTime+3;

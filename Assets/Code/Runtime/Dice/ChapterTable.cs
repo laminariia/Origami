@@ -19,10 +19,11 @@ namespace Origami.Runtime.Dice
         int destination;
 
         bool AtLake => !title && run?.tabletop==true;
-        bool Unfolding => AtLake && (InFight ? unfolded<1 : unfolded>0);
+        bool Awarded => AtLake && run.page==Page.Victory;
+        bool Unfolding => AtLake && (InFight ? unfolded<1 : !Awarded && unfolded>0);
         bool TableMoving => moving || Unfolding;
         bool ChoosingStop => AtLake && roomVisible && tray.isActiveAndEnabled && run.page==Page.Map && !ShowingLevel && !ShowingShop &&
-            !wardrobe && !pause && !manual && !settings && !mapRules && !TableMoving;
+            !wardrobe && !pause && !manual && !settings && !mapRules && !planOpen && !TableMoving;
         Transform Route => tray.spaces[0].parent;
 
         void SitDown()
@@ -59,6 +60,7 @@ namespace Origami.Runtime.Dice
 
         void RestorePiece()
         {
+            if (!AtLake) { tray.PlaceAt(0); return; }
             tray.PlaceAt(run.space);
             if (run.travel>0) tray.ShowFace(run.travel);
             destination=run.Reach;
@@ -79,8 +81,8 @@ namespace Origami.Runtime.Dice
         void ThrowAtTable()
         {
             if (!ChoosingStop || run.travel!=0 || run.space==run.Gate) return;
-            // Each stop gets a different impulse. Only the physical top face determines the move.
-            if (!tray.ThrowDie(Battle.Roll(run.seed,run.crowns,false,run.space,int.MaxValue))) return;
+            int toss=Battle.Roll(run.seed,run.crowns,false,run.space,int.MaxValue);
+            if (!tray.ThrowDie(toss, tutorial:run.space==0)) return;
             closeView=false;
             Sound(Cue.Roll);
             StartCoroutine(FinishTravel(true));
@@ -226,7 +228,7 @@ namespace Origami.Runtime.Dice
             close.m12=-128*Scale/Screen.height;
             var seated=seat.projectionMatrix;
             // Keep the near edge of the printed route above the hand of cards.
-            seated.m12-=148*Scale/Screen.height;
+            if (!title) seated.m12-=(148*Scale+2*Margin.y)/Screen.height;
             lens.projectionMatrix=MixView(seated,close,t);
         }
 

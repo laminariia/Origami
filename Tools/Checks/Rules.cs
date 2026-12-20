@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Runtime.Serialization.Json;
 using Origami.Core.Dice;
 
 static class Rules
@@ -64,30 +66,48 @@ static class Rules
     static void TableRoute()
     {
         Assert(string.Join(" ",Enumerable.Range(0,35).Select(Journey.StopAt))==
-            "Start Coin Find Fight Press Rest Letter Fight Market Wind Rest Fight Press Letter Market Rest Fight "+
+            "Start Fight Find Coin Press Rest Letter Fight Market Wind Rest Fight Press Letter Market Rest Fight "+
             "Find Coin Rest Fight Market Press Wind Rest Fight Find Market Press Fight Letter Press Market Rest Crown",
             "lake board order");
+        Assert((int)Page.Won==9 && (int)Page.Victory==10,"saved page numbers");
+        var frog=new Figure(Kind.Frog);
+        Assert(Figure.ValidName(null) && Figure.ValidName("") && frog.Name==Book.Names[0] &&
+            !frog.TryName(null) && !frog.TryName(""),"optional nickname");
+        Assert(frog.TryName("  Ёж-Я 42 ёABC  ") && frog.Name=="Ёж-Я 42 ёABC" &&
+            frog.Copy().nickname==frog.Name && Figure.ValidName(frog.nickname),"trimmed twelve-character name");
+        foreach(string value in new[]{" ","---","-4 9","<b>Я</b>","a\n","\tB","A\rC","Я_1","Я😀","δ","13букв1234567"})
+            Assert(!Figure.ValidName(value) && !frog.TryName(value) && frog.Name=="Ёж-Я 42 ёABC","invalid name "+value);
+        Assert(!Figure.ValidName(" Ё") && !Figure.ValidName("я ") && frog.TryName("Я"),"normalized name");
+        for(int i=1;i<Book.Health.Length;i++)
+            Assert(!new Figure((Kind)i).TryName("Ква"),"only frog can be named "+i);
+        for(int face=1;face<=6;face++)
+        {
+            var start=new Journey(49){tabletop=true};
+            Assert(start.RollTravel(face) && start.travel==1 && start.Reach==1 && start.ValidTable() &&
+                !start.RollTravel(1) && !start.Land(2) && !start.CanLand(0) && start.Land(1) &&
+                !start.braked && !start.RollTravel(1),"first roll "+face);
+            Assert(new Journey(49){tabletop=true,travel=face}.ValidTable()==(face==1),"saved first roll "+face);
+        }
         var old=new Journey(49);
         var j=new Journey(49){tabletop=true};
         Assert(old.ValidTable() && !old.RollTravel(1) && !old.Land(1) && old.Enter(),"legacy route");
         Assert(j.ValidTable() && !j.Enter() && !j.RollTravel(0) && !j.RollTravel(7) && !j.Land(1),"need a die");
-        Assert(j.RollTravel(6) && !j.RollTravel(1) && j.travel==6 && j.Reach==3 && j.ValidTable() &&
-            !j.CanLand(0) && !j.Land(4) && j.CanLand(2) && j.Land(1),"brake before first fight");
-        Assert(j.coins==1 && j.braked && j.travel==0 && !j.Land(1) && j.RollTravel(4) &&
-            !j.Land(2) && j.Land(3) && !j.RollTravel(1) && j.Enter(),"one brake per leg");
+        Assert(!j.HasTurtlePlan && j.RollTravel(6) && j.Land(1) && j.Enter(),"fight before any rewards");
         Assert(j.ValidTable() && !j.RollTravel(2) && !j.Enter() && Sim.State(j.battle)==Sim.State(old.battle),
             "travel leaves battle RNG alone");
         j.battle.heroes[0].hp=0;
-        Assert(j.Finish() && j.page==Page.Lost && j.ValidTable() && j.coins==1 &&
-            !j.Finish() && !j.RollTravel(1),"lost on table");
+        Assert(j.Finish() && j.page==Page.Lost && j.ValidTable() && j.coins==0 &&
+            !j.HasTurtlePlan && !j.Finish() && !j.RollTravel(1) && !j.ReturnToBoard(),"lost on table");
 
         j=new Journey(9001){tabletop=true};
-        Assert(j.RollTravel(2) && j.Land(2) && j.box.Count==1 && !j.Land(2) && !j.braked,"find once");
-        int[] gates={3,7,11,16,20,25,29,34};
+        Assert(j.party[0].TryName("Ква"),"named frog");
+        int[] gates={1,7,11,16,20,25,29,34};
         for(int i=0;i<gates.Length;i++)
         {
             if(i==1)
             {
+                Assert(j.RollTravel(1) && j.Land(2) && j.box.Count==1 && !j.Land(2) && !j.braked,"find once");
+                Assert(j.RollTravel(1) && j.Land(3) && j.coins==3 && !j.Land(3),"coin once");
                 Assert(j.RollTravel(1) && j.Land(4) && j.page==Page.Upgrade && j.ValidTable() &&
                     !j.RollTravel(1) && j.Improve(j.party[0].At(0)),"press");
                 j.party[0].hp=1;
@@ -106,15 +126,39 @@ static class Rules
             Assert(j.page==Page.Map && j.stage==i && j.Gate==gates[i] && !j.Enter() &&
                 j.RollTravel(6) && j.Land(gates[i]) && j.ValidTable() && j.Enter(),"mandatory fight "+i);
             Assert(Sim.Fight(j.battle).win==1,"win on table "+i);
-            Assert(j.Finish() && !j.Finish() && j.ValidTable() && !j.braked && j.coins==2*(i+1) &&
-                j.party.Count==(i<2?2:3),"victory on table "+i);
+            Assert(j.Finish() && !j.Finish() && j.ValidTable() && !j.braked && j.coins==2*(i+1)+(i>0?1:0) &&
+                j.HasTurtlePlan && j.party.Count==(i<2?2:3),"victory on table "+i);
+            if(i==0) Assert(j.report.Contains("Ква") && j.party[0].level==2,"first victory report");
+            if(i<Journey.Last)
+            {
+                using var archive=new MemoryStream();
+                var json=new DataContractJsonSerializer(typeof(Journey));
+                json.WriteObject(archive,j);
+                archive.Position=0;
+                var loaded=(Journey)json.ReadObject(archive);
+                Assert(loaded.ValidTable() && loaded.page==Page.Victory && !loaded.Finish() && !loaded.Enter() &&
+                    loaded.ReturnToBoard() && !loaded.ReturnToBoard() && !loaded.Finish() && !loaded.Enter() &&
+                    loaded.coins==j.coins && loaded.stage==j.stage && loaded.space==j.space && loaded.HasTurtlePlan &&
+                    loaded.party.Select(f=>(f.kind,f.Name,f.level,f.xp,f.kit.Count)).SequenceEqual(
+                        j.party.Select(f=>(f.kind,f.Name,f.level,f.xp,f.kit.Count))),"restored victory pays once "+i);
+                Assert(j.page==Page.Victory && j.stage==i+1 && j.space==gates[i] && !j.Enter() &&
+                    !j.RollTravel(1) && j.ReturnToBoard() && !j.ReturnToBoard() && j.ValidTable() &&
+                    j.page==Page.Map,"acknowledge victory once "+i);
+            }
         }
         Assert(j.page==Page.Crown && j.FoldCrown() && j.FoldCrown() && j.FoldCrown() &&
             j.ValidTable() && j.Continue() && j.stage==3 && j.space==11 && j.page==Page.Map && j.ValidTable(),
             "second lap after crown");
         foreach(var p in j.party.SelectMany(f=>f.kit).Concat(j.box)) p.plus=true;
         Assert(j.RollTravel(1) && j.Land(12) && j.page==Page.Map && j.RollTravel(1),"nothing to improve");
+        j=new Journey(49){tabletop=true,stage=1,space=1};
+        Assert(j.RollTravel(6) && j.travel==6 && j.Reach==7 && j.Land(3) && j.braked && j.ValidTable() &&
+            j.RollTravel(5) && !j.Land(4) && j.Land(7) && j.ValidTable(),"one brake on second leg");
         Assert(!new Journey(1){space=1}.ValidTable() &&
+            !new Journey(1){page=Page.Victory}.ValidTable() &&
+            !new Journey(1){tabletop=true,page=Page.Victory}.ValidTable() &&
+            !new Journey(1){tabletop=true,stage=1,space=2,page=Page.Victory}.ValidTable() &&
+            !new Journey(1){tabletop=true,space=1,braked=true}.ValidTable() &&
             !new Journey(1){tabletop=true,space=4}.ValidTable() &&
             !new Journey(1){tabletop=true,stage=8}.ValidTable() &&
             !new Journey(1){tabletop=true,page=Page.Fork}.ValidTable() &&

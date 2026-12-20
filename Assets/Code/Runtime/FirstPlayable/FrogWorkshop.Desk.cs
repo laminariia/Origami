@@ -29,7 +29,7 @@ namespace Origami.Runtime.FirstPlayable
         Vector2 cursor;
         bool stickerDrag,stickerPlaced,hoverFold;
         float hintUntil,hoverUntil;
-        bool previewVisit, sizeChosen, colorChosen, wheelTouched;
+        bool previewVisit, firstOrigami, sizeChosen, colorChosen, wheelTouched;
         Texture2D templatesIcon,decorationsIcon,flipIcon;
         public bool ArrowVisible=>hoverFold&&!dragging&&!snapping;
         public string PullHint=>dragging&&Time.unscaledTime<hintUntil?pull:null;
@@ -71,6 +71,18 @@ namespace Origami.Runtime.FirstPlayable
             Mathf.Clamp01(d.magnitude*1.35f),1-.4f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.7f,1,d.magnitude)));
 
         void ReleaseDesk(){ReleaseWindow();if(wheel)Destroy(wheel);}
+
+        public void BeginFirstOrigami(string testJournal=null)
+        {
+            if(started||firstOrigami)return;
+            firstOrigami=true;
+            if(testJournal!=null)journalTestPath=testJournal;
+            // A pending award stays on disk for the next ordinary workshop visit.
+            awardName=null;
+            focus=default;
+            Cue=Lesson.Welcome;
+            sheet.gameObject.SetActive(false);
+        }
 
         void Visit()
         {
@@ -178,7 +190,9 @@ namespace Origami.Runtime.FirstPlayable
         {
             hoverFold=false;
             if(!started||menu!=Menu.None||stickerDrag||PresentationBusy||helpOpen||paletteOpen||confirmRestart)return;
-            if(!CanFold()||IsViewMoving||InHud(cursor))return;
+            if(!CanFold()||IsViewMoving)return;
+            if(firstOrigami){hoverFold=true;return;}
+            if(InHud(cursor))return;
             var screen=new Vector2(Origin.x+cursor.x*Scale,Screen.height-Origin.y-cursor.y*Scale);
             if(TryGetFoldGuide(Screen.width,Screen.height,out var frame))
                 hoverFold=Vector2.Distance(Origin+cursor*Scale,frame.Start)<=29*Scale ||

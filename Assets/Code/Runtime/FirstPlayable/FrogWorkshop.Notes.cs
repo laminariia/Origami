@@ -43,6 +43,11 @@ namespace Origami.Runtime.FirstPlayable
                 SetNote(pull,default,hintUntil,true);
                 return;
             }
+            if(firstOrigami&&Finished&&firstPiece==null&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
+            {
+                SetNote("Дай лягушке имя и добавь её в отряд.",SaveButton,float.PositiveInfinity,false);
+                return;
+            }
             if(Cue==Lesson.None)
             {
                 if(saveReminder&&Finished&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
@@ -59,7 +64,7 @@ namespace Origami.Runtime.FirstPlayable
             if(drawing&&strokeLesson!=Cue)return;
             if(NeedsTool&&tool==Tool.Fold&&IsViewMoving){noteText=null;return;}
             var text=Hint(out var target);
-            SetNote(text,target,Time.unscaledTime+7,false);
+            SetNote(text,target,firstOrigami&&!Finished?float.PositiveInfinity:Time.unscaledTime+7,false);
         }
 
         void SetNote(string text,Rect target,float until,bool brief)

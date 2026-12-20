@@ -17,9 +17,10 @@ namespace Origami.Runtime.Dice
 
         ChapterSave file, previousFile;
         Journey run, previousRun;
-        bool playingPrevious;
+        bool playingPrevious, inviting, planOpen;
+        string firstJournal=null;
         Battle Field => run?.battle;
-        string portraitPath;
+        string portraitPath, previousPortraitPath;
         bool title = true, wardrobe, pause, confirm, quiet, fast, loading, manual;
         int selectedHero;
         Piece chosen;
@@ -49,7 +50,8 @@ namespace Origami.Runtime.Dice
         void Awake()
         {
             file = new ChapterSave(Path.Combine(DirectoryPath, "paper-lakeside.json"));
-            portraitPath = Path.Combine(DirectoryPath, "paper-frog.rgba");
+            portraitPath = Path.Combine(DirectoryPath, "paper-lakeside.rgba");
+            previousPortraitPath = Path.Combine(DirectoryPath, "paper-frog.rgba");
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (!Probe)
 #endif
@@ -63,6 +65,11 @@ namespace Origami.Runtime.Dice
             quiet = PlayerPrefs.GetInt("Origami.Dice.Quiet", 0) != 0;
             fast = PlayerPrefs.GetInt("Origami.Dice.Fast", 0) != 0;
             BuildStage();
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (Probe) firstJournal = Path.Combine(ProofPath, "Journal");
+            else
+#endif
+                StartCoroutine(LoadRoom());
             if (file.Notice != null) Say(file.Notice);
         }
 
@@ -86,7 +93,8 @@ namespace Origami.Runtime.Dice
 
         void Resume()
         {
-            title = confirm = pause = manual = wardrobe = false;
+            title = inviting = planOpen = confirm = pause = manual = wardrobe = false;
+            padSpot=-1;
             openingCount=openingIndex=0;
             checkout=0;
             selectedHero = 0;
@@ -105,11 +113,18 @@ namespace Origami.Runtime.Dice
             (file,previousFile)=(previousFile,file);
             (run,previousRun)=(previousRun,run);
             playingPrevious=!playingPrevious;
+            (portraitPath,previousPortraitPath)=(previousPortraitPath,portraitPath);
+            ClearSheet();
+            if (madeFrog) Destroy(madeFrog);
+            madeFrog=null;
+            ReadPortrait();
+            RefreshFrog();
         }
 
-        void NewGame()
+        void NewGame(string name)
         {
             run = new Journey(Environment.TickCount){ tabletop=true };
+            run.party[0].TryName(name);
             Save();
             Resume();
         }
@@ -128,6 +143,10 @@ namespace Origami.Runtime.Dice
                 workshop.ChapterDestination = title ? "В меню" : "К карте";
                 workshop.ReturnToChapter = () => StartCoroutine(LeaveDesk());
                 SceneManager.SetActiveScene(workshop.gameObject.scene);
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+                if (Film) workshop.ReplayMouse=filmMouse;
+#endif
+                if (inviting) workshop.BeginFirstOrigami(firstJournal);
             }
             else { lens.gameObject.SetActive(true); Say("Не удалось открыть стол"); }
             loading = false;
@@ -137,7 +156,8 @@ namespace Origami.Runtime.Dice
         System.Collections.IEnumerator LeaveDesk()
         {
             loading = true;
-            bool take = workshop.Ready && workshop.Finished;
+            string heroName = workshop.FirstHeroName;
+            bool take = workshop.Ready && workshop.Finished && (!inviting || heroName != null);
             if (take)
             {
                 // Let the workshop apply its last ink changes in LateUpdate before rendering the portrait.
@@ -155,8 +175,9 @@ namespace Origami.Runtime.Dice
             yield return SceneManager.UnloadSceneAsync(scene);
             lens.gameObject.SetActive(true);
             loading = false;
-            if (take && run == null) NewGame();
-            else if (take && title) Resume();
+            if (take && inviting) NewGame(heroName);
+            else UpdateStage();
+            padSpot=-1;
             spots.Clear();
         }
 
@@ -314,8 +335,8 @@ namespace Origami.Runtime.Dice
         void OnApplicationFocus(bool focused)
         {
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
-            // A capture uses its own device and continues while the desktop is in another window.
-            if (Film) return;
+            // Scripted input belongs to the probe even when another window takes focus.
+            if (Probe) return;
 #endif
             if (!focused) { pressed = default; CancelAim(); file?.Flush(); }
         }
@@ -341,6 +362,8 @@ namespace Origami.Runtime.Dice
             {
                 if (title) DrawTitle();
                 else if (ShowingLevel) DrawLevel();
+                else if (planOpen) DrawPlan();
+                else if (Awarded) DrawVictory();
                 else if (wardrobe) DrawPack();
                 else if (InFight) DrawBattle();
                 else DrawJourney();

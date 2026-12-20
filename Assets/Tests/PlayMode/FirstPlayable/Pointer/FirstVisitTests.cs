@@ -617,6 +617,96 @@ namespace Origami.Tests.FirstPlayable
         }
 
         [UnityTest]
+        public IEnumerator LosingFocusCancelsOnlyThePlayersOwnDrag()
+        {
+            yield return Load();
+            app.StartFrog();
+            app.RestoreStep(FrogWorkshop.StepCount-2);
+            yield return new WaitForSecondsRealtime(.65f);
+            Assert.True(app.TryGetFoldGuide(Screen.width,Screen.height,out var guide));
+            var start=new Vector2(guide.Start.x,Screen.height-guide.Start.y);
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            var focus=typeof(FrogWorkshop).GetMethod("OnApplicationFocus",flags);
+            var replay=typeof(FrogWorkshop).GetProperty("ReplayMouse",flags);
+            Down(start);
+            Assert.True(app.IsDragging);
+            focus.Invoke(app,new object[]{false});
+            Assert.False(app.IsDragging);
+            var mouse=InputSystem.AddDevice<Mouse>();
+            try
+            {
+                replay.SetValue(app,mouse);
+                Down(start);
+                focus.Invoke(app,new object[]{false});
+                Assert.True(app.IsDragging);
+                Up(new Vector2(guide.Target.x,Screen.height-guide.Target.y));
+                yield return new WaitForSecondsRealtime(.31f);
+                Assert.AreEqual(FrogWorkshop.StepCount-1,app.StepIndex);
+            }
+            finally
+            {
+                replay.SetValue(app,null);
+                InputSystem.RemoveDevice(mouse);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FirstOrigamiReplaysTheLessonWithoutResettingTheVisit()
+        {
+            PlayerPrefs.SetInt(Key,1);
+            yield return Load();
+            Assert.AreEqual(Lesson.None,app.Cue);
+            app.BeginFirstOrigami();
+            yield return null;
+            Assert.AreEqual(Lesson.Welcome,app.Cue);
+            Assert.IsNotEmpty(app.ContextNote);
+            Assert.False(app.PaperTransform.gameObject.activeSelf);
+            Click(80,40);
+            Assert.AreEqual(Lesson.Select,app.Cue);
+            Click(110,220);
+            yield return new WaitForSecondsRealtime(.65f);
+            Assert.AreEqual(Lesson.Fold,app.Cue);
+            Assert.True(app.Ready);
+            Assert.Zero(app.StepIndex);
+            Assert.True(app.TryGetFoldGuide(Screen.width,Screen.height,out _));
+            app.HoverAtScreen(UI(3,3));
+            Assert.True(app.ArrowVisible,"The first lesson must work without hover");
+            yield return new WaitForSecondsRealtime(7.1f);
+            Assert.IsNotEmpty(app.ContextNote,"The player may pause to read");
+            Assert.AreEqual(1,PlayerPrefs.GetInt(Key));
+            yield return Load();
+            Assert.AreEqual(Lesson.None,app.Cue);
+        }
+
+        [UnityTest]
+        public IEnumerator FirstFrogNamingAndExitAreSeparateActions()
+        {
+            yield return Load();
+            bool left=false;
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            typeof(FrogWorkshop).GetField("ReturnToChapter",flags).SetValue(app,(System.Action)(()=>left=true));
+            app.BeginFirstOrigami();
+            Click(80,40);
+            Click(110,220);
+            yield return new WaitForSecondsRealtime(.65f);
+            for(int i=0;i<FrogWorkshop.StepCount;i++)app.CommitCurrentStepImmediately();
+            yield return new WaitForSecondsRealtime(1.6f);
+            Assert.True(app.Finished);
+            StringAssert.Contains("имя",app.ContextNote);
+            Click(W/2,H-48);
+            Assert.True(app.Naming);
+            yield return null;
+            Click(W/2+118,H/2+94);
+            Assert.False(app.Naming);
+            Assert.IsNull(app.FirstHeroName);
+            Click(W-120,142);
+            Assert.False(left);
+            Assert.False(app.Naming);
+            Click(W-120,142);
+            Assert.True(left);
+        }
+
+        [UnityTest]
         public IEnumerator InventorTeachesOnceThroughRealGestures()
         {
             yield return Load();

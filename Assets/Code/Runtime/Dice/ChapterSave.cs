@@ -17,6 +17,7 @@ namespace Origami.Runtime.Dice
         static bool Valid(Figure f, bool legacy)
         {
             if (f == null || (uint)f.kind >= Book.Health.Length || f.kit == null ||
+                !Figure.ValidName(f.nickname) || (f.kind != Kind.Frog && !string.IsNullOrEmpty(f.nickname)) ||
                 f.pendingXp < 0 || f.pendingXp > 3 || f.max > 1000 ||
                 f.max < 1 || f.hp < 0 || f.hp > f.max || f.level < 1 || f.level > Book.MaxLevel ||
                 f.xp < 0 || f.xp >= Math.Max(1, f.Next) || f.shield < 0 || f.shield > 10 ||
@@ -99,7 +100,7 @@ namespace Origami.Runtime.Dice
                     b.heroes.Length != r.Active || b.foes.Length < 1 || b.foes.Length > 3 ||
                     b.priority < -1 || b.priority >= b.foes.Length || b.draws < 0 || b.revision < 1 ||
                     b.round < 1 || b.round > 100 || b.rerolls < 0 || b.rerolls > 1 ||
-                    Array.Exists(b.heroes, f => !Valid(f,legacy) || !r.party.Exists(x => x.kind == f.kind && x.active)) ||
+                    Array.Exists(b.heroes, f => !Valid(f,legacy) || !r.party.Exists(x => x.kind == f.kind && x.active && x.Name == f.Name)) ||
                     Array.Exists(b.foes, f => !Valid(f,legacy) || Figure.IsHero(f.kind)))
                     throw new InvalidDataException("Некорректное поле");
             }
