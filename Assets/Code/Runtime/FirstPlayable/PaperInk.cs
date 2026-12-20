@@ -100,6 +100,13 @@ namespace Origami.Runtime.FirstPlayable
             Apply();
         }
 
+        internal void PrintTurtle()
+        {
+            TurtlePrint.Paint(baseColors[0],baseColors[1]);
+            dirty[0]=dirty[1]=true;
+            Apply();
+        }
+
         static byte C(float x) => (byte)Mathf.Clamp(Mathf.RoundToInt(x),0,255);
         static float Noise(int x,int y)
         {

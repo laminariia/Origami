@@ -39,7 +39,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             Preview=true;
             step=0;
-            ink.SetFace(true,false);
+            ink.SetFace(!(sequence is TurtleSequence),false);
             Rebuild(sequence.Count);
         }
 
@@ -146,7 +146,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             var part=panel.Part;
             var point=(local-part.PositionAt(Vector2.zero,0))/FrogPaper.Radius;
-            return part.PositionAt(new Vector2(point.x,point.z),1);
+            var start=part.FrameAt(0);
+            return part.PositionAt(new Vector2(Vector3.Dot(point,start.X),Vector3.Dot(point,start.Z)),1);
         }
 
         // Distances are linear across each convex polygon. The shader receives
@@ -174,9 +175,10 @@ namespace Origami.Runtime.FirstPlayable
             mesh.SetUVs(2,second);
         }
 
-        internal static System.Action<float> FoldForBattle(Transform parent,Material front,Material back,Material edge)
+        internal static System.Action<float> FoldForBattle(Transform parent,Material front,Material back,Material edge,
+            IFoldSequence sequence=null)
         {
-            var sequence=WorkshopTemplates.Frog.Folds;
+            sequence??=WorkshopTemplates.Frog.Folds;
             var faces=sequence.Begin();
             for(int i=0;i<sequence.Count-1;i++)
                 faces=sequence.Finish(sequence.Prepare(faces,i));
@@ -192,7 +194,8 @@ namespace Origami.Runtime.FirstPlayable
                     bounds.Encapsulate(fold.transform.localPosition+fold.transform.localRotation*point);
             float scale=1.65f/Mathf.Max(bounds.size.x,bounds.size.z);
             paper.localScale=Vector3.one*scale;
-            paper.localPosition=-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale;
+            if(sequence is TurtleSequence)paper.localRotation=Quaternion.AngleAxis(180f,Vector3.up);
+            paper.localPosition=paper.localRotation*(-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale);
             float last=0;
             return compression=>
             {
