@@ -12,11 +12,55 @@ namespace Origami.Tests
     public sealed class ChapterTests
     {
         [Test]
-        public void BuildStartsAtChapterAndIncludesBothWorkshops()
+        public void BuildStartsAtChapterAndIncludesBothWorkshopsAndTheLake()
         {
             var list = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
             CollectionAssert.AreEqual(new[] {"Assets/Scenes/PaperChapter.unity","Assets/Scenes/Workshop.unity",
-                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity","Assets/Scenes/AstraMain.unity"}, list);
+                "Assets/Scenes/FirstPlayable/FrogWorkshop.unity","Assets/Scenes/AstraMain.unity",
+                "Assets/Scenes/AstraFirstPerson.unity"}, list);
+        }
+
+        [Test]
+        public void PrintedLakeSignsMatchEveryStopInTheJourney()
+        {
+            string svg=File.ReadAllText("ArtSource/Sunroom/Board/LakeWind.svg");
+            string[] symbols={"flag","coin","find","battle","upgrade","rest","letter","shop","wind","crown"};
+            var atlas=Resources.Load<Texture2D>("City/BoardMarks");
+            Assert.IsNotNull(atlas);
+            Assert.AreEqual(StopKind.Start,Journey.StopAt(0));
+            Assert.AreEqual(StopKind.Crown,Journey.StopAt(34));
+            int from=svg.IndexOf("id=\"step01\"",StringComparison.Ordinal);
+            Assert.Greater(from,0);
+            for (int i=1;i<=34;i++)
+            {
+                int next=svg.IndexOf($"id=\"step{i+1:D2}\"",from,StringComparison.Ordinal);
+                Assert.Greater(next,from);
+                if (i>1)
+                {
+                    string symbol=symbols[(int)Journey.StopAt(i-1)];
+                    StringAssert.Contains($"href=\"#lake-{symbol}\"",svg.Substring(from,next-from),$"Cell {i-1}");
+                }
+                from=next;
+            }
+        }
+
+        [Test]
+        public void TableRequiresARealStopAndPreservesAnUnspentThrow()
+        {
+            var j=new Journey(99){tabletop=true};
+            Assert.IsTrue(j.RollTravel(6));
+            Assert.IsTrue(j.Land(2));
+            Assert.IsTrue(j.RollTravel(4));
+            var stored=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.IsTrue(stored.braked);
+            Assert.AreEqual(2,stored.space);
+            Assert.AreEqual(4,stored.travel);
+            Assert.AreEqual(3,stored.Reach);
+            j.space=34;
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            j.space=2;
+            j.page=Page.Market;
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
         }
 
         [TestCase(1,1)] [TestCase(1,2)] [TestCase(1,3)]

@@ -127,15 +127,93 @@ namespace Origami.Runtime.Dice
             Time.captureFramerate=0;
         }
 
-        IEnumerator RouteProbe()
+        IEnumerator RouteShop(int choice,string shot)
+        {
+            int start=run.coins;
+            int items=run.box.Count;
+            yield return new WaitForSecondsRealtime(.65f);
+            yield return Shot(shot);
+            yield return Send(Cmd.Pick,choice);
+            if(run.coins!=start-Journey.ShopPrice || run.box.Count!=items+1)
+                throw new InvalidOperationException("Purchase "+shot);
+            yield return new WaitUntil(()=>!ShowingShop);
+        }
+
+        void LakeCheckpoint(string action)
+        {
+            if (!run.ValidTable() || JsonUtility.ToJson(file.Load())!=JsonUtility.ToJson(run))
+                throw new InvalidOperationException($"Lake save {action} space={run.space} page={run.page} die={run.travel}");
+        }
+
+        IEnumerator LakeWalk()
+        {
+            while(run.space<run.Gate)
+            {
+                yield return Send(Cmd.Throw);
+                yield return new WaitUntil(()=>!loading && !TableMoving);
+                LakeCheckpoint("roll");
+                if(run.travel==0) throw new InvalidOperationException("No travel roll");
+                if(run.space==0 || run.space==3) yield return Shot("lake-choices-"+run.space);
+                bool wounded=run.party.Any(f=>f.hp<f.max);
+                // Save the brake for a rest just before the fight, once it comes into reach.
+                bool saveBrake=wounded && run.Reach<run.Gate-1 && Journey.StopAt(run.Gate-1)==StopKind.Rest;
+                int to=saveBrake?run.Reach:Enumerable.Range(run.space+1,run.Reach-run.space).Where(run.CanLand)
+                    .OrderByDescending(i=>Journey.StopAt(i) switch {
+                        StopKind.Rest when wounded=>5,
+                        StopKind.Letter when wounded=>4,
+                        StopKind.Market when run.coins>=Journey.ShopPrice=>3,
+                        StopKind.Press=>2, StopKind.Find=>1, _=>0
+                    }).ThenByDescending(i=>i).First();
+                Debug.Log($"PROBE lake {run.space} die={run.travel} reach={run.Reach} to={to} {Journey.StopAt(to)}");
+                yield return Send(Cmd.Land,to);
+                yield return new WaitUntil(()=>!loading && !TableMoving);
+                if(run.space!=to || run.travel!=0) throw new InvalidOperationException("Landing "+to);
+                LakeCheckpoint("land");
+                switch(run.page)
+                {
+                    case Page.Upgrade:
+                        yield return Send(chosen==null?Cmd.Pack:Cmd.Improve);
+                        break;
+                    case Page.Event:
+                        yield return Send(Cmd.Letter);
+                        break;
+                    case Page.Market:
+                        if(run.coins>=Journey.ShopPrice) yield return RouteShop(0,"lake-market-"+to);
+                        else yield return Send(Cmd.Pick,2);
+                        break;
+                }
+                yield return new WaitUntil(()=>!loading && !TableMoving);
+                while(ShowingLevel) yield return Send(Cmd.Level);
+                if(run.page!=Page.Map) throw new InvalidOperationException("Lake event "+to);
+                LakeCheckpoint("map");
+            }
+        }
+
+        IEnumerator RouteProbe(bool lake=false)
         {
             fast=true;
-            run=new Journey(9001);
+            run=new Journey(9001){tabletop=lake};
             Resume();Save();
+            if(lake)
+            {
+                yield return new WaitUntil(()=>!loading && !TableMoving);
+                yield return Shot("lake-table");
+            }
             int commands=0;
             for(int stage=0;stage<=Journey.Last;stage++)
             {
+                if(lake) yield return LakeWalk();
                 yield return Send(Cmd.Enter);
+                if(lake)
+                {
+                    yield return new WaitUntil(()=>!loading && !TableMoving);
+                    if(!InFight || run.stage!=stage) throw new InvalidOperationException("Lake battle "+stage);
+                    if(stage==0 || stage==Journey.Last)
+                    {
+                        yield return new WaitForSecondsRealtime(.65f);
+                        yield return Shot(stage==0?"lake-battle":"lake-queen");
+                    }
+                }
                 while (InFight)
                 {
                     var b=Field;
@@ -173,6 +251,7 @@ namespace Origami.Runtime.Dice
                     if(JsonUtility.ToJson(b)!=JsonUtility.ToJson(prediction))
                         throw new InvalidOperationException("Input differed from preview "+m);
                 }
+                if(lake) yield return new WaitUntil(()=>!loading && !TableMoving);
                 Debug.Log($"PROBE route stage={stage} page={run.page} decisions={commands} coins={run.coins}");
                 if (run.page==Page.Lost) throw new InvalidOperationException("Lost at "+stage);
                 var settled=JsonUtility.ToJson(run);
@@ -187,6 +266,13 @@ namespace Origami.Runtime.Dice
                     if(JsonUtility.ToJson(run)!=settled) throw new InvalidOperationException("Reveal changed inventory");
                 }
                 if (stage==Journey.Last) break;
+                if(lake)
+                {
+                    if(run.page!=Page.Map || run.stage!=stage+1 || run.braked)
+                        throw new InvalidOperationException("Lake victory "+stage);
+                    yield return new WaitUntil(()=>!loading && !TableMoving);
+                    continue;
+                }
                 if (run.page!=Page.Fork || run.stage!=stage+1)
                     throw new InvalidOperationException("Fork "+run.stage+" "+run.page);
                 if(stage==0)
@@ -204,13 +290,7 @@ namespace Origami.Runtime.Dice
                 else if(stage==2 || stage==5)
                 {
                     yield return Send(Cmd.Fork,2);
-                    int start=run.coins;
-                    int items=run.box.Count;
-                    yield return new WaitForSecondsRealtime(.65f);
-                    yield return Shot("market-"+stage);
-                    yield return Send(Cmd.Pick,stage==2?0:1);
-                    if(run.coins!=start-3 || run.box.Count!=items+1) throw new InvalidOperationException("Purchase "+stage);
-                    yield return new WaitUntil(()=>!ShowingShop);
+                    yield return RouteShop(stage==2?0:1,"market-"+stage);
                 }
                 else yield return Send(Cmd.Fork,0);
                 if(run.page!=Page.Map) throw new InvalidOperationException("Map "+stage);
@@ -220,12 +300,22 @@ namespace Origami.Runtime.Dice
                 run=stored;
                 Resume();
             }
-            if(run.page!=Page.Crown || run.coins!=10) throw new InvalidOperationException("Finale");
+            if(run.page!=Page.Crown || (!lake && run.coins!=10)) throw new InvalidOperationException("Finale");
             Debug.Log("PROBE finale "+run.report.Replace("\n"," / "));
             yield return Shot("crown");
             for(int i=0;i<3;i++) yield return Send(Cmd.Fold);
             yield return Shot("won");
             yield return Send(Cmd.More);
+            if(lake)
+            {
+                yield return new WaitUntil(()=>!loading && !TableMoving);
+                if(run.stage!=3 || run.space!=11 || run.page!=Page.Map || run.crowns!=1 ||
+                    !run.party.Any(f=>f.kind==Kind.Lion)) throw new InvalidOperationException("Lake new lap");
+                LakeCheckpoint("new lap");
+                yield return Shot("lake-next-lap");
+                Debug.Log($"PROBE lake route complete with Lion decisions={commands} coins={run.coins}");
+                yield break;
+            }
             yield return Send(Cmd.Team);
             if (run.Active==3) yield return Send(Cmd.Toggle,run.party.FindIndex(f=>f.active && f.Alive));
             yield return Send(Cmd.Toggle,3);
@@ -550,6 +640,13 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE hardware "+SystemInfo.graphicsDeviceName+" "+SystemInfo.processorType+" "+Screen.width+"x"+Screen.height);
             yield return new WaitForSecondsRealtime(.6f);
             var args=Environment.GetCommandLineArgs();
+            if(!Film && Array.IndexOf(args,"-lakeRoute")>=0)
+            {
+                yield return RouteProbe(true);
+                Debug.Log("PROBE completed");
+                Application.Quit();
+                yield break;
+            }
             if(Array.IndexOf(args,"-cityDevices")>=0 || Array.IndexOf(args,"-cityAudit")>=0)
             {
                 if(Array.IndexOf(args,"-cityDevices")>=0) yield return DeviceProbe();

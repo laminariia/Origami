@@ -7,6 +7,7 @@ using NUnit.Framework;
 using Origami.Core.Dice;
 using Origami.Runtime.Dice;
 using Origami.Runtime.FirstPlayable;
+using Origami.Runtime.Sunroom;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.InputSystem;
@@ -1155,6 +1156,136 @@ namespace Origami.PlayTests
             float deadline=Time.realtimeSinceStartup+20;
             while (Get<bool>("loading") && Time.realtimeSinceStartup<deadline) yield return null;
             Assert.False(Get<bool>("loading"),"Workshop scene operation timed out");
+        }
+
+        [UnityTest]
+        public IEnumerator TitleKeepsThePreviousChapterSeparateFromTheNewCampaign()
+        {
+            string previous=path+".previous";
+            try
+            {
+                var old=new Journey(6){coins=9};
+                var archive=new ChapterSave(previous);
+                archive.Queue(old);
+                Set("previousFile",archive);
+                Set("previousRun",old);
+                Set("run",null);
+                Click("New");
+                yield return WaitForTransition();
+                var table=Get<Journey>("run");
+                Assert.IsTrue(table.tabletop);
+                Click("Title");
+                yield return null;
+                Click("Previous");
+                Assert.AreSame(old,Get<Journey>("run"));
+                Click("Enter");
+                Assert.AreEqual(Page.Battle,old.page);
+                Click("Title");
+                Assert.AreSame(table,Get<Journey>("run"));
+                Assert.AreEqual(Page.Battle,new ChapterSave(previous).Load().page);
+                var first=new ChapterSave(path).Load();
+                Assert.IsTrue(first.tabletop);
+                Assert.AreEqual(Page.Map,first.page);
+                Assert.Zero(first.coins);
+            }
+            finally
+            {
+                foreach (var suffix in new[]{"",".tmp",".bak"})
+                    if (File.Exists(previous+suffix)) File.Delete(previous+suffix);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LakeShopLoadsAloneAndReturnsToTheSameSpaceAfterBuying()
+        {
+            var j=new Journey(7){tabletop=true,stage=2,space=8,page=Page.Market,coins=3};
+            Reset(j);
+            yield return WaitForTransition();
+            var tray=Get<TrayRoll>("tray");
+            Assert.IsFalse(tray.gameObject.activeInHierarchy);
+            Assert.AreEqual("PaperChapter",SceneManager.GetActiveScene().name);
+            Click("Pick");
+            Assert.AreEqual(0,j.coins);
+            Assert.AreEqual(1,j.box.Count);
+            var end=Time.realtimeSinceStartup+6;
+            while(Get<float>("checkout")>0 && Time.realtimeSinceStartup<end) yield return null;
+            Assert.IsTrue(tray.isActiveAndEnabled);
+            Assert.AreEqual(8,tray.Space);
+            Assert.AreEqual("AstraFirstPerson",SceneManager.GetActiveScene().name);
+            Assert.AreEqual(Page.Map,Get<ChapterSave>("file").Load().page);
+            Assert.AreEqual(1,Camera.allCamerasCount);
+        }
+
+        [UnityTest]
+        public IEnumerator LakeMoveRestoresTheDiePaysOnceAndOpensTheArenaOnTheBoard()
+        {
+            var j=new Journey(9001){tabletop=true};
+            Reset(j);
+            yield return WaitForTransition();
+            var tray=UnityEngine.Object.FindFirstObjectByType<TrayRoll>();
+            Assert.IsTrue(tray && tray.Guided);
+            Click("Throw");
+            Assert.IsTrue(tray.Busy);
+            Click("Throw");
+            float deadline=Time.realtimeSinceStartup+30;
+            while (j.travel==0 && Time.realtimeSinceStartup<deadline) yield return null;
+            Assert.That(j.travel,Is.InRange(1,6));
+            Assert.AreEqual(0,tray.Space);
+            var held=Get<ChapterSave>("file").Load();
+            Assert.AreEqual(j.travel,held.travel);
+            Assert.IsTrue(tray.ShowFace(7-j.travel));
+            Reset(held);
+            yield return null;
+            Assert.AreEqual(held.travel,TrayRoll.UpwardFace(tray.die.rotation));
+            Click("Land",1);
+            while (held.space!=1 && Time.realtimeSinceStartup<deadline) yield return null;
+            Assert.AreEqual(1,tray.Space);
+            Assert.AreEqual(1,held.coins);
+            Click("Land",1);
+            Assert.IsFalse(tray.Busy);
+            Assert.AreEqual(1,Get<ChapterSave>("file").Load().coins);
+            Assert.IsTrue(held.RollTravel(6));
+            Reset(held);
+            Click("Land",3);
+            while (held.space!=3 && Time.realtimeSinceStartup<deadline) yield return null;
+            Assert.AreEqual(3,tray.Space);
+            Assert.AreEqual(0,held.travel);
+            Click("Enter");
+            yield return new WaitForSecondsRealtime(1.6f);
+            Assert.AreEqual(Page.Battle,held.page);
+            var stage=Get<GameObject>("piazza").transform;
+            Assert.IsTrue(stage.gameObject.activeInHierarchy);
+            var centre=tray.spaces[0].parent.position;
+            Assert.Less(Vector3.Distance(centre,stage.position),.06f);
+            Assert.That(stage.lossyScale.x,Is.InRange(.01f,.06f));
+            Assert.AreEqual(1,Camera.allCamerasCount);
+            Assert.IsTrue(SceneManager.GetSceneByName("AstraFirstPerson").isLoaded);
+            Assert.AreEqual(Page.Battle,Get<ChapterSave>("file").Load().page);
+        }
+
+        [UnityTest]
+        public IEnumerator LakePressExitReturnsToThisTileAndWorkshopRestoresTheThrow()
+        {
+            var j=new Journey(1){tabletop=true,stage=1,space=4,page=Page.Upgrade};
+            Reset(j);
+            yield return WaitForTransition();
+            Click("Pack");
+            Assert.AreEqual(Page.Map,j.page);
+            Assert.IsTrue(j.RollTravel(4));
+            Reset(j);
+            yield return null;
+            Click("Desk");
+            yield return WaitForTransition();
+            var desk=Get<FrogWorkshop>("workshop");
+            desk.StartFrog();
+            DeskClick(desk,120,94);
+            DeskClick(desk,120,94);
+            yield return WaitForTransition();
+            yield return null;
+            var tray=UnityEngine.Object.FindFirstObjectByType<TrayRoll>();
+            Assert.AreEqual(4,tray.Space);
+            Assert.AreEqual(j.travel,TrayRoll.UpwardFace(tray.die.rotation));
+            Assert.AreEqual(1,Camera.allCamerasCount);
         }
 
         static void DeskClick(FrogWorkshop desk,float xFromRight,float y)

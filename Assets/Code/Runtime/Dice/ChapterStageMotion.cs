@@ -114,7 +114,7 @@ namespace Origami.Runtime.Dice
             float height=(.15f+.85f*standing)*(1+.014f*idle-.32f*compression+.16f*unfold);
             float lean=thrust*18-kick*25+lift*3+idle*1.4f+load*(leap?-11:9);
             var root=actors[i];
-            root.SetPositionAndRotation(position,Quaternion.Euler(0,yaw,0)*Quaternion.Euler(lean,0,kick*7));
+            root.SetLocalPositionAndRotation(position,Quaternion.Euler(0,yaw,0)*Quaternion.Euler(lean,0,kick*7));
             root.localScale=new Vector3(1+.12f*compression,height,1)*scale*(1+.06f*lift);
             if (figure.kind==Kind.Frog) pressFrog?.Invoke(compression);
             if (rig.left && rig.right)
@@ -159,7 +159,9 @@ namespace Origami.Runtime.Dice
             bool healed, bool guarded, bool blocked)
         {
             var point=position+Vector3.up*.64f;
-            rig.response.SetPositionAndRotation(point-lens.transform.forward*.91f,lens.transform.rotation);
+            var stage=piazza.transform;
+            var at=point-stage.InverseTransformDirection(lens.transform.forward)*.91f;
+            rig.response.SetPositionAndRotation(stage.TransformPoint(at),lens.transform.rotation);
             float arrive=Mathf.SmoothStep(0,1,wind);
             float fade=1-Mathf.SmoothStep(0,1,(after-.57f)/.43f);
             float bloom=Mathf.Sin(Mathf.PI*after);
@@ -187,8 +189,8 @@ namespace Origami.Runtime.Dice
                 var start=bases[actorFx]+Vector3.up*.76f;
                 var dir=point-start;
                 float t=Mathf.Clamp01((wind-.12f)/.88f);
-                rig.dart.SetPositionAndRotation(start+dir*t+Vector3.up*(t*(1-t)*1.6f),
-                    Quaternion.LookRotation(dir,Vector3.up));
+                rig.dart.SetPositionAndRotation(stage.TransformPoint(start+dir*t+Vector3.up*(t*(1-t)*1.6f)),
+                    stage.rotation*Quaternion.LookRotation(dir,Vector3.up));
             }
         }
     }

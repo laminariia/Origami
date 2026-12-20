@@ -12,6 +12,7 @@ namespace Origami.Runtime.Sunroom
         [SerializeField] int seed = 1931;
         [SerializeField, Min(.05f)] float secondsPerStep = .195f;
 
+        public bool Guided { get; set; }
         public bool Busy { get; private set; }
         public int LastRoll { get; private set; }
         public int Space { get; private set; }
@@ -45,12 +46,48 @@ namespace Origami.Runtime.Sunroom
 
         public void Roll()
         {
-            if (!Busy) StartCoroutine(ThrowAndWalk());
+            if (!Guided && !Busy) StartCoroutine(Throw(autoWalk: true));
+        }
+
+        public bool ThrowDie(int? tossSeed=null)
+        {
+            if (!Guided || Busy || !isActiveAndEnabled) return false;
+            if (tossSeed.HasValue) random=new System.Random(tossSeed.Value);
+            StartCoroutine(Throw(autoWalk: false));
+            return true;
+        }
+
+        public bool WalkTo(int target)
+        {
+            if (!Guided || Busy || !isActiveAndEnabled || target <= Space || target >= spaces.Length || target - Space > 8)
+                return false;
+            StartCoroutine(Walk(target - Space));
+            return true;
+        }
+
+        public bool PlaceAt(int target)
+        {
+            if (!Guided || Busy || target < 0 || target >= spaces.Length) return false;
+            pawn.position = spaces[target].position;
+            Space = target;
+            return true;
+        }
+
+        static readonly Vector3[] FaceNormals = { Vector3.up, Vector3.forward, Vector3.right,
+                                                  Vector3.left, Vector3.back, Vector3.down };
+
+        public bool ShowFace(int face)
+        {
+            if (!Guided || Busy || face < 1 || face > 6) return false;
+            die.position = start;
+            die.rotation = Quaternion.FromToRotation(FaceNormals[face - 1], Vector3.up);
+            LastRoll = face;
+            return true;
         }
 
         float Range(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
 
-        IEnumerator ThrowAndWalk()
+        IEnumerator Throw(bool autoWalk)
         {
             Busy = true;
             LastRoll = 0;
@@ -91,7 +128,14 @@ namespace Origami.Runtime.Sunroom
                 yield return fixedStep;
             }
 
-            for (int i = 0; i < LastRoll; i++)
+            if (autoWalk) yield return Walk(LastRoll);
+            else Busy = false;
+        }
+
+        IEnumerator Walk(int steps)
+        {
+            Busy = true;
+            for (int i = 0; i < steps; i++)
             {
                 Vector3 from = pawn.position;
                 int next = (Space + 1) % spaces.Length;

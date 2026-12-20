@@ -10,13 +10,13 @@ namespace Origami.Runtime.Dice
         {
             Panel(new Rect(96,216,604,508),Cream);
             Label(new Rect(136,244,240,40),"Origami",21,Red,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(420,244,240,40),"Глава 1",19,Slate,strong,TextAnchor.MiddleRight);
+            Label(new Rect(420,244,240,40),"Ветер с озера",19,Slate,strong,TextAnchor.MiddleRight);
             Box(new Rect(136,296,524,2),Pale);
             Label(new Rect(136,312,524,80),"Бумажный город",54,Ink,display,TextAnchor.MiddleLeft);
             Label(new Rect(136,396,524,72),"«Мам, смотри, целый город!\nМожно оставить его на краешке стола?»",23,Ink,regular,TextAnchor.MiddleLeft);
             if (run==null)
             {
-                Button(new Rect(136,492,524,64),"Начать путь",Cmd.New,size:24);
+                Button(new Rect(136,492,524,64),"Сесть за стол",Cmd.New,size:24);
                 Button(new Rect(136,572,524,52),"Сложить лягушку",Cmd.Desk);
             }
             else
@@ -28,6 +28,8 @@ namespace Origami.Runtime.Dice
             Button(new Rect(136,640,172,48),"Как играть",Cmd.Manual,size:18);
             Button(new Rect(320,640,200,48),"Настройки",Cmd.Settings,size:18);
             Button(new Rect(532,640,128,48),"Выход",Cmd.Quit,size:18);
+            if (previousRun!=null)
+                Button(new Rect(96,744,604,52),"Прежняя глава  ·  "+Journey.Places[previousRun.stage],Cmd.Previous,size:19);
             Portrait(Kind.Paper,new Rect(820,211,401,477));
             Portrait(Kind.Frog,new Rect(719,522,279,240));
             Portrait(Kind.Crane,new Rect(1120,377,244,217));
@@ -94,6 +96,7 @@ namespace Origami.Runtime.Dice
         {
             if (ShowingShop) { DrawShop();return; }
             if (run.page==Page.Upgrade) { DrawPress();return; }
+            if (run.tabletop && run.page==Page.Map) { DrawTable(); return; }
             if (run.page==Page.Map || run.page==Page.Fork)
             {
                 bool fork=run.page==Page.Fork;

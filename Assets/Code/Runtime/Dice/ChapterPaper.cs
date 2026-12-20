@@ -55,7 +55,7 @@ namespace Origami.Runtime.Dice
             if (active) Add(r,cmd,id);
             bool hover=active && r.Contains(pointer);
             bool down=hover && pressed.cmd==cmd && pressed.id==id;
-            bool primary=active && (cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
+            bool primary=active && (cmd==Cmd.Throw || cmd==Cmd.Land || cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
                 cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
                 cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
             bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;

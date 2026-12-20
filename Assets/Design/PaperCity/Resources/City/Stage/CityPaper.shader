@@ -6,7 +6,7 @@ Shader "Origami/CityPaper"
         [MainTexture] _BaseMap("Drawing", 2D) = "white" {}
         _Lift("Spotlight", Float) = 0
         _Fibres("Fibres", Range(0,1)) = 1
-        [HideInInspector] _Board("Board", Float) = 0
+        [HideInInspector] _Board("Board scale", Vector) = (0,0,0,0)
         [HideInInspector] _Cull("Cull", Float) = 0
     }
     SubShader
@@ -29,7 +29,8 @@ Shader "Origami/CityPaper"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
-                half _Lift, _Fibres, _Board;
+                half _Lift, _Fibres;
+                float4 _Board;
             CBUFFER_END
             float4 _Footprints[6];
             TEXTURE2D(_BaseMap);
@@ -109,7 +110,7 @@ Shader "Origami/CityPaper"
                     + .09*Grain(float2(p.x-p.y*.27,p.y+p.x*.27)*float2(72,20));
                 colour *= 1 + _Fibres*pulp;
                 colour += half3(1,.72,.26)*(_Lift*(.09+.50*rim) + rim*.037);
-                if (_Board > .5) colour = Page(i.world.xz,colour);
+                if (_Board.x > .5) colour = Page(i.sheet*_Board.xy,colour);
                 return half4(colour,1);
             }
             ENDHLSL

@@ -213,12 +213,43 @@ namespace Origami.Runtime.Dice
             }
         }
 
-        IEnumerator FirstSteps()
+        IEnumerator FirstSteps(bool lake=false)
         {
-            run=new Journey(608);
+            run=new Journey(608){tabletop=lake};
             Resume();
+            if (lake)
+            {
+                yield return new WaitUntil(()=>!loading);
+                yield return FilmWait(30);
+                yield return Shot("lake-seated");
+                yield return ClickAt(Cmd.Rules);
+                yield return FilmWait(54);
+                yield return Shot("lake-rules");
+                yield return ClickAt(Cmd.Rules);
+                for (int step=0;run.space<run.Gate && step<3;step++)
+                {
+                    yield return ClickAt(Cmd.Throw);
+                    yield return new WaitUntil(()=>!TableMoving);
+                    yield return FilmWait(20);
+                    yield return Shot("lake-roll-"+step);
+                    int to=step==0 && run.CanLand(2)?2:run.Reach;
+                    yield return ClickAt(Cmd.Land,to);
+                    yield return new WaitUntil(()=>!TableMoving);
+                    if (run.space!=to) throw new InvalidOperationException("Missed the printed stop");
+                    yield return FilmWait(22);
+                }
+                if (run.space!=run.Gate) throw new InvalidOperationException("Did not reach the gate");
+                yield return Shot("lake-ready");
+            }
             yield return FilmWait(20);
             yield return ClickAt(Cmd.Enter);
+            if (lake)
+            {
+                yield return FilmWait(11);
+                yield return Shot("lake-unfold");
+                yield return new WaitUntil(()=>!TableMoving);
+                if (!InFight) throw new InvalidOperationException("Missed the city");
+            }
             yield return FilmWait(42);
             yield return Shot("lesson-hero");
             yield return ClickAt(Cmd.Ally);
@@ -549,7 +580,8 @@ namespace Origami.Runtime.Dice
             recording=true;
             var capture=StartCoroutine(WriteFrames());
             var args=Environment.GetCommandLineArgs();
-            if(Array.IndexOf(args,"-cityLearn")>=0) yield return FirstSteps();
+            if(Array.IndexOf(args,"-lakeFilm")>=0) yield return FirstSteps(true);
+            else if(Array.IndexOf(args,"-cityLearn")>=0) yield return FirstSteps();
             else if(Array.IndexOf(args,"-cityFold")>=0)
             {
                 ReadPortrait();

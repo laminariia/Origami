@@ -191,6 +191,96 @@ namespace Origami.Tests.Sunroom
         }
 
         [UnityTest]
+        public IEnumerator GuidedThrowWaitsForAnExplicitWalk()
+        {
+            yield return Load();
+            Assert.IsFalse(tray.Guided);
+            Assert.IsFalse(tray.ThrowDie());
+            Assert.IsFalse(tray.WalkTo(1));
+            Assert.IsFalse(tray.PlaceAt(3));
+            Assert.IsFalse(tray.ShowFace(6));
+
+            tray.Guided = true;
+            Point(eyes.WorldToScreenPoint(tray.die.position), true);
+            yield return null;
+            yield return null;
+            tray.Roll();
+            Assert.IsFalse(tray.Busy);
+            Assert.IsTrue(tray.ThrowDie());
+            Assert.IsFalse(tray.die.isKinematic);
+            CheckBusy();
+            yield return Finished();
+            Assert.Zero(tray.Space);
+
+            int face = tray.LastRoll;
+            Assert.IsFalse(tray.WalkTo(0));
+            Assert.IsFalse(tray.WalkTo(9));
+            Assert.IsTrue(tray.WalkTo(8));
+            CheckBusy();
+            yield return Finished();
+            Assert.AreEqual(8, tray.Space);
+            Assert.AreEqual(face, tray.LastRoll);
+            Assert.IsFalse(tray.WalkTo(7));
+        }
+
+        void CheckBusy()
+        {
+            Assert.IsTrue(tray.Busy);
+            Assert.IsFalse(tray.ThrowDie());
+            Assert.IsFalse(tray.WalkTo(1));
+            Assert.IsFalse(tray.PlaceAt(3));
+            Assert.IsFalse(tray.ShowFace(6));
+        }
+
+        [UnityTest]
+        public IEnumerator RestoringTheTableShowsTheSavedFaceAndNeverWalksPastTheEnd()
+        {
+            yield return Load();
+            tray.Guided = true;
+            Assert.IsTrue(tray.PlaceAt(33));
+            for (int face = 1; face <= 6; face++)
+            {
+                Assert.IsTrue(tray.ShowFace(face));
+                Assert.AreEqual(face, tray.LastRoll);
+                yield return Finished();
+            }
+            Assert.IsFalse(tray.ShowFace(0));
+            Assert.IsFalse(tray.ShowFace(7));
+            Assert.AreEqual(6, tray.LastRoll);
+            Assert.IsFalse(tray.PlaceAt(-1));
+            Assert.IsFalse(tray.PlaceAt(35));
+            Assert.IsFalse(tray.WalkTo(35));
+            Assert.AreEqual(33, tray.Space);
+            Assert.IsTrue(tray.WalkTo(34));
+            yield return Finished();
+            Assert.AreEqual(34, tray.Space);
+            Assert.IsFalse(tray.WalkTo(0));
+            Assert.IsTrue(tray.PlaceAt(0));
+            Assert.AreEqual(tray.spaces[0].position, tray.pawn.position);
+            Assert.IsTrue(tray.PlaceAt(34));
+            Assert.AreEqual(tray.spaces[34].position, tray.pawn.position);
+        }
+
+        [UnityTest]
+        public IEnumerator FailedGuidedThrowClearsTheSavedFaceAndLeavesThePawnAlone()
+        {
+            yield return Load();
+            tray.Guided = true;
+            Assert.IsTrue(tray.PlaceAt(5));
+            Assert.IsTrue(tray.ShowFace(4));
+            // Keep every attempt below the tray so no landing can count.
+            tray.felt.center += Vector3.up;
+            Assert.IsTrue(tray.ThrowDie());
+            float end = Time.time + 1;
+            while (tray.Busy && Time.time < end) yield return null;
+            Assert.IsFalse(tray.Busy);
+            Assert.IsTrue(tray.die.isKinematic);
+            Assert.Zero(tray.LastRoll);
+            Assert.AreEqual(5, tray.Space);
+            Assert.AreEqual(tray.spaces[5].position, tray.pawn.position);
+        }
+
+        [UnityTest]
         public IEnumerator TheGestureLiftsOnePieceAndReturnsBothBeforeRelease()
         {
             yield return Load();

@@ -25,6 +25,9 @@ namespace Origami.Runtime.Dice
         readonly float[] emphasis = new float[6];
         readonly Vector4[] footprints = new Vector4[6];
         Material pagePaper;
+        MeshRenderer[] skyline;
+        MeshRenderer stageSheet;
+        MaterialPropertyBlock floorInk;
         UniversalAdditionalCameraData artCamera;
         Battle staged;
         bool cityArc;
@@ -102,8 +105,10 @@ namespace Origami.Runtime.Dice
             {
                 piazza = Instantiate(Resources.Load<GameObject>("City/Stage/Piazza"),transform);
                 ApplyCityPaper(piazza);
-                pagePaper = piazza.transform.Find("Page").GetComponent<MeshRenderer>().material;
-                pagePaper.SetFloat("_Board",1);
+                skyline = piazza.GetComponentsInChildren<MeshRenderer>(true);
+                stageSheet = piazza.transform.Find("Page").GetComponent<MeshRenderer>();
+                pagePaper = stageSheet.material;
+                floorInk = new MaterialPropertyBlock();
                 var light = new GameObject("Свет из окна").AddComponent<Light>();
                 light.transform.SetParent(piazza.transform,false);
                 light.transform.rotation = Quaternion.Euler(55,51,0);
@@ -115,6 +120,9 @@ namespace Origami.Runtime.Dice
                 light.shadowBias = .045f;
                 light.shadowNormalBias = .12f;
             }
+            PreparePiazza();
+            var size=stageSheet.transform.localScale;
+            floorInk.SetVector("_Board",new Vector4(size.x,size.z,0,0));
             staged=Field;
             pressFrog=null;
             StageOpen=focusSide=0;
@@ -198,13 +206,28 @@ namespace Origami.Runtime.Dice
         {
             if (!lens || !lens.isActiveAndEnabled) return;
             if (madeFrog && !portrait) RefreshFrog();
-            artCamera.renderPostProcessing=InFight || ShowingShop || ShowingLevel;
+            artCamera.renderPostProcessing=AtLake || InFight || ShowingShop || ShowingLevel;
             artCamera.antialiasing=artCamera.renderPostProcessing ?
                 AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None;
+            if (roomVisible && AtLake && !InFight && unfolded>0)
+            {
+                unfolded=Mathf.MoveTowards(unfolded,0,FrameStep/.58f);
+                if (unfolded>0) { OpenCity(); return; }
+                if (ShowingLevel) OpenLevel();
+            }
             UpdateLevel();
-            if (ShowingLevel) return;
-            UpdateShop();
-            if (ShowingShop) return;
+            if (!ShowingLevel) UpdateShop();
+            ShowRoom(AtLake && !ShowingShop && !ShowingLevel);
+            if (!roomVisible) unfolded=0;
+            if (ShowingShop || ShowingLevel) return;
+            if (roomVisible && !InFight)
+            {
+                if (landmarks) landmarks.gameObject.SetActive(true);
+                SetStage(false);
+                lean=Mathf.MoveTowards(lean,closeView?1:0,FrameStep*3.1f);
+                FrameBoard();
+                return;
+            }
             SetStage(true);
             if (!InFight)
             {
@@ -221,6 +244,13 @@ namespace Origami.Runtime.Dice
             int count=Math.Max(Field.heroes.Length,Field.foes.Length);
             float heel=pressFrog==null ? 0 : count==1 ? 32 : 14;
             FrameCast(count,heel);
+            if (roomVisible)
+            {
+                bool opening=unfolded<1;
+                unfolded=Mathf.MoveTowards(unfolded,1,FrameStep/.97f);
+                OpenCity();
+                if (opening && unfolded==1 && !Field.Done) Sound(Cue.Roll);
+            }
             int active = inspecting>=0 ? 3+inspecting :
                 Field.enemy ? (aiMove.HasValue?3+aiMove.Value.Actor:impact>0?actorFx:-1) : focus;
             for (int i=0; i<6; i++)
@@ -230,15 +260,16 @@ namespace Origami.Runtime.Dice
                 if (i%3>=row.Length) continue;
                 var figure=row[i%3];
                 float scale=foe?1.08f:.88f;
-                var foot=MousePoint(lens.WorldToScreenPoint(bases[i]));
-                var head=MousePoint(lens.WorldToScreenPoint(bases[i]+Vector3.up*1.35f*scale));
+                var foot=MousePoint(lens.WorldToScreenPoint(piazza.transform.TransformPoint(bases[i])));
+                var head=MousePoint(lens.WorldToScreenPoint(piazza.transform.TransformPoint(bases[i]+Vector3.up*1.35f*scale)));
                 float clearance=(foe?.3f:.63f)*(head.y<foot.y?foot.y-head.y:0);
                 float gap=Mathf.Min(65,clearance)+(figure.kind==Kind.Frog?heel:0);
                 units[i]=new Rect(foot.x-90,head.y,180,foot.y-head.y+gap);
                 emphasis[i]=Mathf.MoveTowards(emphasis[i],active==i?1:0,FrameStep*7);
                 Pose(i,figure,scale);
             }
-            pagePaper.SetVectorArray("_Footprints",footprints);
+            floorInk.SetVectorArray("_Footprints",footprints);
+            stageSheet.SetPropertyBlock(floorInk);
         }
 
         void OnDestroy()

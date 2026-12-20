@@ -15,8 +15,9 @@ namespace Origami.Runtime.Dice
         public Font display, strong, regular;
         public Camera lens;
 
-        ChapterSave file;
-        Journey run;
+        ChapterSave file, previousFile;
+        Journey run, previousRun;
+        bool playingPrevious;
         Battle Field => run?.battle;
         string portraitPath;
         bool title = true, wardrobe, pause, confirm, quiet, fast, loading, manual;
@@ -47,7 +48,7 @@ namespace Origami.Runtime.Dice
 
         void Awake()
         {
-            file = new ChapterSave(Path.Combine(DirectoryPath, "paper-journey.json"));
+            file = new ChapterSave(Path.Combine(DirectoryPath, "paper-lakeside.json"));
             portraitPath = Path.Combine(DirectoryPath, "paper-frog.rgba");
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (!Probe)
@@ -55,6 +56,8 @@ namespace Origami.Runtime.Dice
             {
                 InitializeDisplay();
                 run = file.Load();
+                previousFile = new ChapterSave(Path.Combine(DirectoryPath, "paper-journey.json"));
+                previousRun = previousFile.Load();
                 ReadPortrait();
             }
             quiet = PlayerPrefs.GetInt("Origami.Dice.Quiet", 0) != 0;
@@ -88,14 +91,25 @@ namespace Origami.Runtime.Dice
             checkout=0;
             selectedHero = 0;
             chosen = null;
+            if (run.tabletop) SitDown();
             if (InFight) StartView();
             if (run?.page==Page.Upgrade) OpenPress();
             spots.Clear();
         }
 
+        void SwitchJournal()
+        {
+            file.Flush();
+            string error=file.TakeError();
+            if (error!=null) Say(error);
+            (file,previousFile)=(previousFile,file);
+            (run,previousRun)=(previousRun,run);
+            playingPrevious=!playingPrevious;
+        }
+
         void NewGame()
         {
-            run = new Journey(Environment.TickCount);
+            run = new Journey(Environment.TickCount){ tabletop=true };
             Save();
             Resume();
         }
@@ -103,6 +117,7 @@ namespace Origami.Runtime.Dice
         System.Collections.IEnumerator VisitDesk()
         {
             loading = true;
+            ShowRoom(false);
             lens.gameObject.SetActive(false);
             SetStage(false);
             var operation = SceneManager.LoadSceneAsync("FrogWorkshop", LoadSceneMode.Additive);
@@ -231,11 +246,12 @@ namespace Origami.Runtime.Dice
                 padSpot=-1;
             }
             bool playing=!pause && !manual && !settings;
-            if (playing && InFight) TickBattle(FrameStep);
+            if (playing && InFight && !TableMoving) TickBattle(FrameStep);
             if (playing || resized) UpdateStage();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) return;
 #endif
+            if (TableMoving) return;
             var mouse = Mouse.current;
             if (mouse != null && (padSpot < 0 || mouse.delta.ReadValue() != Vector2.zero || mouse.leftButton.isPressed || mouse.rightButton.isPressed))
             {
@@ -277,8 +293,11 @@ namespace Origami.Runtime.Dice
 
         void OnMousePress(InputAction.CallbackContext context)
         {
-            if (loading || workshop) return;
+            if (loading || workshop || TableMoving) return;
             var mouse = (Mouse)context.control.device;
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            if (Film && mouse!=filmMouse) return;
+#endif
             bool down = context.ReadValueAsButton();
             padSpot = -1;
             Pointer(MousePoint(mouse.position.ReadValue()), down, !down, false);
@@ -294,6 +313,10 @@ namespace Origami.Runtime.Dice
 
         void OnApplicationFocus(bool focused)
         {
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            // A capture uses its own device and continues while the desktop is in another window.
+            if (Film) return;
+#endif
             if (!focused) { pressed = default; CancelAim(); file?.Flush(); }
         }
 
@@ -309,8 +332,12 @@ namespace Origami.Runtime.Dice
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) printed.Clear();
 #endif
-            if (loading) Label(new Rect(420,400,600,90),"Разворачиваем лист…",32,Ink,display);
-            else if (!workshop)
+            if (loading)
+            {
+                Box(new Rect(-2000,-2000,5440,4900),Paper);
+                Label(new Rect(420,400,600,90),"Разворачиваем лист…",32,Ink,display);
+            }
+            else if (!workshop && !Unfolding)
             {
                 if (title) DrawTitle();
                 else if (ShowingLevel) DrawLevel();

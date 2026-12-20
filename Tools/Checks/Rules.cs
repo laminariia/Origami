@@ -61,8 +61,76 @@ static class Rules
             j.Visit(0) && j.Enter() && j.battle.heroes.Any(f=>f.kind==Kind.Lion),"continue with lion");
     }
 
+    static void TableRoute()
+    {
+        Assert(string.Join(" ",Enumerable.Range(0,35).Select(Journey.StopAt))==
+            "Start Coin Find Fight Press Rest Letter Fight Market Wind Rest Fight Press Letter Market Rest Fight "+
+            "Find Coin Rest Fight Market Press Wind Rest Fight Find Market Press Fight Letter Press Market Rest Crown",
+            "lake board order");
+        var old=new Journey(49);
+        var j=new Journey(49){tabletop=true};
+        Assert(old.ValidTable() && !old.RollTravel(1) && !old.Land(1) && old.Enter(),"legacy route");
+        Assert(j.ValidTable() && !j.Enter() && !j.RollTravel(0) && !j.RollTravel(7) && !j.Land(1),"need a die");
+        Assert(j.RollTravel(6) && !j.RollTravel(1) && j.travel==6 && j.Reach==3 && j.ValidTable() &&
+            !j.CanLand(0) && !j.Land(4) && j.CanLand(2) && j.Land(1),"brake before first fight");
+        Assert(j.coins==1 && j.braked && j.travel==0 && !j.Land(1) && j.RollTravel(4) &&
+            !j.Land(2) && j.Land(3) && !j.RollTravel(1) && j.Enter(),"one brake per leg");
+        Assert(j.ValidTable() && !j.RollTravel(2) && !j.Enter() && Sim.State(j.battle)==Sim.State(old.battle),
+            "travel leaves battle RNG alone");
+        j.battle.heroes[0].hp=0;
+        Assert(j.Finish() && j.page==Page.Lost && j.ValidTable() && j.coins==1 &&
+            !j.Finish() && !j.RollTravel(1),"lost on table");
+
+        j=new Journey(9001){tabletop=true};
+        Assert(j.RollTravel(2) && j.Land(2) && j.box.Count==1 && !j.Land(2) && !j.braked,"find once");
+        int[] gates={3,7,11,16,20,25,29,34};
+        for(int i=0;i<gates.Length;i++)
+        {
+            if(i==1)
+            {
+                Assert(j.RollTravel(1) && j.Land(4) && j.page==Page.Upgrade && j.ValidTable() &&
+                    !j.RollTravel(1) && j.Improve(j.party[0].At(0)),"press");
+                j.party[0].hp=1;
+                Assert(j.RollTravel(1) && j.Land(5) && j.party[0].hp==1+(j.party[0].max+1)/2,"rest");
+                Assert(j.RollTravel(1) && j.Land(6) && j.page==Page.Event && j.ValidTable() &&
+                    j.Letter(false) && !j.Letter(false),"letter");
+            }
+            if(i==2)
+            {
+                Assert(j.RollTravel(1) && j.Land(8) && j.page==Page.Market && j.ValidTable() && j.Take(2),"market");
+                Assert(j.RollTravel(1) && j.Land(9) && j.tailwind && j.Reach==9 && j.RollTravel(1) &&
+                    j.travel==1 && j.Reach==11 && j.ValidTable() && j.Land(10) && !j.tailwind && j.braked,"wind once");
+            }
+            if(i>=3 && Journey.StopAt(j.Gate-1)==StopKind.Rest)
+                Assert(j.RollTravel(6) && j.Land(j.Gate-1) && j.braked,"stop to heal "+i);
+            Assert(j.page==Page.Map && j.stage==i && j.Gate==gates[i] && !j.Enter() &&
+                j.RollTravel(6) && j.Land(gates[i]) && j.ValidTable() && j.Enter(),"mandatory fight "+i);
+            Assert(Sim.Fight(j.battle).win==1,"win on table "+i);
+            Assert(j.Finish() && !j.Finish() && j.ValidTable() && !j.braked && j.coins==2*(i+1) &&
+                j.party.Count==(i<2?2:3),"victory on table "+i);
+        }
+        Assert(j.page==Page.Crown && j.FoldCrown() && j.FoldCrown() && j.FoldCrown() &&
+            j.ValidTable() && j.Continue() && j.stage==3 && j.space==11 && j.page==Page.Map && j.ValidTable(),
+            "second lap after crown");
+        foreach(var p in j.party.SelectMany(f=>f.kit).Concat(j.box)) p.plus=true;
+        Assert(j.RollTravel(1) && j.Land(12) && j.page==Page.Map && j.RollTravel(1),"nothing to improve");
+        Assert(!new Journey(1){space=1}.ValidTable() &&
+            !new Journey(1){tabletop=true,space=4}.ValidTable() &&
+            !new Journey(1){tabletop=true,stage=8}.ValidTable() &&
+            !new Journey(1){tabletop=true,page=Page.Fork}.ValidTable() &&
+            !new Journey(1){tabletop=true,stage=1,space=4,travel=1,page=Page.Upgrade}.ValidTable() &&
+            !new Journey(1){tabletop=true,stage=2,space=6}.ValidTable() &&
+            !new Journey(1){tabletop=true,space=3,travel=1}.ValidTable() &&
+            !new Journey(1){tabletop=true,page=Page.Battle}.ValidTable() &&
+            !new Journey(1){tabletop=true,page=Page.Market}.ValidTable() &&
+            !new Journey(1){tabletop=true,travel=7}.ValidTable() &&
+            !new Journey(1){tabletop=true,tailwind=true}.ValidTable() &&
+            !new Journey(1){tabletop=true,braked=true}.ValidTable(),"invalid table saves");
+    }
+
     public static void Run()
     {
+        TableRoute();
         foreach(int a in Enumerable.Range(1,3))
         foreach(int e in Enumerable.Range(1,3))
         {

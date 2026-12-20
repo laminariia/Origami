@@ -9,7 +9,7 @@ namespace Origami.Runtime.Dice
     public sealed partial class ChapterGame
     {
         enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Settings, WindowMode, Resolution, ApplyDisplay,
+            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
             Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
         readonly struct Spot
@@ -114,6 +114,7 @@ namespace Origami.Runtime.Dice
             if(ShowingLevel && (k?.spaceKey.wasPressedThisFrame==true || k?.enterKey.wasPressedThisFrame==true))
             { NextLevel(); return; }
             if(ShowingShop && ShopKeys(k)) return;
+            if (ChoosingStop && TableKeys(k,pad)) return;
             if(k!=null)
             {
                 if(k.upArrowKey.wasPressedThisFrame) { Cycle(-1); return; }
@@ -170,9 +171,10 @@ namespace Origami.Runtime.Dice
         void Back()
         {
             pressed=default;
-            if (workshop) return;
+            if (workshop || TableMoving) return;
             padSpot=-1;
             if (settings) settings=false;
+            else if (mapRules) mapRules=false;
             else if (manual) manual=false;
             else if (pause || confirm) { pause=confirm=false; }
             else if (ShowingLevel) NextLevel();
@@ -189,9 +191,10 @@ namespace Origami.Runtime.Dice
 
         void Dispatch(Spot hit)
         {
+            if (TableMoving) return;
             int i=hit.id;
             bool changed=false;
-            if (hit.cmd!=Cmd.Die && hit.cmd!=Cmd.Card && hit.cmd!=Cmd.Reroll &&
+            if (hit.cmd!=Cmd.Throw && hit.cmd!=Cmd.Land && hit.cmd!=Cmd.Die && hit.cmd!=Cmd.Card && hit.cmd!=Cmd.Reroll &&
                 hit.cmd!=Cmd.InspectFoe && hit.cmd!=Cmd.Foe && hit.cmd!=Cmd.Ally &&
                 hit.cmd!=Cmd.Quiet && hit.cmd!=Cmd.Fold && hit.cmd!=Cmd.Enter &&
                 hit.cmd!=Cmd.Pick && hit.cmd!=Cmd.Level && hit.cmd!=Cmd.Improve)
@@ -205,6 +208,13 @@ namespace Origami.Runtime.Dice
                 case Cmd.Yes: NewGame(); break;
                 case Cmd.Desk: StartCoroutine(VisitDesk()); break;
                 case Cmd.Load: Resume(); break;
+                case Cmd.Previous:
+                    if (previousRun!=null && !playingPrevious) { SwitchJournal(); Resume(); }
+                    break;
+                case Cmd.Throw: ThrowAtTable(); break;
+                case Cmd.Land: MoveOnBoard(i); break;
+                case Cmd.Look: closeView=!closeView; break;
+                case Cmd.Rules: mapRules=!mapRules; break;
                 case Cmd.Pause: pause=true; break;
                 case Cmd.Settings: OpenSettings(); break;
                 case Cmd.WindowMode:
@@ -227,7 +237,11 @@ namespace Origami.Runtime.Dice
                     notice=null;
                     changed=true;
                     break;
-                case Cmd.Title: title=true; pause=wardrobe=manual=false; break;
+                case Cmd.Title:
+                    title=true;
+                    pause=wardrobe=manual=mapRules=false;
+                    if (playingPrevious) SwitchJournal();
+                    break;
                 case Cmd.Quit: Application.Quit(); break;
                 case Cmd.Quiet:
                     SetQuiet(!quiet); break;
@@ -251,7 +265,10 @@ namespace Origami.Runtime.Dice
                     if(changed) ShowLevels();
                     break;
                 case Cmd.Fold: changed=run.FoldCrown(); Sound(Cue.Fold); break;
-                case Cmd.More: changed=run.Continue(); break;
+                case Cmd.More:
+                    changed=run.Continue();
+                    if (changed && run.tabletop) RestorePiece();
+                    break;
                 case Cmd.Team: wardrobe=true; chosen=null; RefreshPack(0); break;
                 case Cmd.Hero:
                     if (chosen!=null && chosen.slot>=0 && selectedHero!=i) chosen=null;
@@ -276,7 +293,7 @@ namespace Origami.Runtime.Dice
                     if (run.Improve(chosen)) { changed=true; chosen=null; Sound(Cue.Equip); }
                     break;
                 case Cmd.Back: wardrobe=false; chosen=null; break;
-                case Cmd.Pack: run.page=Page.Fork; chosen=null; changed=true; break;
+                case Cmd.Pack: run.page=run.tabletop?Page.Map:Page.Fork; chosen=null; changed=true; break;
                 case Cmd.Speed: fast=!fast; PlayerPrefs.SetInt("Origami.Dice.Fast",fast?1:0);break;
                 case Cmd.Retry:
                     run.battle=null;run.page=Page.Map; chosen=null; changed=true;
@@ -340,7 +357,7 @@ namespace Origami.Runtime.Dice
             impact=snap=resultTime=0;
             ArrangeHand();
             lastAction="";
-            if (!Field.Done) Sound(Cue.Roll);
+            if (!Field.Done) Sound(AtLake && unfolded==0?Cue.Unfold:Cue.Roll);
             if (Field.enemy) aiTime=.56f;
         }
         int focus=-1,die=-1,held=-1,pending=-1,heldSlot=-1;

@@ -82,7 +82,7 @@ namespace Origami.Runtime.Dice
         static void Validate(Journey r, bool legacy = false)
         {
             if (r == null || r.version != Journey.Format || r.party == null || r.box == null ||
-                r.stage < 0 || r.stage > Journey.Last || !Enum.IsDefined(typeof(Page),r.page) ||
+                r.stage < 0 || r.stage > Journey.Last || !Enum.IsDefined(typeof(Page),r.page) || !r.ValidTable() ||
                 r.coins < 0 || r.crowns < 0 || r.folds < 0 || r.folds > 3 ||
                 (r.page == Page.Crown && r.folds == 3) || r.report == null ||
                 r.party.Count < 1 || r.party.Count > 4 || r.party.Exists(f => !Valid(f,legacy) || !Figure.IsHero(f.kind)) ||
