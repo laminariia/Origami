@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 760 940" width="760" height="940">
+  <title>Колокольчики. Раппорт 340 × 420 мм</title>
+  <rect width="760" height="940" fill="#e1ead9"/>
+  <defs>
+    <g id="stem" fill="#82bcb2">
+      <path d="M0 0 Q33 -32 68 -19 C94 -8 129 -14 139 -41 C150 -73 106 -79 100 -57 C97 -45 112 -41 115 -49 C119 -42 106 -32 94 -38 C74 -45 98 -102 141 -83 C189 -62 150 1 98 -3 C55 -6 33 -21 0 0Z"/>
+      <path d="M10 -12 C57 -75 18 -86 36 -118 C47 -139 84 -136 85 -103 C85 -87 62 -80 54 -94 C70 -89 74 -109 63 -111 C33 -115 81 -45 10 -12Z"/>
+      <path d="M0 -29 C-18 -79 -8 -106 0 -151 C8 -106 18 -79 0 -29Z"/>
+      <path d="M0 0 Q18 -56 49 -52 Q84 -35 58 -19 Q42 -37 20 -12Z"/>
+      <path d="M0 -193 Q35 -152 18 -128 Q10 -149 0 -155Z"/>
+      <path d="M118 -100 Q145 -125 151 -92 Q134 -99 118 -100Z"/>
+    </g>
+    <g id="lily">
+      <use xlink:href="#stem"/><use xlink:href="#stem" transform="scale(-1 1)"/>
+      <use xlink:href="#stem" transform="scale(1 -1)"/><use xlink:href="#stem" transform="scale(-1 -1)"/>
+      <path fill="#66aba5" d="M0 -20 Q6 -5 22 0 Q6 5 0 20 Q-6 5 -22 0 Q-6 -5 0 -20M0 -223L8 -210 0 -197 -8 -210ZM0 223L8 210 0 197 -8 210Z"/>
+      <circle r="5" fill="#e1ead9"/>
+    </g>
+    <g id="petal" fill="#de99a5" fill-rule="evenodd">
+      <path d="M0 -6 C18 -82 92 -119 97 -67 C101 -36 66 -21 59 -48 C85 -48 82 -72 67 -68 Q41 -60 0 -6Z"/>
+      <path d="M11 0 Q98 -59 132 -19 Q144 0 171 0 Q144 0 132 19 Q98 59 11 0Z M51 0 Q97 -25 115 0 Q97 25 51 0Z"/>
+      <circle cx="95" r="7"/>
+      <path d="M0 -131 C48 -128 50 -184 17 -175 C5 -171 7 -149 18 -153 C12 -167 35 -162 22 -149 L0 -139Z"/>
+    </g>
+    <g id="bud">
+      <use xlink:href="#petal"/><use xlink:href="#petal" transform="scale(-1 1)"/>
+      <use xlink:href="#petal" transform="scale(1 -1)"/><use xlink:href="#petal" transform="scale(-1 -1)"/>
+      <path fill="#de99a5" d="M0 -119Q-21 -81 0 -41Q21 -81 0 -119M0 119Q-21 81 0 41Q21 81 0 119M0 -32L12 0 0 32 -12 0Z"/>
+    </g>
+  </defs>
+  <use xlink:href="#lily"/><use xlink:href="#lily" x="760"/>
+  <use xlink:href="#lily" y="940"/><use xlink:href="#lily" x="760" y="940"/>
+  <use xlink:href="#lily" x="380" y="470"/>
+  <use xlink:href="#bud" x="380"/><use xlink:href="#bud" x="380" y="940"/>
+  <use xlink:href="#bud" y="470"/><use xlink:href="#bud" x="760" y="470"/>
+</svg>
