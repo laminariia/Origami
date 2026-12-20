@@ -82,11 +82,41 @@ namespace Origami.Tests
             Assert.AreEqual("Тинка",j.party[0].Name);
             Assert.AreEqual(2,j.party[0].level);
             Assert.IsTrue(j.HasTurtlePlan);
+            Assert.IsFalse(j.HasTurtle);
+            Assert.IsTrue(j.CanAssembleTurtle);
             Assert.IsFalse(j.Finish() || j.RollTravel(4));
+            Assert.IsTrue(j.RecruitTurtle("Тортилла"));
+            j=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(Page.Victory,j.page);
+            Assert.AreEqual(1,j.space);
+            Assert.IsTrue(j.HasTurtle && j.HasTurtlePlan);
+            Assert.IsFalse(j.RecruitTurtle("Вторая"));
             Assert.IsTrue(j.ReturnToBoard());
             Assert.IsFalse(j.ReturnToBoard());
             Assert.AreEqual(2,j.coins);
             Assert.AreEqual(2,j.party.Count);
+            Assert.IsTrue(j.RollTravel(6) && j.Land(7) && j.Enter());
+            j=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual("Тортилла",j.party[1].Name);
+            Assert.AreEqual("Тортилла",j.battle.heroes[1].Name);
+            j.battle.heroes[1].nickname="Иная";
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            j.party[1].nickname=j.battle.heroes[1].nickname="<i>подлог</i>";
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+        }
+
+        [Test]
+        public void ExistingUnnamedTurtleKeepsItsProgressAndCannotBeRecruitedAgain()
+        {
+            var old=new Journey(7){tabletop=true,stage=2,space=7};
+            old.party.Add(new Figure(Kind.Turtle));
+            old.party[1].Gain(2);
+            var j=ChapterSave.Decode(JsonUtility.ToJson(old));
+            Assert.IsTrue(j.HasTurtlePlan && j.HasTurtle);
+            Assert.IsFalse(j.CanAssembleTurtle || j.RecruitTurtle("Дубль"));
+            Assert.AreEqual(2,j.party.Count);
+            Assert.AreEqual(2,j.party[1].level);
+            Assert.AreEqual("Черепаха",j.party[1].Name);
         }
 
         [TestCase(1,1)] [TestCase(1,2)] [TestCase(1,3)]
