@@ -628,10 +628,15 @@ namespace Origami.Tests.FirstPlayable
             const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
             var focus=typeof(FrogWorkshop).GetMethod("OnApplicationFocus",flags);
             var replay=typeof(FrogWorkshop).GetProperty("ReplayMouse",flags);
-            Down(start);
-            Assert.True(app.IsDragging);
-            focus.Invoke(app,new object[]{false});
-            Assert.False(app.IsDragging);
+            // A press alone must never start a rollback animation, even at subpixel coordinates.
+            for(int i=0;i<16;i++)
+            {
+                Down(start+new Vector2(i*.11f,-i*.17f));
+                Assert.True(app.IsDragging);
+                Assert.Zero(app.FoldProgress);
+                focus.Invoke(app,new object[]{false});
+                Assert.False(app.IsDragging || app.IsSnapping);
+            }
             var mouse=InputSystem.AddDevice<Mouse>();
             try
             {

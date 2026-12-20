@@ -163,14 +163,15 @@ namespace Origami.Runtime.FirstPlayable
         void DragFold(Vector2 screen, bool release)
         {
             var size = new Vector2(Screen.width, Screen.height);
-            var from = Vector2.Scale(pressNormalized, size);
-            var target = Vector2.Scale(dropAnchorNormalized, size);
+            // Subtract in the same space so a stationary press cannot start a tiny fold.
+            var point = Vector2.Scale(RawPointer(screen, Screen.height), new Vector2(1f / size.x, 1f / size.y));
+            var delta = Vector2.Scale(point - pressNormalized, size);
+            var target = Vector2.Scale(dropAnchorNormalized - pressNormalized, size);
             var travel = Vector2.Scale(dropAnchorNormalized - grabAnchorNormalized, size);
-            var point = RawPointer(screen, Screen.height);
             var dir = travel.normalized;
-            float distance = Vector2.Dot(target - from, dir);
-            wrongWay = Vector2.Dot(point - from, dir) < -10f;
-            float next = ProjectDrag(from, point, dir, distance);
+            float distance = Vector2.Dot(target, dir);
+            wrongWay = Vector2.Dot(delta, dir) < -10f;
+            float next = ProjectDrag(Vector2.zero, delta, dir, distance);
             if (!Mathf.Approximately(progress, next))
             {
                 progress = next;

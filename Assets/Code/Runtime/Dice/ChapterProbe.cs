@@ -272,7 +272,7 @@ namespace Origami.Runtime.Dice
                         throw new InvalidOperationException("Lake victory "+stage);
                     if(stage==0)
                     {
-                        if(run.coins!=2 || run.party[0].level!=2 || !run.HasTurtlePlan)
+                        if(run.coins!=2 || run.party[0].level!=2 || !run.CanAssembleTurtle || run.party.Count!=1)
                             throw new InvalidOperationException("First reward");
                         yield return Shot("lake-victory");
                         yield return Send(Cmd.Plan);
@@ -282,6 +282,13 @@ namespace Origami.Runtime.Dice
                     yield return Send(Cmd.ReturnBoard);
                     if(run.page!=Page.Map) throw new InvalidOperationException("Lake return "+stage);
                     LakeCheckpoint("victory");
+                    if(stage==0)
+                    {
+                        // OpeningGame exercises the actual drags. This probe plays the whole campaign.
+                        if(!run.RecruitTurtle("Капля")) throw new InvalidOperationException("Second hero");
+                        Save();
+                        LakeCheckpoint("squad");
+                    }
                     yield return new WaitUntil(()=>!loading && !TableMoving);
                     continue;
                 }

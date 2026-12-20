@@ -34,7 +34,6 @@ namespace Origami.Runtime.Dice
         float viewTime = .2f, viewAmount = .085f;
         float StageOpen { get; set; }
         float focusSide,soloFocal=1480;
-        partial void DressFrog(GameObject frog);
 
         static Sprite Cut(Texture2D texture, Rect rect)
         {
@@ -146,7 +145,8 @@ namespace Origami.Runtime.Dice
                 var prefab=Resources.Load<GameObject>("City/Cast/"+asset);
                 var model=Instantiate(prefab,piazza.transform);
                 ApplyCityPaper(model);
-                if (kind==Kind.Frog) DressFrog(model);
+                var folded=DressFolded(kind,model);
+                if (kind==Kind.Frog) pressFrog=folded;
                 actors[i]=model.transform;
                 BindMotion(i,model);
                 float slot=j-(row.Length-1)*.5f;
@@ -286,6 +286,7 @@ namespace Origami.Runtime.Dice
             foreach(var sprite in sprites) if(sprite) Destroy(sprite);
             if (portrait) Destroy(portrait);
             if (madeFrog) Destroy(madeFrog);
+            if (madeTurtle) Destroy(madeTurtle);
             if (scenery) Destroy(scenery.sprite);
             if (grain) Destroy(grain);
             if (glyphs) Destroy(glyphs);

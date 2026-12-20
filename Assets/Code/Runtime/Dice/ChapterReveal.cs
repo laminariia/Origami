@@ -46,17 +46,10 @@ namespace Origami.Runtime.Dice
                     Destroy(levelModel.gameObject);
                 }
                 levelHero=hero;
-                levelFolded=false;
                 var prefab=Resources.Load<GameObject>("City/Cast/"+hero.kind);
                 var model=Instantiate(prefab,levelStage.transform);
                 ApplyCityPaper(model);
-                if (hero.kind==Kind.Frog && madeFrog)
-                {
-                    var battlePose=pressFrog;
-                    DressFrog(model);
-                    levelFolded=pressFrog!=null;
-                    pressFrog=battlePose;
-                }
+                levelFolded=DressFolded(hero.kind,model)!=null;
                 levelModel=model.transform;
                 var lit=new MaterialPropertyBlock();
                 lit.SetFloat("_Lift",.16f);

@@ -414,9 +414,19 @@ namespace Origami.Runtime.FirstPlayable
             Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
         string FirstAction=>firstPiece==null?"Дать имя":"Повторить";
 
+        bool SetJournalSquad(bool add)
+        {
+            if(firstPiece==null || firstPiece.InSquad==add)return true;
+            try {firstPiece.ToggleSquad();return true;}
+            catch(IOException e){JournalError(e);}
+            catch(UnauthorizedAccessException e){JournalError(e);}
+            return false;
+        }
+
         internal void RetryChapterReturn()
         {
             leaving=false;
+            if(!SetJournalSquad(false))return;
             notice=FoldingTurtle?"Не удалось сохранить Черепаху. Попробуй ещё раз.":
                 "Не удалось сохранить Лягушку. Попробуй ещё раз.";
             noticeUntil=Time.unscaledTime+5;
@@ -433,13 +443,7 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             leaveDeadline=0;
-            if(firstPiece!=null)
-            {
-                // Retry or cancel a failed return using the same journal entry.
-                try {if(firstPiece.InSquad!=addPiece)firstPiece.ToggleSquad();}
-                catch(IOException e){JournalError(e);return;}
-                catch(UnauthorizedAccessException e){JournalError(e);return;}
-            }
+            if(!SetJournalSquad(addPiece))return;
             leaving=true;
             if(ReturnToChapter!=null){ReturnToChapter();return;}
             const string main="Assets/Scenes/Main.unity";
