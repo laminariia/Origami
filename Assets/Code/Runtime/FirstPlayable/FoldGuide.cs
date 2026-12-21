@@ -7,16 +7,18 @@ namespace Origami.Runtime.FirstPlayable
     public readonly struct FoldGuideFrame
     {
         public readonly Vector2 Start,Target,CreaseA,CreaseB;
-        public readonly List<Vector2[]> GhostPanels;
+        public readonly List<Vector2[]> GhostPanels,GripPanels;
         public readonly bool IsReverse;
-        public FoldGuideFrame(Vector2 start,Vector2 target,Vector2 creaseA,Vector2 creaseB,List<Vector2[]> ghosts,bool reversed)
-        {Start=start;Target=target;CreaseA=creaseA;CreaseB=creaseB;GhostPanels=ghosts;IsReverse=reversed;}
+        public FoldGuideFrame(Vector2 start,Vector2 target,Vector2 creaseA,Vector2 creaseB,List<Vector2[]> ghosts,bool reversed,
+            List<Vector2[]> grip=null)
+        {Start=start;Target=target;CreaseA=creaseA;CreaseB=creaseB;GhostPanels=ghosts;IsReverse=reversed;GripPanels=grip;}
         public Vector2 Direction => (Target-Start).normalized;
         public float Travel => Vector2.Distance(Start,Target);
+        internal float GripRadius(float scale)=>Mathf.Clamp(33f*scale,40f,45f);
         public static float CommitThreshold(float travel)=>Mathf.Clamp(1f-28f/Mathf.Max(1f,travel),.70f,.89f);
         public float PointerProgress(Vector2 point) => Mathf.Clamp01(Vector2.Dot(point-Start,Direction)/Mathf.Max(1f,Travel));
         public FoldGuideFrame WithGesture(Vector2 start,Vector2 target) =>
-            new FoldGuideFrame(start,target,CreaseA,CreaseB,GhostPanels,IsReverse);
+            new FoldGuideFrame(start,target,CreaseA,CreaseB,GhostPanels,IsReverse,GripPanels);
     }
 
     sealed class FoldGuideRaster
@@ -34,7 +36,7 @@ namespace Origami.Runtime.FirstPlayable
         public void Release()
         {
             if(texture)Object.Destroy(texture);
-            texture=null;pixels=null;
+            texture=null;pixels=null;mask=null;
         }
 
         public void Draw(FoldGuideFrame frame,int w,int h,float progress)
@@ -87,8 +89,15 @@ namespace Origami.Runtime.FirstPlayable
             }
             In(f.Start);In(f.Target);In(f.CreaseA);In(f.CreaseB);
             if(f.GhostPanels!=null) foreach(var poly in f.GhostPanels)foreach(var p in poly)In(p);
+            if(f.GripPanels!=null)foreach(var poly in f.GripPanels)foreach(var p in poly)In(p);
             unchecked{hash=((hash*31+w)*31+h)*31+(f.IsReverse?300:0)+Mathf.RoundToInt(progress*30);}
             if(hash==cachedKey&&pixels!=null)return true;
+            float grasp=f.GripRadius(Mathf.Min(w/1050f,h/710f));
+            if(f.GripPanels!=null)
+            {
+                min=Vector2.Min(min,f.Start-Vector2.one*grasp);
+                max=Vector2.Max(max,f.Start+Vector2.one*grasp);
+            }
             int x=Mathf.Clamp(Mathf.FloorToInt(min.x-33f),0,w-1),y=Mathf.Clamp(Mathf.FloorToInt(min.y-33f),0,h-1);
             int nextWidth=Mathf.Clamp(Mathf.CeilToInt(max.x+33f),x+1,w)-x;
             int nextHeight=Mathf.Clamp(Mathf.CeilToInt(max.y+33f),y+1,h)-y;
@@ -98,13 +107,14 @@ namespace Origami.Runtime.FirstPlayable
             uploadPending=true;
 
             if(!f.IsReverse&&f.GhostPanels!=null)
+                Silhouette(f.GhostPanels,Blue,new Color32(142,90,54,164));
+
+            if(f.GripPanels!=null&&progress<.2f)
             {
-                foreach(var poly in f.GhostPanels)
-                {
-                    if(poly.Length<3)continue;
-                    for(int i=1;i<poly.Length-1;i++)Triangle(poly[0],poly[i],poly[i+1],Blue);
-                    for(int i=0;i<poly.Length;i++)Line(poly[i],poly[(i+1)%poly.Length],1.3f,new Color32(142,90,54,130));
-                }
+                Circle(f.Start,grasp,new Color32(21,190,177,49));
+                Arc(f.Start,grasp,1f,4f,Cream);
+                Arc(f.Start,grasp,1f,2f,new Color32(0,112,112,241));
+                Silhouette(f.GripPanels,new Color32(33,221,202,170),new Color32(4,76,82,232));
             }
 
             var crease=f.CreaseB-f.CreaseA;float len=crease.magnitude;
@@ -186,8 +196,28 @@ namespace Origami.Runtime.FirstPlayable
                 if(alpha>0)Shade(x,y,ink,Mathf.Min(1,alpha));
             }
         }
+        // A stack casts one shadow. Trace the union on the existing screen grid
+        // so neither triangulation nor the number of hidden plies shows through.
+        bool[] mask;
+        void Silhouette(List<Vector2[]> panels,Color32 fill,Color32 edge)
+        {
+            if(panels.Count==0)return;
+            if(mask==null||mask.Length!=pixels.Length)mask=new bool[pixels.Length];
+            else System.Array.Clear(mask,0,mask.Length);
+            foreach(var poly in panels)
+                for(int i=1;i<poly.Length-1;i++)
+                    Triangle(poly[0],poly[i],poly[i+1],fill,true);
+            for(int y=1;y<height-1;y++)
+                for(int i=y*width+1;i<(y+1)*width-1;i++)
+                {
+                    if(!mask[i])continue;
+                    bool inside=mask[i-1]&&mask[i+1]&&mask[i-width]&&mask[i+width];
+                    pixels[i]=Blend(pixels[i],inside?fill:edge);
+                }
+        }
+
         static float Cross(Vector2 a,Vector2 b)=>a.x*b.y-a.y*b.x;
-        void Triangle(Vector2 a,Vector2 b,Vector2 c,Color32 ink)
+        void Triangle(Vector2 a,Vector2 b,Vector2 c,Color32 ink,bool stencil=false)
         {
             float winding=Cross(b-a,c-a);if(Mathf.Abs(winding)<.001f)return;
             int x0=Mathf.Max(left,Mathf.FloorToInt(Mathf.Min(a.x,Mathf.Min(b.x,c.x))));
@@ -197,7 +227,9 @@ namespace Origami.Runtime.FirstPlayable
             for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)
             {
                 var p=new Vector2(x+.5f,y+.5f);
-                if(Cross(b-a,p-a)*winding>=0&&Cross(c-b,p-b)*winding>=0&&Cross(a-c,p-c)*winding>=0)Shade(x,y,ink,1f);
+                if(Cross(b-a,p-a)*winding<0||Cross(c-b,p-b)*winding<0||Cross(a-c,p-c)*winding<0)continue;
+                if(stencil)mask[(height-1-(y-top))*width+x-left]=true;
+                else Shade(x,y,ink,1f);
             }
         }
         void Shade(int x,int y,Color32 ink,float alpha)

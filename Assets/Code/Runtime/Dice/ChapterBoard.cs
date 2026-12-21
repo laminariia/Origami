@@ -16,9 +16,9 @@ namespace Origami.Runtime.Dice
             "Бесплатно улучши одну вещь из рюкзака или снаряжения.",
             "Верни смятых и восстанови всем половину здоровья.",
             "Выбери ножницы или верни смятых и дай всем 5 здоровья.",
-            "Купи одну из двух вещей за 3 монеты или иди дальше.",
+            "Выбери вещь или наклейку за 3 монеты.",
             "К следующему броску прибавятся две клетки.",
-            "Победи Королеву и сложи из короны новую фигурку."
+            "Победи Королеву и сделай три сгиба короны, чтобы открыть схему Льва."
         };
 
         void Mark(StopKind kind,Vector2 point,float radius)
@@ -82,9 +82,14 @@ namespace Origami.Runtime.Dice
             Label(new Rect(449,34,41,58),run.coins.ToString(),22,Ink,strong);
             if (!moving)
             {
-                if (run.HasTurtlePlan) Button(new Rect(519,35,198,52),run.HasTurtle?"Чертежи":"Чертёж черепахи",Cmd.Plan,size:18);
+                var shortcut=new Rect(519,35,198,52);
+                if(run.HasPlan(Kind.Lion)&&!run.party.Exists(f=>f.kind==Kind.Lion))
+                    Button(shortcut,"Сложить льва",Cmd.Scheme,(int)Kind.Lion,size:18);
+                else if(run.HasPlan(Kind.Crane)&&!run.party.Exists(f=>f.kind==Kind.Crane))
+                    Button(shortcut,"Сложить журавля",Cmd.Scheme,(int)Kind.Crane,size:18);
+                else if(run.HasTurtlePlan)Button(shortcut,"Схема черепахи",Cmd.Plan,size:18);
                 Button(new Rect(735,35,162,52),closeView?"Отдалить":"Приблизить",Cmd.Look,size:18);
-                Button(new Rect(907,35,215,52),"Сложить лягушку",Cmd.Desk,size:18);
+                Button(new Rect(907,35,215,52),"Сложить оригами",Cmd.Desk,size:18);
                 Button(new Rect(1132,35,149,52),"Правила",Cmd.Rules,size:18);
                 Button(new Rect(1291,35,125,52),"Пауза",Cmd.Pause,size:18);
             }
@@ -130,7 +135,9 @@ namespace Origami.Runtime.Dice
                     body=run.report.Contains("Теперь с нами") ?
                         run.report.Substring(run.report.IndexOf("Теперь с нами",System.StringComparison.Ordinal)) :
                         "До следующего боя снова можно остановиться раньше.";
-                    if (run.stage==1 && !run.HasTurtle) body="Открой чертёж черепахи и сложи её в мастерской.";
+                    if (run.stage==1 && !run.HasTurtle) body="Открой схему черепахи и сложи её в мастерской.";
+                    else if(run.stage==1 && run.HasTurtle)body="Письмо от Яры. Копирка и Красная нить уже в блокноте.";
+                    else if(run.stage==3&&!run.party.Exists(f=>f.kind==Kind.Crane))body="Схема Журавля ждёт в мастерской.";
                 }
                 else if (fight)
                 {
@@ -179,6 +186,9 @@ namespace Origami.Runtime.Dice
         {
             if (!turtlePlan) turtlePlan=Resources.Load<Texture2D>("City/TurtlePlan");
             GUI.DrawTexture(rect,turtlePlan);
+            var caption=new Rect(rect.x+rect.width*.58f,rect.y+rect.height*.095f,rect.width*.22f,rect.height*.052f);
+            Box(caption,Cream);
+            Label(caption,"Схема фигурки",Mathf.RoundToInt(rect.height*.026f),Ink,strong);
         }
 
         void DrawPlan()
@@ -195,9 +205,9 @@ namespace Origami.Runtime.Dice
             else
             {
                 var turtle=run.party.Find(f=>f.kind==Kind.Turtle);
-                string status=turtle==null ? "Сначала переведи одну фигурку в резерв в мастерской." :
-                    turtle.Name+(turtle.active?" уже в отряде":turtle.Alive?" в резерве":" ждёт отдыха");
-                Label(new Rect(512,786,695,62),status,21,Ink,strong);
+                string status=turtle==null?"Схема открыта":turtle.Name+(turtle.active?" в отряде":turtle.Alive?" в резерве":" ждёт отдыха");
+                Label(new Rect(494,786,331,62),status,18,Ink,strong);
+                if(run.CanFold)Button(new Rect(844,786,383,62),"Сложить черепаху",Cmd.Scheme,(int)Kind.Turtle,size:22);
             }
         }
 
@@ -220,13 +230,21 @@ namespace Origami.Runtime.Dice
                 var sheet=new Rect(813,327,294,196);
                 PlanImage(sheet);
                 Add(sheet,Cmd.Plan);
-                Button(new Rect(761,540,398,51),FirstPlan?"Новый чертёж «Черепаха»":"Чертёж «Черепаха»",Cmd.Plan,size:19);
+                Button(new Rect(761,540,398,51),FirstPlan?"Новая схема «Черепаха»":"Схема «Черепаха»",Cmd.Plan,size:19);
+            }
+            else if(run.stage==3 && run.crowns==0)
+            {
+                Label(new Rect(254,318,520,260),run.report.Trim(),20,Ink,strong);
+                Box(new Rect(795,340,2,225),Pale);
+                Portrait(Kind.Crane,new Rect(877,322,207,172));
+                Label(new Rect(796,505,379,60),"Новая схема «Журавль»",23,Ink,display);
             }
             else Label(new Rect(265,327,910,262),run.report.Trim(),24,Ink,strong);
-            if (FirstPlan)
+            if (FirstPlan || run.stage==3&&run.crowns==0)
             {
                 Button(new Rect(281,632,398,69),"Вернуться на карту",Cmd.ReturnBoard,size:21);
-                Button(new Rect(761,632,398,69),"Сложить черепаху",Cmd.Turtle,size:23);
+                if(FirstPlan)Button(new Rect(761,632,398,69),"Сложить черепаху",Cmd.Turtle,size:23);
+                else Button(new Rect(761,632,398,69),"Сложить журавля",Cmd.Scheme,(int)Kind.Crane,size:23);
             }
             else Button(new Rect(497,632,446,69),"Вернуться на карту",Cmd.ReturnBoard,size:23);
         }

@@ -285,8 +285,7 @@ namespace Origami.Runtime.Dice
             if (pagePaper) Destroy(pagePaper);
             foreach(var sprite in sprites) if(sprite) Destroy(sprite);
             if (portrait) Destroy(portrait);
-            if (madeFrog) Destroy(madeFrog);
-            if (madeTurtle) Destroy(madeTurtle);
+            ClearPortraits();
             if (scenery) Destroy(scenery.sprite);
             if (grain) Destroy(grain);
             if (glyphs) Destroy(glyphs);

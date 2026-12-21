@@ -102,14 +102,13 @@ namespace Origami.Runtime.FirstPlayable
             Sound(Fx.Clear);
         }
 
-        void NewInk()
+        void NewInk(PaperInk saved=null)
         {
             edits.Clear();oldestStage=0;
             ink?.Dispose();
             if(faceFront) Destroy(faceFront);
             if(faceBack) Destroy(faceBack);
-            ink=new PaperInk();
-            if(sequence is TurtleSequence)ink.PrintTurtle();
+            ink=saved??new PaperInk(active.Kind);
             faceFront=Material("Mint paper",ink.Texture(true),Color.white);
             faceBack=Material("Lime paper",ink.Texture(false),Color.white);
         }
@@ -130,7 +129,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             if(started||!inventory.Owns(item))return;
             active=item;
-            if(sequence is TurtleSequence)NewInk();
+            if(!FoldingFrog)NewInk();
             menu=Menu.None;
             started=true;
             sheet.gameObject.SetActive(true);
@@ -305,7 +304,7 @@ namespace Origami.Runtime.FirstPlayable
 
         public void SetFinishedFace(bool eyes,bool mouth)
         {
-            if(!Finished||sequence is TurtleSequence||dragging||drawing||orbiting||paletteOpen)return;
+            if(!Finished||!FoldingFrog||dragging||drawing||orbiting||paletteOpen)return;
             bool oldEyes=ink.EyesEnabled,oldMouth=ink.MouthEnabled;
             if(oldEyes==eyes&&oldMouth==mouth)return;
             Remember(()=>ink.SetFace(oldEyes,oldMouth));
@@ -316,6 +315,7 @@ namespace Origami.Runtime.FirstPlayable
         void OnDestroy()
         {
             SetHeldProp(null);
+            restoreDesk?.Invoke(true);
             ReleaseDesk();
             ink?.Dispose();
             if(portraitTexture)Destroy(portraitTexture);

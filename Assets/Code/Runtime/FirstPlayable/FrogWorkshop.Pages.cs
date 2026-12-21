@@ -10,7 +10,7 @@ namespace Origami.Runtime.FirstPlayable
         static readonly Color PrintPaper=new Color32(255,253,247,255);
         const int Columns=3,VisibleRows=4;
         int MaxFirst=>Mathf.Max(0,(entries.Count+Columns-1)/Columns-VisibleRows);
-        Rect NotebookButton=>FoldingTurtle?Supplies:new Rect(18,started?136:81,200,46);
+        Rect NotebookButton=>TurtleLesson?Supplies:new Rect(18,started?136:81,200,46);
         Rect NameCard=>new Rect((W-510)/2,(H-302)/2,510,302);
         Rect NameBox=>new Rect(NameCard.x+30,NameCard.y+100,450,49);
         Rect AcceptName=>new Rect(NameCard.x+30,NameCard.y+218,214,54);
@@ -28,8 +28,8 @@ namespace Origami.Runtime.FirstPlayable
                 Card(r);
                 Tape(new Vector2(r.xMax-70,r.y),6);
                 JournalGlyph(new Rect(r.x+28,r.y+20,36,36));
-                Write(new Rect(r.x+76,r.y+14,390,48),FoldingTurtle?"Новая фигурка":firstOrigami?"Имя первой фигурки":"Сохранить оригами",27,Pen,fontDisplay);
-                Write(new Rect(r.x+30,r.y+62,450,33),FoldingTurtle?"Как зовут черепаху?":firstOrigami?"Как зовут лягушку?":"Название фигурки",17,Pen,fontStrong);
+                Write(new Rect(r.x+76,r.y+14,390,48),firstOrigami?"Новая фигурка":"Сохранить оригами",27,Pen,fontDisplay);
+                Write(new Rect(r.x+30,r.y+62,450,33),firstOrigami?active.Title+"   ·   Как зовут фигурку?":"Название фигурки",17,Pen,fontStrong);
                 Round(Pad(NameBox,Focused(NameBox)?4:2),Focused(NameBox)?BlueInk:Gray,9);
                 Round(NameBox,PrintPaper,7);
                 if(firstOrigami)
@@ -38,7 +38,9 @@ namespace Origami.Runtime.FirstPlayable
                     if(!saveFailed)Write(new Rect(r.x+30,r.y+180,450,28),"Буквы А–Я и A–Z, цифры, пробел и дефис.",16,ValidHeroName?BlueInk:Berry);
                 }
                 else Write(new Rect(r.x+30,r.y+159,450,30),"«Отмена» сохранит фигурку как «"+originalName+"».",16,BlueInk);
-                Button(AcceptName,firstOrigami?"Добавить в отряд":"ОК",true,true,19);
+                string action=chapter==null?firstOrigami?"Добавить в отряд":"ОК":
+                    !NewMember?"В блокнот":chapter.Active>=3?"В резерв":"Добавить в отряд";
+                Button(AcceptName,action,true,true,19);
                 Button(CancelName,firstOrigami?"Назад":"Отмена",false,true,18);
                 if(saveFailed)
                 {
@@ -74,7 +76,7 @@ namespace Origami.Runtime.FirstPlayable
         }
         Rect LeaveButton=>new Rect(W-224,!started?18:Finished?120:74,206,42);
         Rect SaveButton=>new Rect((W-254)/2,H-74,254,52);
-        bool ShowAstraButton=>Finished&&ReturnToChapter==null;
+        bool ShowAstraButton=>editing==null&&Finished&&ReturnToChapter==null;
         Rect AstraButton=>new Rect(W-224,LeaveButton.yMax+10,206,42);
         Rect Spread=>new Rect(W/2-466,H/2-301,932,602);
         Rect CloseBook=>new Rect(Spread.xMax-193,Spread.y-34,166,43);
@@ -82,6 +84,7 @@ namespace Origami.Runtime.FirstPlayable
         Rect Rail=>new Rect(Spread.x+396,BookRow(0).y,24,110*VisibleRows-8);
         float ThumbHeight=>Mathf.Max(26,Rail.height*VisibleRows/(MaxFirst+VisibleRows));
         float RightPage=>Spread.x+505;
+        Rect EditButton=>new Rect(RightPage,Spread.y+444,380,46);
         Rect SquadButton=>new Rect(RightPage,Spread.y+499,218,49);
         Rect Trash=>new Rect(SquadButton.xMax+12,SquadButton.y,150,49);
         Rect CancelDelete=>new Rect(Dialog.x+24,Dialog.y+158,208,54);
@@ -96,7 +99,8 @@ namespace Origami.Runtime.FirstPlayable
                 ScaleMode.StretchToFill,true,0,new Color(1,.95f,.95f,.085f),0,8);
             Button(CloseBook,"В мастерскую",false,true,17);
             Write(new Rect(r.x+103,r.y+24,244,56),"Мой блокнот",32,Pen,fontDisplay,true);
-            Write(new Rect(r.x+80,r.y+530,287,28),$"Сохранено фигурок: {entries.Count}",15,Pen,fontStrong,true);
+            string total=missingWorks>0?$"Работ без доступного листа: {missingWorks}":$"Сохранено фигурок: {entries.Count}";
+            Write(new Rect(r.x+64,r.y+530,319,28),total,15,missingWorks>0?Berry:Pen,fontStrong,true);
             if(entries.Count==0)
             {
                 Write(new Rect(r.x+45,r.y+196,355,42),"Здесь пока пусто",23,Pen,fontStrong,true);
@@ -118,6 +122,17 @@ namespace Origami.Runtime.FirstPlayable
                     Round(new Rect(track.x,track.y+(track.height-ThumbHeight)*firstRow/MaxFirst,6,ThumbHeight),BlueInk,3);
                 }
                 DrawPrint(SelectedPiece);
+                if(chapter?.HasTurtle==true&&entries.Count<=2*Columns)
+                {
+                    var note=new Rect(r.x+44,r.y+334,344,169);
+                    Card(note,3);Round(note,Cream,4);
+                    Tape(new Vector2(note.center.x,note.y),-4);
+                    Write(new Rect(note.x+20,note.y+14,219,36),"Письмо от Яры",21,Pen,fontDisplay);
+                    Badge(new Vector2(note.x+276,note.y+32),Sticker.Carbon);
+                    Badge(new Vector2(note.x+314,note.y+32),Sticker.Thread);
+                    Write(new Rect(note.x+19,note.y+51,308,105),
+                        "Попробуй обе наклейки на Гофре.\nКогда удар собьёт последний щит,\nКопирка оставит на враге Сгиб.\nУдарь по нему другим героем, и Нить\nдаст владельцу наклеек +1 силы.",15,Pen);
+                }
             }
             if(deletePrompt)
             {
@@ -147,7 +162,16 @@ namespace Origami.Runtime.FirstPlayable
             var image=new Rect(row.x+5,row.y+5,row.width-10,71);
             Round(Pad(image,1),current?Pen:Soft,1);
             if(prints[index])GUI.DrawTexture(image,prints[index],ScaleMode.ScaleAndCrop);
+            else if(item.LegacyHero)Write(image,item.Scheme.Title,14,Pen,fontStrong,true);
             Write(new Rect(row.x+2,row.y+76,row.width-4,25),item.Name,14,Pen,fontStrong,true);
+            if(chapter!=null&&item.Number>0)
+            {
+                string label="№ "+item.Number;
+                float width=label.Length*8+9;
+                var tag=new Rect(image.xMax-width,image.y,width,21);
+                Round(tag,Pen,4);
+                Write(tag,label,13,PrintPaper,fontStrong,true);
+            }
             if(item.InSquad)
             {
                 var tag=new Rect(image.x-1,image.y+46,78,25);
@@ -205,34 +229,44 @@ namespace Origami.Runtime.FirstPlayable
             var photo=new Rect(frame.x+9,frame.y+9,268,151);
             Round(Pad(photo,1),Pen,1);
             if(portraitTexture)GUI.DrawTexture(photo,portraitTexture);
-            else Write(photo,"Снимок недоступен",18,Cream,fontStrong,true);
+            else Write(photo,item.LegacyHero?"Старая партия\nОткрой лист через «Изменить»":"Снимок недоступен",16,Cream,fontStrong,true);
             Tape(new Vector2(frame.center.x,frame.y),-6);
             GUI.matrix=matrix;
 
-            bool turtle=item.Template==WorkshopTemplates.Turtle.Id;
-            int bonus=item.Foil&&!turtle?profile.foilHP:0;
-            int hp=turtle?DiceBook.Health[(int)Kind.Turtle]:profile.hp+bonus;
-            Write(new Rect(x,y+279,192,34),"Здоровье   "+hp+" HP",19,Pen,fontStrong);
-            Write(new Rect(x+218,y+279,162,34),turtle?WorkshopTemplates.Turtle.Title:"Защита   "+profile.defense,19,Pen,fontStrong);
-            Write(new Rect(x,y+315,380,29),"Приёмы   "+(turtle?DiceBook.Get(Item.Shell).Name:profile.moves),17,Pen);
-            Write(new Rect(x,y+345,380,29),"Бумага   "+(turtle?"С узором":item.Lined?"В линейку":"Зелёная"),17,Pen);
-            Write(new Rect(x,y+381,380,31),"Украшения",20,Pen,fontDisplay);
-            string names=item.Eyes?"Глаза":"";
-            if(item.Mouth)names+=(names.Length==0?"":"  ·  ")+"Рот";
-            if(item.Drawn)names+=(names.Length==0?"":"  ·  ")+"Рисунок";
-            if(item.Foil&&bonus==0)names+=(names.Length==0?"":"  ·  ")+"Origami";
-            Write(new Rect(x,y+412,380,27),names.Length==0&&!item.Foil?"Без украшений":names,16,BlueInk,fontStrong);
-            if(bonus!=0)
+            var hero=item.Hero;
+            string state=hero==null?item.Scheme.Title:!hero.Alive?"Смята":hero.active?"В отряде":"В резерве";
+            int hp=hero?.max??DiceBook.Health[(int)item.Scheme.Kind];
+            string health=hero==null?hp.ToString():hero.hp+"/"+hp;
+            Write(new Rect(x,y+273,198,30),"Здоровье  "+health,18,Pen,fontStrong);
+            Write(new Rect(x+207,y+273,173,30),state,18,Pen,fontStrong);
+            string moves=hero==null?DiceBook.Get(DiceBook.Lessons[(int)item.Scheme.Kind][0]).Name:
+                string.Join(", ",hero.kit.FindAll(p=>p.slot>=0).ConvertAll(p=>p.Card.Name));
+            Write(new Rect(x,y+302,380,26),"Приёмы   "+moves,15,Pen);
+            string paper=PaperRules.Name(item.Stock)+(item.Stock==PaperStock.Corrugated?"   ·   +2 щита в начале боя":"");
+            Write(new Rect(x,y+329,380,27),"Бумага   "+paper,16,Pen);
+            string names=item.Stickers==Journey.Pair?"Копирка + Красная нить":PaperRules.Name(item.Stickers);
+            Write(new Rect(x,y+356,380,27),names+"    "+PaperRules.Cost(item.Stickers)+" / "+PaperRules.Capacity,16,BlueInk,fontStrong);
+            string decor=item.Drawn?"Рисунок":"";
+            if(item.Foil)decor+=(decor.Length>0?" и ":"")+"стикер Origami";
+            if(item.Eyes||item.Mouth)decor+=(decor.Length>0?", ":"")+"лицо";
+            Write(new Rect(x,y+384,380,25),decor.Length==0?"Украшений нет":decor+"   ·   без бонуса",15,Pen);
+            var same=chapter?.party.Find(f=>f.kind==item.Scheme.Kind);
+            bool swap=hero==null&&same!=null;
+            bool preserve=swap&&NeedsOldSheet(item);
+            bool canToggle=hero==null?!preserve:chapter.Edit&&hero.Alive&&(hero.active?chapter.Active>1:chapter.Active<3);
+            string tip=preserve?"Сначала сохрани старый рисунок через «Изменить».":swap?"Заменит работу «"+same.Name+"». Опыт и раны останутся.":
+                hero==null?"":!hero.Alive?"Поможет отдых или письмо.":!canToggle?
+                hero.active?"В отряде должен остаться хотя бы один герой.":"Сначала освободи место в отряде.":
+                item.Scheme.Title+"   ·   ур. "+hero.level+"   ·   опыт "+hero.xp;
+            Write(new Rect(x,y+409,380,27),tip,14,Pen);
+            Button(EditButton,"Изменить",true,true,18);
+            string squad=swap?"Выбрать фигурку":item.InSquad?chapter==null?"Убрать из отряда":"В резерв":"Добавить в отряд";
+            Button(SquadButton,squad,false,canToggle,17);
+            if(hero!=null)
             {
-                var p=new Vector2(x+18,y+462);
-                Dot(p,18,Plum);Dot(p,16,Cream);
-                GUI.DrawTexture(new Rect(p.x-15,p.y-12,30,24),foil,ScaleMode.ScaleToFit);
-                Write(new Rect(x+46,y+444,220,36),"Стикер Origami",17,Pen,fontStrong);
-                var effect=new Rect(x+271,y+446,109,31);
-                Round(effect,Gold,8);
-                Write(effect,bonus.ToString("+0;−0")+" HP",17,Pen,fontStrong,true);
+                Write(Trash,item.Number>0?"Работа № "+item.Number:"Прежняя партия",16,BlueInk,fontStrong,true);
+                return;
             }
-            Button(SquadButton,item.InSquad?"Убрать из отряда":"Добавить в отряд",true,true,17);
             Button(Trash,"");
             var bin=Trash.center+Vector2.left*48;
             Round(new Rect(bin.x-8,bin.y-5,16,16),Berry,3);

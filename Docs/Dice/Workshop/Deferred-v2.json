@@ -1,0 +1,66 @@
+{
+    "version": 2,
+    "seed": 243805937,
+    "stage": 1,
+    "coins": 2,
+    "crowns": 0,
+    "folds": 0,
+    "lessons": 3,
+    "tabletop": true,
+    "braked": false,
+    "tailwind": false,
+    "space": 1,
+    "travel": 0,
+    "page": 0,
+    "report": "Квакша  •  ур. 2   + Язычок   •   полное здоровье\n",
+    "party": [
+        {
+            "kind": 0,
+            "nickname": "Квакша",
+            "hp": 22,
+            "max": 22,
+            "xp": 0,
+            "level": 2,
+            "active": true,
+            "pendingXp": 0,
+            "shield": 0,
+            "crease": 0,
+            "blot": 0,
+            "weak": 0,
+            "power": 0,
+            "kit": [
+                {
+                    "id": 0,
+                    "slot": 0,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                },
+                {
+                    "id": 1,
+                    "slot": 1,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                }
+            ]
+        }
+    ],
+    "box": [],
+    "battle": {
+        "heroes": [],
+        "foes": [],
+        "dice": [],
+        "enemy": false,
+        "seed": 0,
+        "round": 0,
+        "revision": 0,
+        "priority": 0,
+        "rerolls": 0,
+        "draws": 0
+    }
+}

@@ -161,7 +161,7 @@ namespace Origami.Runtime.Dice
                         Health(f,new Rect(x,624,128,26));
                         if (!f.active && f.Alive) Label(new Rect(x,650,128,29),"Резерв",15,Slate,strong);
                     }
-                    Button(new Rect(120,696,284,64),"Сложить лягушку",Cmd.Desk);
+                    Button(new Rect(120,696,284,64),"Сложить оригами",Cmd.Desk);
                     Button(new Rect(420,696,284,64),"Мастерская",Cmd.Team);
                     Button(new Rect(736,696,584,64),"В бой",Cmd.Enter,size:24);
                     if (run.report.Length>0 && !run.report.Contains("\n"))
@@ -209,7 +209,17 @@ namespace Origami.Runtime.Dice
                     Portrait(Kind.Lion,new Rect(275,216,282,238));
                     Label(new Rect(555,222,623,66),"Город останется!",36,Ink,display);
                     Label(new Rect(563,305,612,160),run.report.TrimEnd(),19,Ink,strong);
-                    Label(new Rect(275,520,890,61),"«Давай оставим ему этот уголок». Лев ждёт в резерве нового круга.",22,Ink);
+                    if(run.tabletop)
+                    {
+                        string message=run.party.Exists(f=>f.kind==Kind.Lion)?"Схема Льва останется в мастерской.":
+                            "Открыта схема Льва. Её можно сложить и на следующем круге.";
+                        Label(new Rect(253,499,910,72),message,22,Ink);
+                        Button(new Rect(272,611,278,62),"Новый круг",Cmd.More,size:21);
+                        Button(new Rect(566,611,326,62),"Сложить льва",Cmd.Scheme,(int)Kind.Lion,size:21);
+                        Button(new Rect(908,611,248,62),"В меню",Cmd.Title,size:21);
+                        break;
+                    }
+                    Label(new Rect(275,520,890,61),"Лев ждёт в резерве нового круга.",22,Ink);
                     Button(new Rect(285,611,393,62),"Новый круг",Cmd.More);
                     Button(new Rect(721,611,422,62),"В меню",Cmd.Title);break;
             }

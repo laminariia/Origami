@@ -1,3 +1,4 @@
+using Origami.Runtime.FirstPlayable;
 using System;
 using System.Collections.Generic;
 using Origami.Core.Dice;
@@ -9,7 +10,7 @@ namespace Origami.Runtime.Dice
     public sealed partial class ChapterGame
     {
         enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, Turtle, ReturnBoard,
+            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, Turtle, Scheme, BuySticker, ReturnBoard,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
             Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
         readonly struct Spot
@@ -213,10 +214,18 @@ namespace Origami.Runtime.Dice
                     changed=run.ReturnToBoard();
                     if (changed) Sound(Cue.Fold);
                     break;
-                case Cmd.Desk: StartCoroutine(VisitDesk()); break;
+                case Cmd.Desk:
+                    if (!workshop && !loading && (inviting || run!=null && (!run.tabletop || run.CanFold)))
+                        StartCoroutine(VisitDesk());
+                    break;
                 case Cmd.Turtle:
                     if (AtLake && run.CanAssembleTurtle && !workshop && !loading)
-                        StartCoroutine(VisitDesk(true));
+                        StartCoroutine(VisitDesk(WorkshopTemplates.Turtle));
+                    break;
+                case Cmd.Scheme:
+                    var scheme=WorkshopTemplates.For((Kind)i);
+                    if(scheme!=null && run.CanFold && run.HasPlan(scheme.Kind) && !workshop && !loading)
+                        StartCoroutine(VisitDesk(scheme));
                     break;
                 case Cmd.Load: Resume(); break;
                 case Cmd.Previous:
@@ -259,10 +268,14 @@ namespace Origami.Runtime.Dice
                 case Cmd.Quiet:
                     SetQuiet(!quiet); break;
                 case Cmd.Enter:
-                    if (run.Enter()) { StartView(); changed=true; }
+                    if (run.Enter()) { StartView(); ReportPaper(); changed=true; }
                     else Say(run.Blocked());
                     break;
                 case Cmd.Pick: changed=ShopPick(i); break;
+                case Cmd.BuySticker:
+                    changed=run.BuySticker((Sticker)i);
+                    if(changed)Sound(Cue.Buy);
+                    break;
                 case Cmd.Level: NextLevel(); break;
                 case Cmd.Fork:
                     chosen=null;
@@ -361,7 +374,11 @@ namespace Origami.Runtime.Dice
         }
         void StartView(bool newBattle=true)
         {
-            if(newBattle) Array.Clear(resultLife,0,resultLife.Length);
+            if(newBattle)
+            {
+                Array.Clear(resultLife,0,resultLife.Length);
+                paperNotice=null;
+            }
             CancelAim();
             focus=inspecting=splitResult=-1;
             pressed=default; spots.Clear();
@@ -484,6 +501,7 @@ namespace Origami.Runtime.Dice
             }
             snap=snapDuration=c.Id==Item.Scissors?.035f:c.Id==Item.Stamp?.06f:.12f;
             ShowChanges(before);
+            ReportPaper();
             windup=before.Team[m.Actor].Name+"  ·  "+c.Name;
             if(affected!=0 && (affected & (affected-1))==0)
             {

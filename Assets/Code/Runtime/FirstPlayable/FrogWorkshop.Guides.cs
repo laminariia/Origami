@@ -12,7 +12,7 @@ namespace Origami.Runtime.FirstPlayable
         Vector2 pressNormalized;
         Vector2Int cachedSize;
         Rect cachedArea;
-        int cachedStep = -1;
+        FrogPaper.Partition cachedFold;
         FoldGuideFrame cachedGuide;
         float snapDuration;
 
@@ -92,7 +92,7 @@ namespace Origami.Runtime.FirstPlayable
             // original coordinate system from press through the very last snap frame.
             var pose = dragging || snapping ? referencePose : sheet.localToWorldMatrix;
             var cameraMatrix = deskCamera.projectionMatrix * deskCamera.worldToCameraMatrix;
-            if (step != cachedStep || size != cachedSize || area != cachedArea || pose != cachedPose ||
+            if (partition != cachedFold || size != cachedSize || area != cachedArea || pose != cachedPose ||
                 cameraMatrix != cachedCamera || reversed != cachedGuide.IsReverse)
             {
                 spatialGhosts.Clear();
@@ -108,12 +108,25 @@ namespace Origami.Runtime.FirstPlayable
                     for (int i = 0; i < polygon.Length; i++) screen[i] = Project(polygon[i]);
                     ghosts.Add(screen);
                 }
-                cachedStep = step;
+                List<Vector2[]> grip=null;
+                if(!reversed&&partition.Step.Kind==FrogPaper.Move.Pinch)
+                {
+                    grip=new List<Vector2[]>();
+                    foreach(var part in partition.Parts)
+                    {
+                        if(!part.Moves)continue;
+                        var poly=part.Start.Vertices;
+                        var outline=new Vector2[poly.Count];
+                        for(int i=0;i<poly.Count;i++)outline[i]=Project(part.PositionAt(poly[i].Point,0));
+                        grip.Add(outline);
+                    }
+                }
+                cachedFold=partition;
                 cachedSize = size;
                 cachedArea = area;
                 cachedPose = pose;
                 cachedCamera = cameraMatrix;
-                cachedGuide = new FoldGuideFrame(from, to, Project(a), Project(b), ghosts, reversed);
+                cachedGuide = new FoldGuideFrame(from, to, Project(a), Project(b), ghosts, reversed, grip);
             }
             frame = cachedGuide;
             if (gesturePinned && (dragging || snapping))
@@ -134,8 +147,12 @@ namespace Origami.Runtime.FirstPlayable
             var raw = RawPointer(screen, h);
             var from = hint.Start;
             var to = hint.Target;
-            float radius = Mathf.Clamp(29f * Scale, 25f, 42f);
-            if (Vector2.Distance(from, raw) > Mathf.Min(radius, hint.Travel * .48f))
+            bool pinch=hint.GripPanels!=null;
+            // A hidden flap cannot be picked by the ray through the outer layer.
+            // Use the printed halo, reserving the destination ring for release.
+            if(pinch&&Vector2.Distance(to,raw)<=18f)return false;
+            float radius=pinch?hint.GripRadius(Scale):Mathf.Min(Mathf.Clamp(29f*Scale,25f,42f),hint.Travel*.48f);
+            if (Vector2.Distance(from, raw) > radius)
             {
                 if (!Hit(screen, out var hit, out var panel) || !panel.Moves) return false;
                 var local = sheet.InverseTransformPoint(hit.Point);

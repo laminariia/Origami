@@ -25,7 +25,7 @@ namespace Origami.Runtime.Dice
         int selectedHero;
         Piece chosen;
         FrogWorkshop workshop;
-        Texture2D madeFrog, madeTurtle;
+        Texture2D madeFrog, madeTurtle, madeCrane, madeLion;
         string notice;
         float noticeTime;
         readonly List<Spot> spots = new List<Spot>(80);
@@ -119,17 +119,27 @@ namespace Origami.Runtime.Dice
             RefreshFrog();
         }
 
-        void NewGame(string name)
+        string AlbumFolder=>firstJournal ?? Path.Combine(DirectoryPath,"PaperAlbum");
+
+        bool CommitAlbum(Journey next)
         {
-            if (madeTurtle) Destroy(madeTurtle);
-            madeTurtle=null;
-            run = new Journey(Environment.TickCount){ tabletop=true };
-            run.party[0].TryName(name);
-            Save();
-            Resume();
+            file.Flush();
+            if(file.TakeError()!=null)return false;
+            file.Queue(next);
+            file.Flush();
+            if(file.TakeError()!=null)return false;
+            run=next;
+            chosen=null;
+            selectedHero=0;
+            wardrobe=planOpen=false;
+            unfolded=0;
+            ClearSheet();
+            ReadPortrait();
+            RefreshFrog();
+            return true;
         }
 
-        System.Collections.IEnumerator VisitDesk(bool turtle=false)
+        System.Collections.IEnumerator VisitDesk(WorkshopTemplate direct=null)
         {
             loading = true;
             ShowRoom(false);
@@ -141,29 +151,28 @@ namespace Origami.Runtime.Dice
             if (workshop)
             {
                 workshop.ChapterDestination = title ? "В меню" : Awarded ? "К награде" : "К карте";
-                workshop.ReturnToChapter = () => StartCoroutine(LeaveDesk(turtle));
+                workshop.ReturnToChapter = () => StartCoroutine(LeaveDesk());
                 SceneManager.SetActiveScene(workshop.gameObject.scene);
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
                 if (Film) workshop.ReplayMouse=filmMouse;
 #endif
-                if (turtle) workshop.BeginTurtleOrigami(firstJournal);
-                else if (inviting) workshop.BeginFirstOrigami(firstJournal);
+                if (inviting || run?.tabletop==true)
+                    workshop.BeginChapter(inviting ? new Journey(Environment.TickCount){tabletop=true} : run,
+                        AlbumFolder,direct,inviting?null:portraitPath,CommitAlbum);
             }
             else { lens.gameObject.SetActive(true); Say("Не удалось открыть стол"); }
             loading = false;
             spots.Clear();
         }
 
-        System.Collections.IEnumerator LeaveDesk(bool turtle)
+        System.Collections.IEnumerator LeaveDesk()
         {
-            loading = true;
-            string heroName = workshop.FirstHeroName;
-            bool take = workshop.Ready && workshop.Finished && (!(inviting || turtle) || heroName != null);
-            if (take)
+            loading=true;
+            bool joining=workshop.Joining;
+            if(joining || !inviting && run?.tabletop!=true && workshop.Ready && workshop.Finished)
             {
-                // Let the workshop apply its last ink changes in LateUpdate before rendering the portrait.
                 yield return null;
-                if (!TrySavePortrait(workshop,turtle ? heroName : null))
+                if(joining?!workshop.CommitNamedPiece():!SaveClassicPortrait(workshop))
                 {
                     loading=false;
                     workshop.RetryChapterReturn();
@@ -171,48 +180,68 @@ namespace Origami.Runtime.Dice
                 }
             }
             SceneManager.SetActiveScene(gameObject.scene);
-            var scene = workshop.gameObject.scene;
-            workshop = null;
+            var scene=workshop.gameObject.scene;
+            workshop=null;
             yield return SceneManager.UnloadSceneAsync(scene);
             lens.gameObject.SetActive(true);
-            loading = false;
-            if (take && turtle)
+            loading=false;
+            if(joining && inviting) Resume();
+            else
             {
-                planOpen=wardrobe=false;
-                chosen=null;
-                unfolded=0;
-                Say("«"+heroName+"» теперь в отряде!");
+                UpdateStage();
+                if(joining)Say(run.report);
             }
-            if (take && inviting) NewGame(heroName);
-            else UpdateStage();
             padSpot=-1;
             spots.Clear();
-        }
-
-        bool SaveTurtle(string name)
-        {
-            if (!run.RecruitTurtle(name)) return false;
-            var page=run.page;
-            run.ReturnToBoard();
-            Save();
-            file.Flush();
-            if (file.TakeError()==null) return true;
-            // Keep the finished sheet on the desk for another attempt.
-            run.party.RemoveAt(run.party.Count-1);
-            run.page=page;
-            return false;
         }
 
         string TurtlePath => portraitPath+".turtle";
 
         void ReadPortrait()
         {
-            if (madeFrog) Destroy(madeFrog);
-            if (madeTurtle) Destroy(madeTurtle);
-            madeFrog=LoadPortrait(portraitPath);
-            // Old campaigns received an unnamed figurine without a handmade sheet.
-            madeTurtle=run?.tabletop==true && run.party.Exists(f=>f.kind==Kind.Turtle && !string.IsNullOrEmpty(f.nickname))
-                ? LoadPortrait(TurtlePath) : null;
+            ClearPortraits();
+            if(run==null)return;
+            foreach(var hero in run.party)
+            {
+                if(hero.work==0)
+                {
+                    if(hero.kind==Kind.Frog)madeFrog=LoadPortrait(portraitPath);
+                    if(hero.kind==Kind.Turtle && !string.IsNullOrEmpty(hero.nickname))madeTurtle=LoadPortrait(TurtlePath);
+                    continue;
+                }
+                try
+                {
+                    var work=run.works.Find(w=>w.number==hero.work);
+                    var piece=SavedOrigami.LoadWork(AlbumFolder,run,work);
+                    var image=PortraitFromBytes(piece.Cutout());
+                    switch(hero.kind)
+                    {
+                        case Kind.Frog: madeFrog=image;break;
+                        case Kind.Turtle: madeTurtle=image;break;
+                        case Kind.Crane: madeCrane=image;break;
+                        case Kind.Lion: madeLion=image;break;
+                    }
+                }
+                catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException || e is FormatException)
+                { Say("Портрет не найден. Фигурка осталась в отряде."); }
+            }
+        }
+
+        void ClearPortraits()
+        {
+            if(madeFrog)Destroy(madeFrog);
+            if(madeTurtle)Destroy(madeTurtle);
+            if(madeCrane)Destroy(madeCrane);
+            if(madeLion)Destroy(madeLion);
+            madeFrog=madeTurtle=madeCrane=madeLion=null;
+        }
+
+        static Texture2D PortraitFromBytes(byte[] data)
+        {
+            var texture=new Texture2D(384,384,TextureFormat.RGBA32,false);
+            texture.LoadRawTextureData(data);
+            texture.Apply();
+            return texture;
         }
 
         Texture2D LoadPortrait(string path)
@@ -220,78 +249,28 @@ namespace Origami.Runtime.Dice
             try
             {
                 if (!File.Exists(path) || new FileInfo(path).Length != 384*384*4) return null;
-                var data = File.ReadAllBytes(path);
-                var texture = new Texture2D(384,384,TextureFormat.RGBA32,false);
-                texture.LoadRawTextureData(data);
-                texture.Apply();
-                return texture;
+                return PortraitFromBytes(File.ReadAllBytes(path));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             { Say("Портрет не найден"); return null; }
         }
 
-        bool TrySavePortrait(FrogWorkshop desk, string turtleName)
+        bool SaveClassicPortrait(FrogWorkshop desk)
         {
-            var cam = desk.GetComponentInChildren<Camera>();
-            if (!cam) foreach (var cameraInScene in Camera.allCameras)
-                if (cameraInScene.gameObject.scene == desk.gameObject.scene) cam = cameraInScene;
-            if (!cam) return false;
-            var meshes = desk.PaperTransform.GetComponentsInChildren<MeshRenderer>();
-            if (meshes.Length == 0) return false;
-            var bounds = meshes[0].bounds;
-            foreach (var mesh in meshes) bounds.Encapsulate(mesh.bounds);
-            var snap = new GameObject("Оттиск").AddComponent<Camera>();
-            snap.CopyFrom(cam);
-            snap.enabled = false;
-            snap.transform.rotation = cam.transform.rotation;
-            snap.transform.position = bounds.center - snap.transform.forward * .65f;
-            snap.orthographic = true;
-            snap.orthographicSize = bounds.extents.magnitude * .98f;
-            snap.aspect = 1;
-            snap.cullingMask = 1 << meshes[0].gameObject.layer;
-            snap.clearFlags = CameraClearFlags.SolidColor;
-            snap.backgroundColor = Color.clear;
-            snap.allowHDR = false;
-            snap.nearClipPlane = .01f;
-            snap.farClipPlane = 2;
-            var rt = RenderTexture.GetTemporary(384,384,24,RenderTextureFormat.ARGB32);
-            var prev = RenderTexture.active;
-            Texture2D tex=null;
+            Texture2D image=null;
             try
             {
-                snap.targetTexture = rt;
-                snap.Render();
-                RenderTexture.active = rt;
-                tex = new Texture2D(384,384,TextureFormat.RGBA32,false);
-                tex.ReadPixels(new Rect(0,0,384,384),0,0);
-                tex.Apply();
-                SaveArtwork(turtleName!=null ? TurtlePath : portraitPath,tex,desk.InkSurfaces);
-                if (turtleName!=null)
-                {
-                    if (!SaveTurtle(turtleName)) return false;
-                    if (madeTurtle) Destroy(madeTurtle);
-                    madeTurtle=tex;
-                    ClearPaper(turtlePaper);
-                }
-                else
-                {
-                    if (madeFrog) Destroy(madeFrog);
-                    madeFrog=tex;
-                    ClearSheet();
-                    RefreshFrog();
-                }
-                tex = null;
+                image=desk.Cutout();
+                SaveArtwork(portraitPath,image,desk.InkSurfaces);
+                if(madeFrog)Destroy(madeFrog);
+                madeFrog=image;
+                image=null;
+                ClearSheet();
+                RefreshFrog();
                 return true;
             }
-            catch (Exception e) { Debug.LogWarning(e.Message); return false; }
-            finally
-            {
-                if (tex) Destroy(tex);
-                RenderTexture.active = prev;
-                snap.targetTexture = null;
-                RenderTexture.ReleaseTemporary(rt);
-                Destroy(snap.gameObject);
-            }
+            catch(Exception e){Debug.LogWarning(e.Message);return false;}
+            finally {if(image)Destroy(image);}
         }
 
         // Offline capture has a fixed simulation step even if writing a frame takes longer.
@@ -415,7 +394,7 @@ namespace Origami.Runtime.Dice
                 if (settings) DrawSettings();
                 else if (pause || confirm || manual) DrawOverlay();
             }
-            if (!string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
+            if (!workshop && !string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {
                 var r = InFight && !pause && !manual ? new Rect(25,82,700,70) : new Rect(340,101,760,31);
                 Box(r,Ink,15);

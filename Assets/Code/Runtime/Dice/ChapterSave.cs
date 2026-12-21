@@ -18,6 +18,8 @@ namespace Origami.Runtime.Dice
         {
             if (f == null || (uint)f.kind >= Book.Health.Length || f.kit == null ||
                 !Figure.ValidName(f.nickname) || (!f.CanName && !string.IsNullOrEmpty(f.nickname)) ||
+                !PaperRules.Valid(f.paper,f.stickers) || f.work < 0 || f.creaseOwner < 0 ||
+                (f.crease == 0 && f.creaseOwner != 0) ||
                 f.pendingXp < 0 || f.pendingXp > 3 || f.max > 1000 ||
                 f.max < 1 || f.hp < 0 || f.hp > f.max || f.level < 1 || f.level > Book.MaxLevel ||
                 f.xp < 0 || f.xp >= Math.Max(1, f.Next) || f.shield < 0 || f.shield > 10 ||
@@ -45,7 +47,9 @@ namespace Origami.Runtime.Dice
             var r = JsonUtility.FromJson<Journey>(text);
             bool legacy = r != null && r.version == 1;
             if (legacy) r.version = Journey.Format;
+            if (r != null && r.works == null) r.works = new System.Collections.Generic.List<Work>();
             Validate(r, legacy);
+            r.OpenTurtleLetter();
             if (r.page == Page.Prize)
             {
                 // Finish already paid coins and XP and added any new hero.
@@ -87,7 +91,7 @@ namespace Origami.Runtime.Dice
                 r.coins < 0 || r.crowns < 0 || r.folds < 0 || r.folds > 3 ||
                 (r.page == Page.Crown && r.folds == 3) || r.report == null ||
                 r.party.Count < 1 || r.party.Count > 4 || r.party.Exists(f => !Valid(f,legacy) || !Figure.IsHero(f.kind)) ||
-                r.Active < 1 || r.Active > 3 ||
+                r.Active < 1 || r.Active > 3 || !r.ValidWorks() ||
                 r.box.Exists(p => p == null || !Enum.IsDefined(typeof(Item),p.id) || p.slot != -1 || p.Card.Owner != Kind.Any))
                 throw new InvalidDataException("Некорректный лист пути");
             foreach (var f in r.party)
@@ -100,9 +104,20 @@ namespace Origami.Runtime.Dice
                     b.heroes.Length != r.Active || b.foes.Length < 1 || b.foes.Length > 3 ||
                     b.priority < -1 || b.priority >= b.foes.Length || b.draws < 0 || b.revision < 1 ||
                     b.round < 1 || b.round > 100 || b.rerolls < 0 || b.rerolls > 1 ||
-                    Array.Exists(b.heroes, f => !Valid(f,legacy) || !r.party.Exists(x => x.kind == f.kind && x.active && x.Name == f.Name)) ||
-                    Array.Exists(b.foes, f => !Valid(f,legacy) || Figure.IsHero(f.kind)))
+                    Array.Exists(b.heroes, f => !Valid(f,legacy) || f.creaseOwner!=0) ||
+                    Array.Exists(b.foes, f => !Valid(f,legacy) || Figure.IsHero(f.kind) || f.work != 0 ||
+                        f.stickers != Sticker.None || f.paper != PaperStock.Plain || f.creaseOwner > b.heroes.Length))
                     throw new InvalidDataException("Некорректное поле");
+                // Mark owners are indices into the original lineup, including heroes downed during this fight.
+                int index=0;
+                foreach(var hero in r.party)
+                {
+                    if(!hero.active||!hero.Alive)continue;
+                    var actor=b.heroes[index++];
+                    if(actor.kind!=hero.kind||actor.Name!=hero.Name||actor.work!=hero.work||
+                        actor.paper!=hero.paper||actor.stickers!=hero.stickers)
+                        throw new InvalidDataException("Состав боя не совпадает с отрядом");
+                }
             }
 
         }

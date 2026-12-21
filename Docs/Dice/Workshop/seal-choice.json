@@ -1,0 +1,345 @@
+{
+    "version": 2,
+    "seed": 1,
+    "stage": 3,
+    "coins": 1,
+    "crowns": 0,
+    "folds": 0,
+    "lessons": 23,
+    "tabletop": true,
+    "braked": false,
+    "tailwind": false,
+    "space": 16,
+    "travel": 0,
+    "page": 1,
+    "report": "Наклейка «Печать мастера» в блокноте.",
+    "party": [
+        {
+            "kind": 0,
+            "work": 1,
+            "nickname": "Квакша",
+            "hp": 25,
+            "max": 25,
+            "xp": 0,
+            "level": 3,
+            "active": true,
+            "pendingXp": 0,
+            "shield": 0,
+            "crease": 0,
+            "blot": 0,
+            "weak": 0,
+            "power": 0,
+            "paper": 0,
+            "stickers": 0,
+            "creaseOwner": 0,
+            "carbonUsed": false,
+            "threadUsed": false,
+            "sealUsed": false,
+            "kit": [
+                {
+                    "id": 0,
+                    "slot": 0,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                },
+                {
+                    "id": 1,
+                    "slot": 1,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                },
+                {
+                    "id": 2,
+                    "slot": 2,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                }
+            ]
+        },
+        {
+            "kind": 1,
+            "work": 2,
+            "nickname": "Капля",
+            "hp": 30,
+            "max": 30,
+            "xp": 0,
+            "level": 3,
+            "active": true,
+            "pendingXp": 0,
+            "shield": 0,
+            "crease": 0,
+            "blot": 0,
+            "weak": 0,
+            "power": 0,
+            "paper": 2,
+            "stickers": 4,
+            "creaseOwner": 0,
+            "carbonUsed": false,
+            "threadUsed": false,
+            "sealUsed": false,
+            "kit": [
+                {
+                    "id": 5,
+                    "slot": 0,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                },
+                {
+                    "id": 6,
+                    "slot": 1,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                },
+                {
+                    "id": 7,
+                    "slot": 2,
+                    "pocket": -1,
+                    "plus": false,
+                    "spent": 0,
+                    "charge": 0,
+                    "heals": 0
+                }
+            ]
+        }
+    ],
+    "box": [],
+    "battle": {
+        "heroes": [
+            {
+                "kind": 0,
+                "work": 1,
+                "nickname": "Квакша",
+                "hp": 25,
+                "max": 25,
+                "xp": 0,
+                "level": 3,
+                "active": true,
+                "pendingXp": 0,
+                "shield": 0,
+                "crease": 0,
+                "blot": 0,
+                "weak": 0,
+                "power": 0,
+                "paper": 0,
+                "stickers": 0,
+                "creaseOwner": 0,
+                "carbonUsed": false,
+                "threadUsed": false,
+                "sealUsed": false,
+                "kit": [
+                    {
+                        "id": 0,
+                        "slot": 0,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    },
+                    {
+                        "id": 1,
+                        "slot": 1,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    },
+                    {
+                        "id": 2,
+                        "slot": 2,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    }
+                ]
+            },
+            {
+                "kind": 1,
+                "work": 2,
+                "nickname": "Капля",
+                "hp": 24,
+                "max": 30,
+                "xp": 0,
+                "level": 3,
+                "active": true,
+                "pendingXp": 0,
+                "shield": 5,
+                "crease": 0,
+                "blot": 1,
+                "weak": 0,
+                "power": 1,
+                "paper": 2,
+                "stickers": 4,
+                "creaseOwner": 0,
+                "carbonUsed": false,
+                "threadUsed": false,
+                "sealUsed": false,
+                "kit": [
+                    {
+                        "id": 5,
+                        "slot": 0,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 1,
+                        "charge": 0,
+                        "heals": 0
+                    },
+                    {
+                        "id": 6,
+                        "slot": 1,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    },
+                    {
+                        "id": 7,
+                        "slot": 2,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    }
+                ]
+            }
+        ],
+        "foes": [
+            {
+                "kind": 5,
+                "work": 0,
+                "nickname": "",
+                "hp": 14,
+                "max": 20,
+                "xp": 0,
+                "level": 1,
+                "active": true,
+                "pendingXp": 0,
+                "shield": 0,
+                "crease": 0,
+                "blot": 0,
+                "weak": 0,
+                "power": 0,
+                "paper": 0,
+                "stickers": 0,
+                "creaseOwner": 0,
+                "carbonUsed": false,
+                "threadUsed": false,
+                "sealUsed": false,
+                "kit": [
+                    {
+                        "id": 36,
+                        "slot": 0,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 1,
+                        "charge": 0,
+                        "heals": 0
+                    },
+                    {
+                        "id": 37,
+                        "slot": 1,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    }
+                ]
+            },
+            {
+                "kind": 4,
+                "work": 0,
+                "nickname": "",
+                "hp": 20,
+                "max": 21,
+                "xp": 0,
+                "level": 1,
+                "active": true,
+                "pendingXp": 0,
+                "shield": 0,
+                "crease": 2,
+                "blot": 0,
+                "weak": 0,
+                "power": 0,
+                "paper": 0,
+                "stickers": 0,
+                "creaseOwner": 1,
+                "carbonUsed": false,
+                "threadUsed": false,
+                "sealUsed": false,
+                "kit": [
+                    {
+                        "id": 34,
+                        "slot": 0,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 1,
+                        "charge": 0,
+                        "heals": 0
+                    },
+                    {
+                        "id": 35,
+                        "slot": 1,
+                        "pocket": -1,
+                        "plus": false,
+                        "spent": 0,
+                        "charge": 0,
+                        "heals": 0
+                    }
+                ]
+            }
+        ],
+        "dice": [
+            3,
+            0,
+            4,
+            0,
+            0,
+            0
+        ],
+        "enemy": false,
+        "seed": 23756,
+        "round": 2,
+        "revision": 9,
+        "priority": 1,
+        "rerolls": 1,
+        "draws": 3
+    },
+    "works": [
+        {
+            "number": 1,
+            "edition": "ddfea8a0726849f7b16ca5093149cc5c",
+            "kind": 0,
+            "paper": 0,
+            "stickers": 0
+        },
+        {
+            "number": 2,
+            "edition": "460e26d0dc5e4b4eb6f4c5156cfc632c",
+            "kind": 1,
+            "paper": 2,
+            "stickers": 4
+        }
+    ],
+    "collected": 7
+}

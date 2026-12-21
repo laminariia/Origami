@@ -84,7 +84,7 @@ namespace Origami.Runtime.Dice
         }
 
         Sign tip;
-        int tipValue;
+        int tipValue,markOwner;
         Rect tipAnchor;
         void InspectSign(Rect area,Sign sign,int value=0,bool onHero=false)
         {
@@ -92,6 +92,7 @@ namespace Origami.Runtime.Dice
             if (Probe) printed.Add((area,sign,value,onHero));
 #endif
             if (!area.Contains(pointer) || Dragging || MovingGear || pause || confirm || manual) return;
+            markOwner=0;
             tip=sign;
             tipValue=value;
             tipAnchor=area;
@@ -111,6 +112,7 @@ namespace Origami.Runtime.Dice
                 SignIcon(new Rect(chip.center.x-20,chip.center.y-10,20,20),sign);
                 Label(new Rect(chip.center.x,chip.y,w/2,chip.height),value.ToString(),16,Cream,strong);
                 InspectSign(chip,sign,value,Figure.IsHero(f.kind));
+                if(sign==Sign.Crease&&chip.Contains(pointer))markOwner=f.creaseOwner;
                 if (chip.Contains(pointer)) Box(new Rect(chip.x+5,chip.yMax-3,w-10,3),SignColor(sign),1);
                 chip.x+=w;
             }
@@ -135,6 +137,14 @@ namespace Origami.Runtime.Dice
                 Sign.Heal => "Восстанавливает здоровье до максимума. Смятую фигурку вернёт отдых или письмо.",
                 _ => "Вместо квадрата подставь число на кубике. Пустое гнездо принимает любую грань."
             };
+            if(tip==Sign.Crease&&InFight&&markOwner>0&&markOwner<=Field.heroes.Length)
+            {
+                var source=Field.heroes[markOwner-1];
+                body="Сгиб от «"+source.Name+"». Следующий удар нанесёт на 2 урона больше.";
+                if((source.stickers&Sticker.Thread)!=0)
+                    body+=!source.Alive?" Герой смят. Нить не сработает.":source.threadUsed?" Нить уже сработала.":
+                        source.power>=4?" У владельца Нити уже 4 силы.":" Удар союзника даёт владельцу Нити +1 силы, до 4.";
+            }
             var box=new Rect(Mathf.Clamp(tipAnchor.center.x-203,12,Width-418),tipAnchor.yMax+10,406,142);
             if (wardrobe)
             {

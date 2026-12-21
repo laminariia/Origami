@@ -20,10 +20,10 @@ namespace Origami.Runtime.FirstPlayable
             internal Partition(Step step) { Step=step; }
 
             internal void Add(Face original,Face face,Role role,Step hinge,int side=1,
-                System.Func<float,Frame> pose=null)
+                System.Func<float,Frame> pose=null,Vector2 skinDepth=default)
             {
                 if(face.Vertices.Count<3)return;
-                var part=new Part(original,face,role,hinge,side,pose);
+                var part=new Part(original,face,role,hinge,side,pose,skinDepth);
                 Parts.Add(part);
                 if(!part.Moves||!face.Contains(Step.Corner))return;
                 // Both pocket tips start together. Keep the arrow on the right
@@ -42,11 +42,14 @@ namespace Origami.Runtime.FirstPlayable
             readonly Step step;
             readonly int side;
             readonly System.Func<float,Frame> pose;
+            readonly Vector2 skinDepth;
 
-            internal Part(Face original,Face face,Role role,Step step,int side,System.Func<float,Frame> pose)
+            internal Part(Face original,Face face,Role role,Step step,int side,System.Func<float,Frame> pose,
+                Vector2 skinDepth)
             {
                 Start=face;
                 this.pose=pose;
+                this.skinDepth=skinDepth;
                 this.role=role;this.step=step;this.side=side;
                 Moves=role!=Role.Fixed && role!=Role.LiftArm && role!=Role.Back && role!=Role.Arm;
                 EdgeMask=ExistingEdges(original,face);
@@ -93,7 +96,7 @@ namespace Origami.Runtime.FirstPlayable
             // At 180 degrees their order reverses, matching the next rest pose.
             public Vector3 Offset(Frame frame,float t)
             {
-                if(pose!=null)return Vector3.zero;
+                if(pose!=null)return frame.Up*Mathf.Lerp(skinDepth.x,skinDepth.y,t);
                 float lift=0;
                 if(step.Kind!=Move.Spring)
                 {

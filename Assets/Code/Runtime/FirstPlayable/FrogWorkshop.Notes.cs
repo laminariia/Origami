@@ -43,14 +43,19 @@ namespace Origami.Runtime.FirstPlayable
                 SetNote(pull,default,hintUntil,true);
                 return;
             }
-            if(firstPiece!=null)
+            if(RetryPiece)
             {
                 SetNote("Нажми «Повторить», чтобы вернуться в игру.",SaveButton,float.PositiveInfinity,false);
                 return;
             }
+            if(editing!=null){noteText=null;return;}
             if(firstOrigami&&Finished&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
             {
-                SetNote(FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":"Дай лягушке имя и добавь её в отряд.",
+                string note=FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":FoldingFrog?
+                    "Дай лягушке имя и добавь её в отряд.":"Дай фигурке имя и добавь её в отряд.";
+                if(chapter!=null&&!NewMember)note="Дай имя и сохрани ещё одну работу в блокнот.";
+                else if(chapter?.Active>=3)note="В отряде трое. Дай имя и отправь фигурку в резерв.";
+                SetNote(note,
                     SaveButton,float.PositiveInfinity,false);
                 return;
             }
@@ -84,8 +89,8 @@ namespace Origami.Runtime.FirstPlayable
             noteEnd=until;
             noteHeading=brief?null:!started?words.workshop:
                 tool!=Tool.Fold?Tools[(int)tool]:menu!=Menu.None?words.workshop:
-                Finished?words.finished.Replace("{title}",active.Title):
-                (FoldingTurtle?active.Title+"   ":"")+(step+1)+" / "+sequence.Count+"   "+partition.Step.Name;
+                Finished?sequence is PaperSequence?active.Title+" готов!":words.finished.Replace("{title}",active.Title):
+                (!FoldingFrog?active.Title+"   ":"")+(step+1)+" / "+sequence.Count+"   "+partition.Step.Name;
             noteLines.Clear();
         }
 
@@ -96,7 +101,7 @@ namespace Origami.Runtime.FirstPlayable
             if(!started)
             {
                 if(menu!=Menu.Templates)return words.chooseTemplate;
-                target=Entry(0);return words.chooseFrog;
+                target=Entry(0);return inventory.Available.Count>1?"Выбери схему для нового листа.":words.chooseFrog;
             }
             if(paletteOpen)
             {
@@ -142,11 +147,11 @@ namespace Origami.Runtime.FirstPlayable
                 if(Cue==Lesson.Paper)
                 {
                     if(stickers){target=Tab(0);return words.openPaper;}
-                    target=Tile(0);return words.paper;
+                    target=AlbumSupplies?SupplyRow(0):Tile(0);return words.paper;
                 }
                 if(!stickers){target=Tab(1);return words.openStickers;}
                 if(listOffset>68){target=ListArea;return words.scrollSticker;}
-                target=Tile(0);return words.placeSticker;
+                target=AlbumSupplies?SupplyRow(0):Tile(0);return words.placeSticker;
             }
             target=default;
             if(!Finished)
@@ -330,7 +335,7 @@ namespace Origami.Runtime.FirstPlayable
             var r=new Rect((W-642)/2,(H-392)/2,642,392);
             PaperNote(r,false);
             Write(new Rect(r.x+55,r.y+17,540,42),words.helpTitle,25,Pen,fontDisplay);
-            var help=FoldingTurtle?WorkshopText.TurtleHelp:words.help;
+            var help=!FoldingFrog||editing!=null?WorkshopText.TurtleHelp:words.help;
             for(int i=0;i<help.Length;i++)
             {
                 float y=r.y+62+i*30;
