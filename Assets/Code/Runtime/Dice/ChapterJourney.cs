@@ -21,26 +21,7 @@ namespace Origami.Runtime.Dice
                 return;
             }
 
-            bool saved=run!=null;
-            float bottom=saved?361:296;
-            var paper=new Rect(46,45,502,bottom+24);
-            Panel(paper,Cream);
-            Fibres(paper);
-            Label(new Rect(82,68,205,40),"Origami",24,Red,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(282,68,230,40),"Ветер с озера",19,Slate,strong,TextAnchor.MiddleRight);
-            Box(new Rect(82,117,430,2),Pale);
-            Label(new Rect(82,128,430,73),"Бумажный город",40,Ink,display,TextAnchor.MiddleLeft);
-            Button(new Rect(82,216,430,62),"Зайти в игру",saved?Cmd.Load:Cmd.New,size:24);
-            if (saved)
-            {
-                Label(new Rect(82,288,238,53),Journey.Places[run.stage],19,Slate,strong,TextAnchor.MiddleLeft);
-                Button(new Rect(328,290,184,49),"Новая игра",Cmd.New,size:18);
-            }
-            Button(new Rect(82,bottom,144,47),"Как играть",Cmd.Manual,size:17);
-            Button(new Rect(236,bottom,152,47),"Настройки",Cmd.Settings,size:17);
-            Button(new Rect(398,bottom,114,47),"Выход",Cmd.Quit,size:17);
-            if (previousRun!=null)
-                Button(new Rect(46,bottom+87,502,52),"Прежняя глава  ·  "+Journey.Places[previousRun.stage],Cmd.Previous,size:19);
+            DrawCover();
         }
 
         void Top(string name)
@@ -219,40 +200,6 @@ namespace Origami.Runtime.Dice
         {
             CardFace(new Rect(r.x,r.y,r.width,r.height-45),card);
             CardLegend(new Rect(r.x,r.yMax-36,r.width,36),card);
-        }
-
-        void DrawSettings()
-        {
-            spots.Clear();
-            Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.56f));
-            Panel(new Rect(332,196,776,508),Cream);
-            Label(new Rect(376,220,688,60),"Настройки",38,Ink,display,TextAnchor.MiddleLeft);
-            Box(new Rect(376,300,688,2),Pale);
-
-            Label(new Rect(376,328,208,56),"Режим экрана",21,Ink,strong,TextAnchor.MiddleLeft);
-            for (int i=0;i<2;i++)
-            {
-                var mode=new Rect(600+i*240,328,224,56);
-                Button(mode,i==0?"В окне":"На весь экран",Cmd.WindowMode,i);
-                var dot=new Vector2(mode.x+24,mode.center.y);
-                bool selected=draftFullscreen==(i==1);
-                Marker(dot,10,selected?Red:Slate);
-                Marker(dot,8,Cream);
-                if (selected) Marker(dot,5,Red);
-            }
-
-            Label(new Rect(376,416,208,56),"Разрешение",21,Ink,strong,TextAnchor.MiddleLeft);
-            Button(new Rect(600,416,56,56),"‹",Cmd.Resolution,-1,CanChangeResolution,36);
-            Label(new Rect(668,416,328,56),ResolutionLabel,24,Ink,strong);
-            Button(new Rect(1008,416,56,56),"›",Cmd.Resolution,1,CanChangeResolution,36);
-
-            Label(new Rect(376,504,208,56),"Звук",21,Ink,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(600,504,224,56),quiet?"Выключен":"Включён",20,Slate,regular);
-            Button(new Rect(840,504,224,56),quiet?"Включить":"Выключить",Cmd.Quiet);
-
-            Box(new Rect(376,588,688,2),Pale);
-            Button(new Rect(376,616,224,60),"Назад",Cmd.Close);
-            Button(new Rect(616,616,448,60),"Применить",Cmd.ApplyDisplay,active:DisplayChanged,size:22);
         }
 
         void DrawOverlay()

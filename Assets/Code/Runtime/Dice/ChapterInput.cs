@@ -8,8 +8,8 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, Turtle, ReturnBoard,
+        enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Music, Discard, Manual, Yes,
+            Settings, WindowMode, Resolution, ApplyDisplay, Throw, Land, Look, Rules, Plan, Turtle, ReturnBoard,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
             Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
         readonly struct Spot
@@ -173,7 +173,7 @@ namespace Origami.Runtime.Dice
             pressed=default;
             if (workshop || TableMoving) return;
             padSpot=-1;
-            if (settings) settings=false;
+            if (settings) LeaveSettings();
             else if (planOpen) planOpen=false;
             else if (inviting) inviting=false;
             else if (mapRules) mapRules=false;
@@ -218,9 +218,9 @@ namespace Origami.Runtime.Dice
                     if (AtLake && run.CanAssembleTurtle && !workshop && !loading)
                         StartCoroutine(VisitDesk(true));
                     break;
-                case Cmd.Load: Resume(); break;
-                case Cmd.Previous:
-                    if (previousRun!=null && !playingPrevious) { SwitchJournal(); Resume(); }
+                case Cmd.Load:
+                    if (run==null && previousRun!=null) SwitchJournal();
+                    if (run!=null) Resume();
                     break;
                 case Cmd.Throw: ThrowAtTable(); break;
                 case Cmd.Land: MoveOnBoard(i); break;
@@ -228,16 +228,18 @@ namespace Origami.Runtime.Dice
                 case Cmd.Rules: mapRules=!mapRules; break;
                 case Cmd.Pause: pause=true; break;
                 case Cmd.Settings: OpenSettings(); break;
+                case Cmd.Quit: Application.Quit(); break;
                 case Cmd.WindowMode:
-                    if (draftFullscreen!=(i==1))
-                        ChooseMode(i==1,i==1?DesktopSize:CurrentSize);
+                    bool fullscreen=i==1;
+                    if (draftFullscreen!=fullscreen)
+                        ChooseMode(fullscreen,fullscreen==initialFullscreen ? initialSize : fullscreen ? DesktopSize : CurrentSize);
                     break;
                 case Cmd.Resolution:
                     resolutionIndex=(resolutionIndex+i+sizes.Count)%sizes.Count;
                     break;
                 case Cmd.ApplyDisplay: ApplyDisplay(); break;
                 case Cmd.Close:
-                    if (settings) settings=false;
+                    if (settings) LeaveSettings();
                     else pause=manual=confirm=false;
                     break;
                 case Cmd.Manual: manual=true; break;
@@ -255,9 +257,9 @@ namespace Origami.Runtime.Dice
                     closeView=false;
                     if (playingPrevious) SwitchJournal();
                     break;
-                case Cmd.Quit: Application.Quit(); break;
-                case Cmd.Quiet:
-                    SetQuiet(!quiet); break;
+                case Cmd.Discard: settings=discardSettings=false; break;
+                case Cmd.Quiet: draftQuiet=!draftQuiet; break;
+                case Cmd.Music: draftMusicOff=!draftMusicOff; break;
                 case Cmd.Enter:
                     if (run.Enter()) { StartView(); changed=true; }
                     else Say(run.Blocked());

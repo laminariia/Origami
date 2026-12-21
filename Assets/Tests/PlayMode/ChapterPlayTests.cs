@@ -871,9 +871,74 @@ namespace Origami.PlayTests
             Click("WindowMode",1);
             Assert.True(Get<bool>("draftFullscreen"));
             Call("Back");
+            Assert.AreEqual(!Screen.fullScreen,Get<bool>("discardSettings"));
+            if (!Screen.fullScreen) Click("Discard");
             Assert.False(Get<bool>("settings"));
             Assert.True(Get<bool>("pause"));
             Assert.AreEqual(before,JsonUtility.ToJson(j));
+        }
+
+        [Test]
+        public void SettingsAskOnlyForOutstandingChangesAndKeepDraftOnReturn()
+        {
+            bool muted=Get<AudioSource>("music").mute;
+            Click("Settings");
+            Click("Quiet");
+            Click("Music");
+            Click("Close");
+            Assert.True(Get<bool>("discardSettings"));
+            Assert.True(Get<bool>("quiet"));
+            Assert.AreEqual(muted,Get<AudioSource>("music").mute);
+            Call("Back");
+            Assert.False(Get<bool>("discardSettings"));
+            Assert.False(Get<bool>("draftQuiet"));
+            Assert.AreNotEqual(muted,Get<bool>("draftMusicOff"));
+            Click("Quiet");
+            Click("Music");
+            Call("Back");
+            Assert.False(Get<bool>("settings"));
+
+            Click("Settings");
+            Click("Music");
+            Call("Back");
+            Assert.True(Get<bool>("discardSettings"));
+            Click("Discard");
+            Assert.False(Get<bool>("settings"));
+            Click("Settings");
+            Assert.AreEqual(muted,Get<bool>("draftMusicOff"));
+            Click("ApplyDisplay");
+            Assert.False(Get<bool>("settings"));
+        }
+
+        [Test]
+        public void CaptureSavesMusicIndependentlyOfEffects()
+        {
+            const string key="Origami.Dice.MusicOff";
+            bool existed=PlayerPrefs.HasKey(key);
+            int before=PlayerPrefs.GetInt(key);
+            var source=Get<AudioSource>("music");
+            Assert.NotNull(source.clip);
+            Assert.True(source.loop);
+            try
+            {
+                Click("Settings");
+                Click("Music");
+                Click("ApplyDisplay");
+                Assert.False(Get<bool>("settings"));
+                Assert.AreEqual(before==0,source.mute);
+                Assert.AreEqual(source.mute?1:0,PlayerPrefs.GetInt(key,-1));
+                Assert.True(Get<bool>("quiet"));
+                Click("Settings");
+                Assert.AreEqual(source.mute,Get<bool>("draftMusicOff"));
+                Call("Back");
+                Assert.False(Get<bool>("settings"));
+            }
+            finally
+            {
+                if (existed) PlayerPrefs.SetInt(key,before);
+                else PlayerPrefs.DeleteKey(key);
+                PlayerPrefs.Save();
+            }
         }
 
         [Test]
@@ -1219,6 +1284,14 @@ namespace Origami.PlayTests
                 Set("previousRun",old);
                 Set("run",null);
                 Assert.IsTrue(Get<bool>("title") && Get<bool>("roomVisible"));
+                Click("Load");
+                Assert.AreSame(old,Get<Journey>("run"));
+                Assert.IsNull(Get<Texture2D>("madeFrog"));
+                Click("Enter");
+                Assert.AreEqual(Page.Battle,old.page);
+                Click("Title");
+                Assert.IsNull(Get<Journey>("run"));
+                Assert.AreEqual(Page.Battle,new ChapterSave(previous).Load().page);
                 Click("New");
                 Assert.IsTrue(Get<bool>("inviting"));
                 Assert.IsNull(Get<Journey>("run"));
@@ -1256,11 +1329,9 @@ namespace Origami.PlayTests
                 Assert.IsTrue(table.tabletop);
                 Click("Title");
                 yield return null;
-                Click("Previous");
-                Assert.AreSame(old,Get<Journey>("run"));
-                Assert.IsNull(Get<Texture2D>("madeFrog"));
-                Click("Enter");
-                Assert.AreEqual(Page.Battle,old.page);
+                Click("Load");
+                Assert.AreSame(table,Get<Journey>("run"));
+                Assert.AreSame(old,Get<Journey>("previousRun"));
                 Click("Title");
                 Assert.AreSame(table,Get<Journey>("run"));
                 Assert.IsTrue(Get<Texture2D>("madeFrog"));

@@ -62,8 +62,11 @@ namespace Origami.Runtime.Dice
                 previousRun = previousFile.Load();
                 ReadPortrait();
             }
-            quiet = PlayerPrefs.GetInt("Origami.Dice.Quiet", 0) != 0;
+            quiet = PlayerPrefs.GetInt(PaperSound.QuietKey, 0) != 0;
             fast = PlayerPrefs.GetInt("Origami.Dice.Fast", 0) != 0;
+            popArt=Resources.Load<Texture2D>("OrigamiPop");
+            typeArt=Resources.Load<Texture2D>("OrigamiType");
+            buildLabel="v"+Application.version;
             BuildStage();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) firstJournal = Path.Combine(ProofPath, "Journal");
@@ -405,15 +408,15 @@ namespace Origami.Runtime.Dice
             }
             else if (!workshop && !Unfolding)
             {
-                if (title) DrawTitle();
+                if (settings) DrawSettings();
+                else if (title) DrawTitle();
                 else if (ShowingLevel) DrawLevel();
                 else if (planOpen) DrawPlan();
                 else if (Awarded) DrawVictory();
                 else if (wardrobe) DrawPack();
                 else if (InFight) DrawBattle();
                 else DrawJourney();
-                if (settings) DrawSettings();
-                else if (pause || confirm || manual) DrawOverlay();
+                if (!settings && (pause || confirm || manual)) DrawOverlay();
             }
             if (!string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {

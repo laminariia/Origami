@@ -703,11 +703,49 @@ namespace Origami.Runtime.Dice
                 Application.Quit();
                 yield break;
             }
+            bool menuProbe=Array.IndexOf(args,"-menuProbe")>=0;
+            if (menuProbe) yield return LoadRoom();
             yield return Shot("title");
+            if (spots.Count!=3 || spots[0].cmd!=Cmd.New || spots[1].cmd!=Cmd.Settings || spots[2].cmd!=Cmd.Quit)
+                throw new InvalidOperationException("Expected Start, Settings and Quit on the title screen");
+            pointer=spots[0].rect.center;
+            yield return new WaitForSecondsRealtime(.32f);
+            yield return Shot("start-hover");
+            yield return Send(Cmd.Settings);
+            yield return Shot("settings");
+            yield return Send(Cmd.Music);
+            Back();
+            yield return Shot("discard");
+            yield return Send(Cmd.Discard);
+            if (menuProbe)
+            {
+                yield return Send(Cmd.New);
+                yield return Shot("first-fold");
+                yield return Send(Cmd.Title);
+                run=Full();
+                yield return Shot("continue");
+                if (spots.Count!=4 || spots[0].cmd!=Cmd.Load || spots[1].cmd!=Cmd.New || spots[2].cmd!=Cmd.Settings ||
+                    spots[3].cmd!=Cmd.Quit || spots.Any(s=>s.rect.x!=spots[0].rect.x))
+                    throw new InvalidOperationException("Expected left-aligned Continue, New, Settings and Quit");
+                yield return Send(Cmd.New);
+                if (!confirm) throw new InvalidOperationException("Missing overwrite confirmation");
+                yield return Send(Cmd.Close);
+                yield return Send(Cmd.Load);
+                if (title || !InFight) throw new InvalidOperationException("Resume from cover");
+                Back();
+                yield return Send(Cmd.Title);
+                yield return new WaitForEndOfFrame();
+                pointer=spots.Single(s=>s.cmd==Cmd.Quit).rect.center;
+                yield return new WaitForSecondsRealtime(.32f);
+                yield return Shot("quit-hover");
+                Debug.Log("PROBE completed");
+                yield return Send(Cmd.Quit);
+                yield break;
+            }
+            run=Full(); Resume();
             yield return Send(Cmd.Manual);
             yield return Shot("manual");
             yield return Send(Cmd.Close);
-            run=Full(); Resume();
             yield return new WaitForSecondsRealtime(.55f);
             yield return Shot("overview");
             yield return Send(Cmd.Foe,1);
