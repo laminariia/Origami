@@ -39,6 +39,12 @@ Assets/Design/Sunroom/Garden/GdRidge.png,1024,1024,Default,sRGB,11,4096,BC7
 Assets/Design/Sunroom/Garden/GdRind.png,1024,1024,Default,sRGB,11,4096,BC7
 Assets/Design/Sunroom/Garden/GdSprig.png,1024,1024,Default,sRGB,11,4096,BC7
 Assets/Design/Sunroom/Hands/Skin.png,512,512,Default,sRGB,10,2048,BC7
+Assets/Design/Sunroom/Keepsakes/cardboard_box_01_diff_2k.jpg,2048,2048,Default,sRGB,12,2048,DXT1
+Assets/Design/Sunroom/Keepsakes/cardboard_box_01_mask.png,1024,1024,Default,linear,11,1024,DXT5
+Assets/Design/Sunroom/Keepsakes/cardboard_box_01_nor_gl_2k.jpg,2048,2048,NormalMap,linear,12,2048,DXT5
+Assets/Design/Sunroom/Keepsakes/potted_plant_04_diff_2k.jpg,2048,2048,Default,sRGB,12,2048,DXT1
+Assets/Design/Sunroom/Keepsakes/potted_plant_04_mask.png,1024,1024,Default,linear,11,1024,DXT5
+Assets/Design/Sunroom/Keepsakes/potted_plant_04_nor_gl_2k.jpg,2048,2048,NormalMap,linear,12,2048,DXT5
 Assets/Design/Sunroom/Room/Bells.png,1024,1024,Default,sRGB,11,2048,BC7
 Assets/Design/Sunroom/Room/Cork.png,1024,1024,Default,sRGB,11,2048,BC7
 Assets/Design/Sunroom/Room/CorkNormal.png,1024,1024,NormalMap,linear,11,2048,DXT5

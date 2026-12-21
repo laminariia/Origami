@@ -1,4 +1,4 @@
 {
   "name": "Origami.Runtime",
-  "references": ["Origami.Core", "Unity.InputSystem", "UnityEngine.UI", "Unity.RenderPipelines.Universal.Runtime"]
+  "references": ["Origami.Core", "Unity.InputSystem", "UnityEngine.UI", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"]
 }

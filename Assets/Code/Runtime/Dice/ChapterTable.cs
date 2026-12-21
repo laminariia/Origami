@@ -3,6 +3,7 @@ using Origami.Core.Dice;
 using Origami.Runtime.Sunroom;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 namespace Origami.Runtime.Dice
@@ -11,12 +12,20 @@ namespace Origami.Runtime.Dice
     {
         TrayRoll tray;
         Camera seat;
+        SeatedView seatedView;
+        Volume tableGrade;
+        HandsAtTable hands;
         GameObject[] roomRoots;
         Transform landmarks;
         Texture2D boardMarks;
         bool roomVisible, moving, closeView, mapRules;
         float lean, unfolded;
         int destination;
+
+        // The scene's SeatedView still owns the damped mouse look and standalone framing.
+        static readonly Vector3 TitleEye = new Vector3(0,1.112f,-.496f);
+        static readonly Vector3 PlayEye = new Vector3(.009f,.994f,-.396f);
+        float approach;
 
         bool AtLake => !title && run?.tabletop==true;
         bool Awarded => AtLake && run.page==Page.Victory;
@@ -43,12 +52,21 @@ namespace Origami.Runtime.Dice
             SetStage(false);
             lens.gameObject.SetActive(false);
             yield return SceneManager.LoadSceneAsync("AstraFirstPerson",LoadSceneMode.Additive);
-            var view=FindFirstObjectByType<SeatedView>();
+            seatedView=FindFirstObjectByType<SeatedView>();
             tray=FindFirstObjectByType<TrayRoll>();
-            seat=view.GetComponent<Camera>();
+            hands=FindFirstObjectByType<HandsAtTable>();
+            hands.RestAtTable=true;
+            hands.gameObject.SetActive(false);
+            seat=seatedView.GetComponent<Camera>();
             seat.enabled=false;
             if (seat.TryGetComponent<AudioListener>(out var listener)) listener.enabled=false;
             roomRoots=seat.gameObject.scene.GetRootGameObjects();
+            foreach (var root in roomRoots)
+                if (root.GetComponentInChildren<Volume>() is Volume grade)
+                {
+                    tableGrade=grade;
+                    break;
+                }
             tray.Guided=true;
             landmarks=Route.parent.Find("Бумажные ориентиры");
             boardMarks=Resources.Load<Texture2D>("City/BoardMarks");
@@ -217,18 +235,38 @@ namespace Origami.Runtime.Dice
 
         void FrameBoard()
         {
+            approach=title ? 0 : Mathf.MoveTowards(approach,1,FrameStep/.74f);
+            float ease=Mathf.SmoothStep(0,1,approach);
+            if (tableGrade) tableGrade.weight=1-Mathf.SmoothStep(0,1,unfolded);
+            if (hands.gameObject.activeSelf!=AtLake)
+            {
+                // A return to the title can interrupt a lift. Put both pieces down first.
+                if (!AtLake) hands.Sample(0);
+                hands.gameObject.SetActive(AtLake);
+            }
+            hands.Arrival=Mathf.SmoothStep(0,1,(approach-.22f)/.78f);
+
+            var look=seatedView.LookOffset*Mathf.Lerp(.48f,.64f,ease);
+            var facing=Quaternion.Euler(Mathf.Lerp(29,30,ease)-look.y,look.x,0);
+            var eye=Vector3.Lerp(TitleEye,PlayEye,ease);
+            // Limit the horizontal span at both extremes. Preserve the die on 4:3 and
+            // keep the two back corners of the worktop outside ultrawide displays.
+            float aspect=lens.aspect;
+            float halfHeight=Mathf.Tan(Mathf.Lerp(54,59,ease)*.5f*Mathf.Deg2Rad);
+            float halfWidth=Mathf.Clamp(halfHeight*aspect,Mathf.Lerp(.87f,1.095f,ease),1.22f);
+            float seatedFov=2*Mathf.Atan(halfWidth/aspect)*Mathf.Rad2Deg;
+            var seated=Matrix4x4.Perspective(seatedFov,aspect,lens.nearClipPlane,lens.farClipPlane);
+            seated.m12=-Mathf.Lerp(.09f,.15f,Mathf.InverseLerp(2,2.4f,aspect))*ease;
+
             float t=Mathf.SmoothStep(0,1,lean);
             var rot=Quaternion.Euler(58,0,0);
             var pos=Route.position-rot*Vector3.forward*.59f;
             lens.orthographic=false;
-            lens.transform.SetPositionAndRotation(Vector3.Lerp(seat.transform.position,pos,t),
-                Quaternion.Slerp(seat.transform.rotation,rot,t));
+            lens.transform.SetPositionAndRotation(Vector3.Lerp(eye,pos,t),
+                Quaternion.Slerp(facing,rot,t));
             float fov=2*Mathf.Atan(Screen.height/(Scale*1880))*Mathf.Rad2Deg;
             var close=Matrix4x4.Perspective(fov,lens.aspect,lens.nearClipPlane,lens.farClipPlane);
             close.m12=-128*Scale/Screen.height;
-            var seated=seat.projectionMatrix;
-            // Keep the near edge of the printed route above the hand of cards.
-            if (!title) seated.m12-=(148*Scale+2*Margin.y)/Screen.height;
             lens.projectionMatrix=MixView(seated,close,t);
         }
 
