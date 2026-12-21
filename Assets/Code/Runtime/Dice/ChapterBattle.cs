@@ -10,6 +10,28 @@ namespace Origami.Runtime.Dice
         Move? previewKey;
         string previewText;
         int previewMask;
+        string paperNotice;
+        float paperUntil;
+
+        static string EffectLine(Battle field,PaperEffect effect)
+        {
+            string target=effect.Target<0?"":"   ·   "+field.foes[effect.Target].Name;
+            return field.heroes[effect.Owner].Name+"   /   "+effect.Text+target;
+        }
+
+        void ReportPaper()
+        {
+            if(Field.Effects.Count==0)return;
+            var text=new StringBuilder();
+            foreach(var effect in Field.Effects)
+            {
+                if(text.Length>0)text.Append("\n");
+                text.Append(EffectLine(Field,effect));
+            }
+            paperNotice=text.ToString();
+            paperUntil=ViewTime+3.4f;
+        }
+
         static string Delta(Figure old,Figure next)
         {
             if (!old.Alive) return "";
@@ -48,6 +70,8 @@ namespace Origami.Runtime.Dice
                 if (sb.Length>0) sb.Append(" · ");
                 sb.Append(f.Name).Append(' ').Append(delta);
             }
+            if(preview)
+                foreach(var effect in next.Effects)sb.Append("\n").Append(EffectLine(next,effect));
             return sb.Length==0?"Без изменений":sb.ToString();
         }
 
@@ -258,6 +282,15 @@ namespace Origami.Runtime.Dice
             Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,112+Margin.y/Scale),new Color32(40,56,56,238));
             Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,4),Gold);
             BattleHeader(b);
+            if(paperNotice!=null&&ViewTime<paperUntil)
+            {
+                int lines=1;
+                foreach(char ch in paperNotice)if(ch=='\n')lines++;
+                var ribbon=new Rect(744,b.round>=6?66:16,668,22+26*lines);
+                Box(ribbon,Ink,9);
+                Box(new Rect(ribbon.x+7,ribbon.y+7,4,ribbon.height-14),Gold,2);
+                Label(Grow(ribbon,-6),paperNotice,18,Cream,strong);
+            }
             Units(true);
             Units(false);
             if (b.enemy)

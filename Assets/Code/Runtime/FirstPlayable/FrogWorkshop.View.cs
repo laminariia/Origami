@@ -31,7 +31,8 @@ namespace Origami.Runtime.FirstPlayable
         }
 
         bool Turning => turnElapsed < TurnSeconds;
-        public bool IsViewMoving => orbiting || keyboardTurn || Turning || spin != Vector3.zero || Zoom != requestedZoom;
+        public bool IsViewMoving => orbiting || keyboardTurn || Turning || spin != Vector3.zero || Zoom != requestedZoom ||
+            started&&!Finished&&!Preview&&sequence is PaperSequence&&deskCamera.transform.position!=WorkingCamera();
         public bool CanAdjustView => CanOrbit() && !orbiting;
 
         bool CanOrbit() => !ClaimOpen && !journal && !naming && !leaving && started && !stickerDrag && !PresentationBusy && !dragging && !drawing && !snapping

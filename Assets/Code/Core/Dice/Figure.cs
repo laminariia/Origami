@@ -21,11 +21,17 @@ namespace Origami.Core.Dice
     public sealed class Figure
     {
         public Kind kind;
+        public int work;
         public string nickname = "";
         public int hp, max, xp, level = 1;
         public bool active = true;
         public int pendingXp;
         public int shield, crease, blot, weak, power;
+        public PaperStock paper;
+        public Sticker stickers;
+        // Zero also represents marks loaded from older saves without attribution.
+        public int creaseOwner;
+        public bool carbonUsed, threadUsed, sealUsed;
         public List<Piece> kit = new List<Piece>();
         public bool Alive => hp > 0;
         public string Name => string.IsNullOrEmpty(nickname) ? Book.Names[(int)kind] : nickname;
@@ -65,7 +71,7 @@ namespace Origami.Core.Dice
             return letter;
         }
 
-        public bool CanName => kind is Kind.Frog or Kind.Turtle;
+        public bool CanName => IsHero(kind);
 
         public bool TryName(string value)
         {

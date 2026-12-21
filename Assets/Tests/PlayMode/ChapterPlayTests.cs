@@ -16,7 +16,7 @@ using UnityEngine.TestTools;
 
 namespace Origami.PlayTests
 {
-    public sealed class ChapterPlayTests
+    public sealed partial class ChapterPlayTests
     {
         ChapterGame game;
         string path;
@@ -560,7 +560,7 @@ namespace Origami.PlayTests
             if (game) game.enabled=false;
             if (path==null) return;
             if (Directory.Exists(path+".journal")) Directory.Delete(path+".journal",true);
-            foreach (var suffix in new[]{"",".tmp",".bak",".rgba",".rgba.tmp",".rgba.bak",".rgba.sheet",".rgba.sheet.tmp",
+            foreach (var suffix in new[]{"",".tmp",".bak",".replay",".replay.bak",".rgba",".rgba.tmp",".rgba.bak",".rgba.sheet",".rgba.sheet.tmp",
                 ".rgba.turtle",".rgba.turtle.tmp",".rgba.turtle.bak",".rgba.turtle.sheet",".rgba.turtle.sheet.tmp"})
                 if (File.Exists(path+suffix)) File.Delete(path+suffix);
         }
@@ -1270,6 +1270,42 @@ namespace Origami.PlayTests
             Assert.False(Get<bool>("loading"),"Workshop scene operation timed out");
         }
 
+        [TestCase(Page.Won)]
+        [TestCase(Page.Lost)]
+        public void NewGameConfirmsBeforeReplacingACrownOrRetry(Page page)
+        {
+            var j=new Journey(7){tabletop=true};
+            if(page==Page.Won)
+            {
+                j.stage=Journey.Last;
+                j.space=j.Gate;
+                j.page=Page.Crown;
+                for(int fold=0;fold<3;fold++) Assert.True(j.FoldCrown());
+            }
+            else
+            {
+                j.space=j.Gate;
+                Assert.True(j.Enter());
+                j.battle.heroes[0].hp=0;
+                Assert.True(j.Finish());
+            }
+            var file=Get<ChapterSave>("file");
+            file.Queue(j);
+            var saved=file.Load();
+            Assert.AreEqual(page,saved.page);
+            Set("run",saved);
+            Click("New");
+            Assert.True(Get<bool>("confirm"));
+            Assert.False(Get<bool>("inviting"));
+            Click("Close");
+            Click("Load");
+            Assert.False(Get<bool>("title"));
+            Assert.AreSame(saved,Get<Journey>("run"));
+            Assert.AreEqual(page,file.Load().page);
+            if(page==Page.Won) Assert.True(saved.HasPlan(Kind.Lion));
+            else Assert.True(saved.battle.Lost);
+        }
+
         [UnityTest]
         public IEnumerator TitleKeepsThePreviousChapterSeparateFromTheNewCampaign()
         {
@@ -1514,6 +1550,42 @@ namespace Origami.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator DeferredPlanSurvivesRestartAndSecondRowStartsTurtle()
+        {
+            var j=new Journey(9001){tabletop=true};
+            Assert.True(j.RollTravel(1) && j.Land(1) && j.Enter());
+            j.battle.foes[0].hp=0;
+            Assert.True(j.Finish());
+            Reset(j);
+            yield return null;
+            Click("ReturnBoard");
+            yield return new WaitForSecondsRealtime(.9f);
+            var file=Get<ChapterSave>("file");
+            file.Flush();
+            File.Copy(path,path+".replay");
+            var copy=new ChapterSave(path+".replay");
+            var held=copy.Load();
+            Assert.AreEqual(Page.Map,held.page);
+            Assert.IsTrue(held.HasTurtlePlan && !held.HasTurtle);
+            Assert.AreEqual(2,held.coins);
+            Set("file",copy);
+            Reset(held);
+            yield return null;
+            Click("Desk");
+            yield return WaitForTransition();
+            var desk=Get<FrogWorkshop>("workshop");
+            var area=Screen.safeArea;
+            float w=area.width/Mathf.Min(area.width/1050f,area.height/710f);
+            DeskClick(desk,w-112,41);
+            DeskClick(desk,w-116,309);
+            Assert.True(desk.Ready,"Схема есть в партии, но вторая строка общей мастерской недоступна");
+            for(int i=0;i<WorkshopTemplates.Turtle.Folds.Count;i++) desk.CommitCurrentStepImmediately();
+            Assert.True(desk.Finished,"Запустилась другая сборка");
+            Assert.AreEqual(1,held.party.Count);
+            Assert.AreEqual(2,copy.Load().coins);
+        }
+
+        [UnityTest]
         public IEnumerator UnfinishedTurtleLeavesThePlanAndTheRolledDieOnTheTable()
         {
             var j=new Journey(44){tabletop=true};
@@ -1660,6 +1732,10 @@ namespace Origami.PlayTests
         [UnityTest]
         public IEnumerator EscapeClosesNotebookBeforeLeavingChapterWorkshop()
         {
+            Set("run",null);
+            Set("previousRun",null);
+            Click("New");
+            Assert.True(Get<bool>("inviting"));
             Click("Desk");
             yield return WaitForTransition();
             var desk=UnityEngine.Object.FindFirstObjectByType<FrogWorkshop>();

@@ -21,17 +21,19 @@ namespace Origami.Runtime.FirstPlayable
         Rect GuideSafeArea => new Rect(44,128,W-88,H-174);
         Rect Templates => new Rect(18,18,200,47);
         Rect Supplies => new Rect(18,73,200,47);
-        Rect Page => new Rect(18,started?200:144,243,menu==Menu.Templates?70+WorkshopTemplates.FreePlay.Count*76:378);
+        bool AlbumSupplies=>chapter!=null&&menu==Menu.Supplies;
+        Rect Page => AlbumSupplies?new Rect(18,194,318,491):
+            new Rect(18,started?200:144,243,menu==Menu.Templates?70+inventory.Available.Count*76:378);
         Rect Entry(int i)=>new Rect(32,Page.y+55+76*i,215,68);
         bool stickers;
         float listOffset;
-        Rect Tab(int i)=>new Rect(32+i*109,Page.y+14,104,39);
+        Rect Tab(int i)=>AlbumSupplies?new Rect(32+i*147,Page.y+14,142,39):new Rect(32+i*109,Page.y+14,104,39);
         Rect ListArea=>new Rect(32,Page.y+64,201,300);
         int TileCount=>stickers?4:2;
         const float TilePitch=155;
         float MaxOffset=>TileCount*TilePitch-10-ListArea.height;
         Rect Tile(int i)=>new Rect(32,ListArea.y+i*TilePitch-listOffset,201,TilePitch-10);
-        void SelectTab(bool value){stickers=value;listOffset=0;}
+        void SelectTab(bool value){stickers=value;listOffset=0;supplyIndex=value?0:(int)ink.Stock;}
         Rect Brush=>new Rect(W-206,H-(tool==Tool.Eraser?122:174),188,tool==Tool.Eraser?104:156);
         Rect CloseTool=>new Rect(Brush.xMax-41,Brush.y+6,34,32);
         Rect SizeDot(int i)=>new Rect(Brush.x+12+i*56,Brush.y+46,52,44);
@@ -50,7 +52,7 @@ namespace Origami.Runtime.FirstPlayable
             helpOpen||confirmRestart||paletteOpen||Templates.Contains(p)||Supplies.Contains(p)||
             (menu!=Menu.None&&Page.Contains(p))||Turn.Contains(p)||(ShowFaceButtons&&(Choice(0).Contains(p)||Choice(1).Contains(p)))||
             (tool!=Tool.Fold&&Brush.Contains(p));
-        bool ShowFaceButtons=>Finished&&!FoldingTurtle;
+        bool ShowFaceButtons=>Finished&&FoldingFrog;
 
         void HandlePalette(Vector2 p,bool press,bool down)
         {
@@ -85,6 +87,12 @@ namespace Origami.Runtime.FirstPlayable
                 return true;
             }
             if(started&&!CanAdjustView)return true;
+            if(editing!=null)
+            {
+                if(LeaveButton.Contains(p)){EndEditing(false);return true;}
+                if(NotebookButton.Contains(p)||Templates.Contains(p))return true;
+                if(SaveButton.Contains(p)){EndEditing(true);return true;}
+            }
             if(LeaveButton.Contains(p)){LeaveWorkshop();return true;}
             if(ShowAstraButton&&AstraButton.Contains(p)){OpenAstraMain();return true;}
             if(Finished&&SaveButton.Contains(p)){OpenNotebook(true);return true;}
@@ -92,10 +100,10 @@ namespace Origami.Runtime.FirstPlayable
             if((Templates.Contains(p)||Supplies.Contains(p))&&tool!=Tool.Fold)ReturnTool();
             if(Templates.Contains(p))
             {
-                if(FoldingTurtle){Choose(active);return true;}
+                if(TurtleLesson){Choose(active);return true;}
                 Visit();menu=menu==Menu.Templates?Menu.None:Menu.Templates; Sound(Fx.Page);return true;
             }
-            if(started&&!FoldingTurtle&&Supplies.Contains(p))
+            if(started&&!TurtleLesson&&Supplies.Contains(p))
             {
                 SelectTab(false);menu=menu==Menu.Supplies?Menu.None:Menu.Supplies;Sound(Fx.Page);return true;
             }
@@ -104,13 +112,14 @@ namespace Origami.Runtime.FirstPlayable
                 if(!Page.Contains(p)){menu=Menu.None;return true;}
                 if(menu==Menu.Templates)
                 {
-                    for(int i=0;i<WorkshopTemplates.FreePlay.Count;i++)
-                        if(Entry(i).Contains(p)){Choose(WorkshopTemplates.FreePlay[i]);break;}
+                    for(int i=0;i<inventory.Available.Count;i++)
+                        if(Entry(i).Contains(p)){Choose(inventory.Available[i]);break;}
                 }
                 else
                 {
                     if(Tab(0).Contains(p)||Tab(1).Contains(p))
                     {SelectTab(Tab(1).Contains(p));Sound(Fx.Tap);}
+                    if(AlbumSupplies){PickSupply(p);return true;}
                     if(!ListArea.Contains(p))return true;
                     if(!stickers)
                     {
@@ -122,8 +131,9 @@ namespace Origami.Runtime.FirstPlayable
                             if(Cue==Lesson.Paper)Cue=Lesson.Sticker;
                         }
                     }
+                    else if(stickerPlaced&&RemoveFoil.Contains(p))RemoveSticker(0);
                     else if(Tile(0).Contains(p)&&tool==Tool.Fold&&foil)
-                    {stickerDrag=true;menu=Menu.None;Sound(Fx.Pick);}
+                    {draggedSticker=0;stickerDrag=true;menu=Menu.None;Sound(Fx.Pick);}
                 }
                 return true;
             }
@@ -330,8 +340,8 @@ namespace Origami.Runtime.FirstPlayable
                 }
             }
             GUI.matrix=HudMatrix;
-            Button(LeaveButton,LeaveLabel,false,!started||CanAdjustView,15);
-            if(firstPiece!=null)
+            Button(LeaveButton,editing==null?LeaveLabel:"Отменить",false,!started||CanAdjustView,15);
+            if(RetryPiece)
             {
                 Button(SaveButton,FirstAction,true,true,19);
                 DrawNotice();
@@ -339,17 +349,22 @@ namespace Origami.Runtime.FirstPlayable
                 GUI.matrix=old;
                 return;
             }
-            Toolbar(NotebookButton,null,"Блокнот",false);
+            if(editing==null)Toolbar(NotebookButton,null,"Блокнот",false);
             if(Finished)
             {
                 if(ShowAstraButton)Button(AstraButton,"К столу",true,CanAdjustView,15);
                 if(CanSave)Round(Pad(SaveButton,4),Gold,12);
-                Button(SaveButton,firstOrigami?FirstAction:"Сохранить оригами",true,CanSave,19);
+                Button(SaveButton,editing!=null?"Сохранить изменения":firstOrigami?FirstAction:"Сохранить оригами",true,CanSave,19);
             }
-            Toolbar(Templates,templatesIcon,FoldingTurtle?"Начать заново":"Шаблоны",menu==Menu.Templates);
+            if(editing!=null)
+            {
+                Card(Templates,4);
+                Write(Templates,"«"+editing.Name+"»",18,Pen,fontStrong,true);
+            }
+            else Toolbar(Templates,templatesIcon,TurtleLesson?"Начать заново":"Схемы",menu==Menu.Templates);
             if(started)
             {
-                if(!FoldingTurtle)Toolbar(Supplies,decorationsIcon,"Украшения",menu==Menu.Supplies);
+                if(!TurtleLesson)Toolbar(Supplies,decorationsIcon,"Украшения",menu==Menu.Supplies);
                 Toolbar(Turn,flipIcon,"Оборот",reversed);
                 if(ShowFaceButtons){Button(Choice(0),"Глаза",ink.EyesEnabled,CanAdjustView);Button(Choice(1),"Рот",ink.MouthEnabled,CanAdjustView);}
                 if(tool!=Tool.Fold)DrawBrush();
@@ -388,7 +403,11 @@ namespace Origami.Runtime.FirstPlayable
                     Button(KeepWork,"Оставить работу",true);
                 }
             }
-            else if(stickerDrag)Foil(new Rect(cursor.x-78,cursor.y-25,156,50));
+            else if(stickerDrag)
+            {
+                if(draggedSticker==0)Foil(new Rect(cursor.x-78,cursor.y-25,156,50));
+                else Badge(cursor,draggedSticker);
+            }
             else if(tool!=Tool.Fold&&started&&!InHud(cursor))
             {
                 Dot(cursor,5+Thickness*3,Cream);
@@ -436,14 +455,13 @@ namespace Origami.Runtime.FirstPlayable
             }
             if(menu==Menu.Templates)
             {
-                Write(new Rect(r.x+19,r.y+8,213,38),"Мои шаблоны",21,Ink,fontDisplay);
-                for(int i=0;i<WorkshopTemplates.FreePlay.Count;i++)
+                Write(new Rect(r.x+19,r.y+8,213,38),"Мои схемы",21,Ink,fontDisplay);
+                for(int i=0;i<inventory.Available.Count;i++)
                 {
-                    var item=WorkshopTemplates.FreePlay[i];var tile=Entry(i);
-                    bool owned=inventory.Owns(item);
-                    Button(tile,"",false,owned);
+                    var item=inventory.Available[i];var tile=Entry(i);
+                    Button(tile,"",false,true);
                     var p=new Vector2(tile.x+35,tile.center.y);
-                    Dot(p,24,owned?Plum:Gray);
+                    Dot(p,24,Plum);
                     if(item==WorkshopTemplates.Frog)
                     {
                         Dot(p,16,new Color32(167,213,108,255));
@@ -453,13 +471,37 @@ namespace Origami.Runtime.FirstPlayable
                             Line(p+Vector2.up*6,p+new Vector2(sign*6,4),2,Ink);
                         }
                     }
-                    Write(new Rect(tile.x+69,tile.y+4,143,35),owned?item.Title:"Секрет",18,Ink,fontStrong);
-                    Write(new Rect(tile.x+69,tile.y+34,143,26),owned?(started&&active==item?"Сложить заново":item.Folds.Count+" шагов"):"Пока закрыто",14,Gray);
+                    else if(item==WorkshopTemplates.Turtle)
+                    {
+                        for(int side=-1;side<=1;side+=2)for(int j=-1;j<=1;j+=2)
+                            Dot(p+new Vector2(side*12,j*10),5,Cream);
+                        Dot(p+Vector2.right*15,7,Cream);
+                        Dot(p+new Vector2(17,-2),2,Ink);
+                        Dot(p,15,new Color32(83,163,148,255));Dot(p,9,Gold);
+                    }
+                    else if(item==WorkshopTemplates.Crane)
+                    {
+                        Line(p+new Vector2(-16,-10),p+new Vector2(0,10),5,Cream);
+                        Line(p+new Vector2(0,10),p+new Vector2(16,-10),5,Cream);
+                        Line(p,p+new Vector2(7,-14),4,Gold);
+                        Line(p+new Vector2(7,-14),p+new Vector2(15,-9),3,Gold);
+                        Line(p+new Vector2(-8,8),p+new Vector2(9,8),4,Cream);
+                    }
+                    else
+                    {
+                        for(int n=0;n<8;n++)Dot(p+new Vector2(Mathf.Sin(n*.785f),Mathf.Cos(n*.785f))*12,8,Berry);
+                        Dot(p,13,Gold);
+                        Dot(p+new Vector2(-6,-3),2,Ink);Dot(p+new Vector2(6,-3),2,Ink);
+                        Dot(p+new Vector2(0,5),6,Cream);Dot(p+new Vector2(0,2),3,Ink);
+                    }
+                    Write(new Rect(tile.x+69,tile.y+4,143,35),item.Title,18,Ink,fontStrong);
+                    Write(new Rect(tile.x+69,tile.y+34,143,26),started&&active==item?"Сложить заново":item.StepCount,14,Gray);
                 }
                 return;
             }
             Button(Tab(0),"Бумага",!stickers);
-            Button(Tab(1),"Стикеры",stickers);
+            Button(Tab(1),AlbumSupplies?"Наклейки":"Стикеры",stickers);
+            if(AlbumSupplies){DrawSupplies();return;}
             var area=ListArea;
 
             GUI.BeginGroup(area);
@@ -494,7 +536,8 @@ namespace Origami.Runtime.FirstPlayable
                 }
                 if(index==0){
                     Foil(new Rect(tile.x+16,tile.y+16,tile.width-32,90));
-                    Write(new Rect(tile.x,tile.y+107,tile.width,36),"Перетащи на фигурку",15,Pen,fontStrong,true);
+                    if(stickerPlaced)Button(new Rect(tile.x+40,tile.y+104,121,34),"Снять");
+                    else Write(new Rect(tile.x,tile.y+107,tile.width,36),"Перетащи на фигурку",15,Pen,fontStrong,true);
                     continue;
                 }
 

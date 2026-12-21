@@ -17,7 +17,7 @@ namespace Origami.Runtime.FirstPlayable
             FlipToBack, CrossLine, OpenCross, FlipToFront, DoubleTriangle,
             FrontRight, FrontLeft, Hem, NarrowRight, NarrowLeft, Heel, OpenHeel,
             FlipToHeels, HeelRight, HeelLeft, OpenHeels, FlipToPockets, Pockets,
-            RearRight, RearLeft, FlipToFace, FirstPleat, Spring, Turtle
+            RearRight, RearLeft, FlipToFace, FirstPleat, Spring, Turtle, Pinch
         }
 
         public readonly struct Vertex
@@ -161,7 +161,7 @@ namespace Origami.Runtime.FirstPlayable
             return sum*.5f;
         }
 
-        static List<Vertex> Clip(List<Vertex> input,Step step,bool positive)
+        internal static List<Vertex> Clip(List<Vertex> input,Step step,bool positive)
         {
             var output=new List<Vertex>(input.Count+1);
             for(int i=0;i<input.Count;i++)

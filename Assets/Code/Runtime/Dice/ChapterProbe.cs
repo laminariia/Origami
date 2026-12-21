@@ -289,6 +289,13 @@ namespace Origami.Runtime.Dice
                         Save();
                         LakeCheckpoint("squad");
                     }
+                    if(stage==2)
+                    {
+                        if(run.party.Count!=2||!run.HasPlan(Kind.Crane)||!run.Recruit(Kind.Crane,"Ветер"))
+                            throw new InvalidOperationException("Crane must wait for assembly");
+                        Save();
+                        LakeCheckpoint("crane");
+                    }
                     yield return new WaitUntil(()=>!loading && !TableMoving);
                     continue;
                 }
@@ -329,10 +336,11 @@ namespace Origami.Runtime.Dice
             {
                 yield return new WaitUntil(()=>!loading && !TableMoving);
                 if(run.stage!=3 || run.space!=11 || run.page!=Page.Map || run.crowns!=1 ||
-                    !run.party.Any(f=>f.kind==Kind.Lion)) throw new InvalidOperationException("Lake new lap");
+                    !run.HasPlan(Kind.Lion)||run.party.Any(f=>f.kind==Kind.Lion))
+                    throw new InvalidOperationException("Lake new lap");
                 LakeCheckpoint("new lap");
                 yield return Shot("lake-next-lap");
-                Debug.Log($"PROBE lake route complete with Lion decisions={commands} coins={run.coins}");
+                Debug.Log($"PROBE lake route complete with Lion plan, decisions={commands} coins={run.coins}");
                 yield break;
             }
             yield return Send(Cmd.Team);

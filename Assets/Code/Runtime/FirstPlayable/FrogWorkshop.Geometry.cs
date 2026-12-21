@@ -39,7 +39,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             Preview=true;
             step=0;
-            ink.SetFace(!(sequence is TurtleSequence),false);
+            ink.SetFace(FoldingFrog,false);
             Rebuild(sequence.Count);
         }
 
@@ -78,6 +78,16 @@ namespace Origami.Runtime.FirstPlayable
             foreach(var part in partition.Parts)Add(part);
             ApplyPose(posed?1:0,0);
             PlaceSheet();
+            if(!posed&&sequence is PaperSequence)
+            {
+                stepBounds=new Bounds(partition.Handle.PositionAt(partition.Step.Corner,0),Vector3.zero);
+                foreach(var part in partition.Parts)
+                    foreach(var vertex in part.Start.Vertices)
+                    {
+                        stepBounds.Encapsulate(part.PositionAt(vertex.Point,0));
+                        if(part.Moves)stepBounds.Encapsulate(part.PositionAt(vertex.Point,1));
+                    }
+            }
         }
 
         void ShowProgress()
@@ -121,21 +131,6 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if(!part.Moves)continue;
                 var poly=part.Start.Vertices;
-                // Stacked copies have the same silhouette. Duplicate overlays
-                // would otherwise darken every successive layer.
-                var center=Vector3.zero;
-                foreach(var vertex in poly)center+=part.PositionAt(vertex.Point,1);
-                center/=poly.Count;
-                bool duplicate=false;
-                foreach(var existing in ghosts)
-                {
-                    if(existing.Length!=poly.Count)continue;
-                    var other=Vector3.zero;
-                    foreach(var vertex in existing)other+=vertex;
-                    var delta=center-other/existing.Length;
-                    if(delta.x*delta.x+delta.z*delta.z<1e-10f){duplicate=true;break;}
-                }
-                if(duplicate)continue;
                 var outline=new Vector3[poly.Count];
                 for(int i=0;i<poly.Count;i++)outline[i]=part.PositionAt(poly[i].Point,1);
                 ghosts.Add(outline);
@@ -186,7 +181,7 @@ namespace Origami.Runtime.FirstPlayable
             var folds=new List<Panel>(parts.Count);
             var paper=new GameObject("Лист из мастерской").transform;
             paper.SetParent(parent,false);
-            foreach(var part in parts) folds.Add(BuildPanel(part,paper,front,back,false,edge));
+            foreach(var part in parts) folds.Add(BuildPanel(part,paper,front,back,sequence,false,edge));
             SetPose(folds,1,0);
             var bounds=new Bounds();
             foreach(var fold in folds)
@@ -194,7 +189,8 @@ namespace Origami.Runtime.FirstPlayable
                     bounds.Encapsulate(fold.transform.localPosition+fold.transform.localRotation*point);
             float scale=1.65f/Mathf.Max(bounds.size.x,bounds.size.z);
             paper.localScale=Vector3.one*scale;
-            if(sequence is TurtleSequence)paper.localRotation=Quaternion.AngleAxis(180f,Vector3.up);
+            float yaw=sequence is TurtleSequence?-47f:sequence is CraneSequence?-38f:sequence is LionSequence?26f:0;
+            paper.localRotation=Quaternion.AngleAxis(yaw,Vector3.up);
             paper.localPosition=paper.localRotation*(-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale);
             float last=0;
             return compression=>
@@ -205,9 +201,9 @@ namespace Origami.Runtime.FirstPlayable
             };
         }
 
-        void Add(FrogPaper.Part part) => panels.Add(BuildPanel(part,faceRoot,faceFront,faceBack,true));
+        void Add(FrogPaper.Part part) => panels.Add(BuildPanel(part,faceRoot,faceFront,faceBack,sequence,true));
 
-        static Panel BuildPanel(FrogPaper.Part part,Transform faceRoot,Material faceFront,Material faceBack,bool picking,Material edge=null)
+        static Panel BuildPanel(FrogPaper.Part part,Transform faceRoot,Material faceFront,Material faceBack,IFoldSequence sequence,bool picking,Material edge=null)
         {
             var face=part.Start;
             bool moves=part.Moves;
@@ -221,7 +217,8 @@ namespace Origami.Runtime.FirstPlayable
             var mesh=new Mesh {name="Paper skin"};
             var p=new Vector3[n*8]; var uv=new Vector2[n*8];
             // Leave room for picking at the desk. In battle an open seam flickers as the stack turns.
-            float halfThickness=FrogPaper.LayerGap*(picking ? .475f : .5f);
+            float thickness=sequence is PaperSequence?PaperSequence.Ply:FrogPaper.LayerGap;
+            float halfThickness=thickness*(picking ? .475f : .5f);
             for(int i=0;i<n;i++)
             {
                 p[i]=FrogPaper.Position(vertices[i].Point,halfThickness);

@@ -129,7 +129,7 @@ namespace Origami.Runtime.Dice
         {
             bool bought = checkout > 0, enough = run.coins >= Journey.ShopPrice;
             string hello = bought ? "Уложила в рюкзак. В добрый путь!" :
-                enough ? "Выбирай одну вещь. Наденешь её в мастерской." :
+                enough ? run.tabletop?"Выбирай вещь или наклейку. За визит одна покупка.":"Выбирай одну вещь. Наденешь её в мастерской." :
                 "Пока приглядись. Монеты дают за победы.";
             var speech = new Rect(52, 40, 826, 126);
             Panel(speech, Ink);
@@ -166,6 +166,26 @@ namespace Origami.Runtime.Dice
                 Label(new Rect(buy.x + 59, buy.y, 160, buy.height), "Купить", 27, Cream, strong);
                 ShopCoin(buy.x + 245, buy.center.y);
                 Label(new Rect(buy.x + 269, buy.y, 46, buy.height), Journey.ShopPrice.ToString(), 27, Cream, strong);
+            }
+            if(run.tabletop&&!bought)
+            {
+                Panel(new Rect(938,462,450,310),Cream);
+                Label(new Rect(958,474,410,44),"Наклейки   ·   по 3 монеты",24,Ink,display);
+                for(int i=0;i<3;i++)
+                {
+                    var item=(Sticker)(1<<i);
+                    bool owned=(run.collected&item)!=0;
+                    var row=new Rect(958,529+i*68,410,56);
+                    string suffix=owned?"есть":PaperRules.Cost(item)+" / "+PaperRules.Capacity;
+                    Button(row,PaperRules.Name(item)+"     ·     "+suffix,Cmd.BuySticker,(int)item,
+                        active:enough&&!owned,size:19);
+                    if(row.Contains(pointer))
+                    {
+                        Box(new Rect(938,350,450,105),Ink,12);
+                        Label(new Rect(954,356,418,93),PaperRules.Description(item),18,Cream,strong);
+                    }
+                }
+                Label(new Rect(958,729,410,30),"Одна покупка за визит",16,Slate,strong);
             }
             var balance = new Rect(52, 720, 826, 52);
             Panel(balance, Ink, 8);

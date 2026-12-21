@@ -16,6 +16,9 @@ Console.WriteLine("Fold checks passed.");
 if (args.Length == 4 && args[0] == "--balance")
     Sim.Run(args[1], int.Parse(args[2]), int.Parse(args[3]));
 Rules.Run();
+PaperTests.Check();
+if (args.Length == 4 && args[0] == "--stickers")
+    PaperTrials.Run(args[1], int.Parse(args[2]), int.Parse(args[3]));
 if (args.Length == 4 && args[0] == "--kits")
     Experiments.Run(args[1], int.Parse(args[2]), int.Parse(args[3]));
 if (args.Length == 4 && args[0] == "--routes")
