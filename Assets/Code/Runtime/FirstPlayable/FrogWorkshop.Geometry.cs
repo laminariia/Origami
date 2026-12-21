@@ -5,7 +5,6 @@ namespace Origami.Runtime.FirstPlayable
 {
     public sealed partial class FrogWorkshop
     {
-        const float HalfThickness=FrogPaper.LayerGap*.475f;
         readonly List<Panel> panels=new List<Panel>();
         List<FrogPaper.Face> faces;
         FrogPaper.Partition partition;
@@ -28,7 +27,7 @@ namespace Origami.Runtime.FirstPlayable
         public void CommitCurrentStepImmediately()
         {
             if(!started||Finished||Preview)return;
-            faces=FrogPaper.Complete(partition);
+            faces=sequence.Finish(partition);
             step++; dragging=snapping=gesturePinned=false; progress=0f;
             wrongWay=false;
             if(Finished){ink.SetFace(false,false); finishCameraTime=0f;}
@@ -40,8 +39,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             Preview=true;
             step=0;
-            ink.SetFace(true,false);
-            Rebuild(StepCount);
+            ink.SetFace(!(sequence is TurtleSequence),false);
+            Rebuild(sequence.Count);
         }
 
         // Recreate only the net. Both writable ink surfaces remain the very
@@ -49,7 +48,7 @@ namespace Origami.Runtime.FirstPlayable
         public void RestoreStep(int nextStep)
         {
             Preview=false;
-            step=Mathf.Clamp(nextStep,0,StepCount);
+            step=Mathf.Clamp(nextStep,0,sequence.Count);
             dragging=drawing=snapping=gesturePinned=wrongWay=false;
             lastPanel=null; progress=0;
             if(!Finished)ink.SetFace(false,false);
@@ -58,9 +57,9 @@ namespace Origami.Runtime.FirstPlayable
 
         void Rebuild(int stage)
         {
-            faces=FrogPaper.NewSheet();
-            for(int i=0;i<Mathf.Min(stage,StepCount-1);i++)
-                faces=FrogPaper.Complete(FrogPaper.Prepare(faces,i));
+            faces=sequence.Begin();
+            for(int i=0;i<Mathf.Min(stage,sequence.Count-1);i++)
+                faces=sequence.Finish(sequence.Prepare(faces,i));
             Display();
         }
 
@@ -74,7 +73,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             ClearPanels();
             bool posed=Finished||Preview;
-            partition=FrogPaper.Prepare(faces,posed ? StepCount-1 : step);
+            if(contact)contact.enabled=posed;
+            partition=sequence.Prepare(faces,posed ? sequence.Count-1 : step);
             foreach(var part in partition.Parts)Add(part);
             ApplyPose(posed?1:0,0);
             PlaceSheet();
@@ -93,7 +93,9 @@ namespace Origami.Runtime.FirstPlayable
 
         // Geometry, picking, shadows and controls use the same rigid panel
         // transforms. Neither mesh data nor colliders need recooking on drag.
-        void ApplyPose(float t,float compression)
+        void ApplyPose(float t,float compression) => SetPose(panels,t,compression);
+
+        static void SetPose(List<Panel> panels,float t,float compression)
         {
             foreach(var panel in panels)
             {
@@ -144,7 +146,8 @@ namespace Origami.Runtime.FirstPlayable
         {
             var part=panel.Part;
             var point=(local-part.PositionAt(Vector2.zero,0))/FrogPaper.Radius;
-            return part.PositionAt(new Vector2(point.x,point.z),1);
+            var start=part.FrameAt(0);
+            return part.PositionAt(new Vector2(Vector3.Dot(point,start.X),Vector3.Dot(point,start.Z)),1);
         }
 
         // Distances are linear across each convex polygon. The shader receives
@@ -172,23 +175,57 @@ namespace Origami.Runtime.FirstPlayable
             mesh.SetUVs(2,second);
         }
 
-        void Add(FrogPaper.Part part)
+        internal static System.Action<float> FoldForBattle(Transform parent,Material front,Material back,Material edge,
+            IFoldSequence sequence=null)
+        {
+            sequence??=WorkshopTemplates.Frog.Folds;
+            var faces=sequence.Begin();
+            for(int i=0;i<sequence.Count-1;i++)
+                faces=sequence.Finish(sequence.Prepare(faces,i));
+            var parts=sequence.Prepare(faces,sequence.Count-1).Parts;
+            var folds=new List<Panel>(parts.Count);
+            var paper=new GameObject("Лист из мастерской").transform;
+            paper.SetParent(parent,false);
+            foreach(var part in parts) folds.Add(BuildPanel(part,paper,front,back,false,edge));
+            SetPose(folds,1,0);
+            var bounds=new Bounds();
+            foreach(var fold in folds)
+                foreach(var point in fold.Points)
+                    bounds.Encapsulate(fold.transform.localPosition+fold.transform.localRotation*point);
+            float scale=1.65f/Mathf.Max(bounds.size.x,bounds.size.z);
+            paper.localScale=Vector3.one*scale;
+            if(sequence is TurtleSequence)paper.localRotation=Quaternion.AngleAxis(180f,Vector3.up);
+            paper.localPosition=paper.localRotation*(-new Vector3(bounds.center.x,bounds.min.y,bounds.center.z)*scale);
+            float last=0;
+            return compression=>
+            {
+                if(Mathf.Approximately(compression,last)) return;
+                last=compression;
+                SetPose(folds,1,compression);
+            };
+        }
+
+        void Add(FrogPaper.Part part) => panels.Add(BuildPanel(part,faceRoot,faceFront,faceBack,true));
+
+        static Panel BuildPanel(FrogPaper.Part part,Transform faceRoot,Material faceFront,Material faceBack,bool picking,Material edge=null)
         {
             var face=part.Start;
             bool moves=part.Moves;
             var vertices=face.Vertices;
             int n=vertices.Count;
             var rotate=new GameObject(moves ? "Сгибаемая панель" : "Опорная панель");
-            rotate.layer=PickLayer;
+            if (picking) rotate.layer=PickLayer;
             rotate.transform.SetParent(faceRoot,false);
             var view=rotate.AddComponent<Panel>();
             view.FrontUp=face.FrontUp; view.Moves=moves; view.Part=part;
             var mesh=new Mesh {name="Paper skin"};
             var p=new Vector3[n*8]; var uv=new Vector2[n*8];
+            // Leave room for picking at the desk. In battle an open seam flickers as the stack turns.
+            float halfThickness=FrogPaper.LayerGap*(picking ? .475f : .5f);
             for(int i=0;i<n;i++)
             {
-                p[i]=FrogPaper.Position(vertices[i].Point,HalfThickness);
-                p[n+i]=FrogPaper.Position(vertices[i].Point,-HalfThickness);
+                p[i]=FrogPaper.Position(vertices[i].Point,halfThickness);
+                p[n+i]=FrogPaper.Position(vertices[i].Point,-halfThickness);
                 uv[i]=uv[n+i]=vertices[i].UV;
             }
             bool ccw=FrogPaper.Area(vertices)>0;
@@ -223,12 +260,17 @@ namespace Origami.Runtime.FirstPlayable
             rotate.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=rotate.AddComponent<MeshRenderer>();
             var top=face.FrontUp?faceFront:faceBack;var bottom=face.FrontUp?faceBack:faceFront;
-            renderer.sharedMaterials=new[]{top,bottom,top,bottom};
+            // At battle scale each ply is subpixel. Alternating paint on the cut edges creates moiré.
+            renderer.sharedMaterials=edge ? new[]{top,bottom,edge,edge} : new[]{top,bottom,top,bottom};
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.TwoSided;
-            view.Collider=rotate.AddComponent<MeshCollider>();
-            view.Collider.sharedMesh=mesh;
+            if (picking)
+            {
+                view.Collider=rotate.AddComponent<MeshCollider>();
+                view.Collider.sharedMesh=mesh;
+            }
             view.Mesh=mesh;view.Points=p;view.Normals=normals;view.UV=uv;
-            view.TopIndexCount=t0.Count;view.BottomIndexCount=t1.Count;view.UpperEdgeIndexCount=edgeAbove.Count;view.CCW=ccw;view.Triangles=mesh.triangles;panels.Add(view);
+            view.TopIndexCount=t0.Count;view.BottomIndexCount=t1.Count;view.UpperEdgeIndexCount=edgeAbove.Count;view.CCW=ccw;view.Triangles=mesh.triangles;
+            return view;
         }
 
         static void RefreshRim(Vector3[] p,Vector3[] normals,int n,bool ccw)

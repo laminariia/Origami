@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="340" viewBox="0 0 1400 340">
+  <title>ПРИБЕРИСЬ!!!</title>
+  <rect width="1400" height="340" fill="#d7eca0"/>
+  <path d="M0 0H1400V55L0 61Z" fill="#cfe494"/>
+  <path d="M0 322Q523 317 883 325T1400 320V340H0Z" fill="#def0a4"/>
+  <g stroke="#452444" fill="none" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" transform="translate(30 2) scale(.97 1) skewX(-5)">
+    <path id="Pe" d="M62 266Q59 188 63 77M53 88Q107 84 146 77Q150 185 142 267"/>
+    <path id="Er" d="M200 84Q194 184 197 257M189 94C330 8 324 210 203 186"/>
+    <path id="I" d="M337 79Q329 195 335 261Q386 185 430 84Q420 192 430 267"/>
+    <path id="Be" d="M575 78Q520 79 483 85L482 258C641 286 596 117 484 169"/>
+    <path id="Ye" d="M711 88Q681 80 627 88Q621 203 629 260L717 254M624 175L694 168"/>
+    <path id="Er2" d="M759 82L764 263M754 97C896 -7 876 213 765 180"/>
+    <path id="I2" d="M886 85L892 262Q952 169 975 77Q975 165 989 252"/>
+    <path id="Es" d="M1120 107C1109 47 1020 87 1030 198C1036 270 1095 289 1129 226"/>
+    <path id="SoftSign" d="M1161 76Q1156 136 1160 257C1280 282 1273 138 1164 171"/>
+    <path id="Exclamation1" d="M1272 86Q1272 133 1279 196M1279 247L1278 256"/>
+    <path id="Exclamation2" d="M1330 72L1325 197M1324 250L1325 254"/>
+    <path id="Exclamation3" d="M1380 70L1367 192M1364 244L1365 249"/>
+  </g>
+</svg>

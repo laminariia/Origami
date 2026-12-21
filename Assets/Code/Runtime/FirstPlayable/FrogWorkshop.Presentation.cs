@@ -1,109 +1,89 @@
+using Fx = Origami.Runtime.Cue;
 using UnityEngine;
 
 namespace Origami.Runtime.FirstPlayable
 {
     public sealed partial class FrogWorkshop
     {
-        bool helpOpen, muted;
+        bool helpOpen;
         float fly=1f, hop=-1f;
         Vector3 launchPoint, cameraFrom;
         Quaternion lookFrom;
-        AudioSource sounds;
-        AudioClip foldSound, tick, finishSound, land;
+        PaperSound sounds;
         bool PresentationBusy=>fly<1 || hop>=0 || finishCameraTime<1;
         public bool IsJumping=>hop>=0;
 
         void PreparePresentation()
         {
+            if (Application.isPlaying) sounds=gameObject.AddComponent<PaperSound>();
             if(!deskCamera)return;
             lookFrom=Quaternion.Euler(73,29,0);
             cameraFrom=new Vector3(0,.01f,0)-lookFrom*new Vector3(.055f,0,.232f);
             deskCamera.transform.SetPositionAndRotation(cameraFrom,lookFrom);
-            sounds=gameObject.AddComponent<AudioSource>();sounds.playOnAwake=false;
-            foldSound=Foley("Шелест",.235f,1);
-            tick=Foley("Касание",.056f,0);
-            finishSound=Foley("Лягушка",.75f,2);
-            land=Foley("Прыжок",.12f,3);
         }
 
-        static AudioClip Foley(string name,float length,int kind)
+        void Sound(Fx cue)
         {
-            const int hz=24000;
-            var samples=new float[(int)(hz*length)];
-            var random=new System.Random(33+kind);
-            float low=0,slow=0;
-            for(int i=0;i<samples.Length;i++)
-            {
-                float t=i/(float)hz,u=t/length,n=(float)random.NextDouble()*2-1;
-                low+=(n-low)*.65f;slow+=(low-slow)*.16f;
-                float Pulse(float center,float spread)=>Mathf.Exp(-Mathf.Pow((u-center)/spread,2));
-                float Note(float start,float tone){
-                    float a=t-start;
-                    return a<=0?0:Mathf.Sin(a*tone*Mathf.PI*2)*Mathf.Exp(-9*a)*Mathf.Min(1,a*210);
-                }
-                samples[i]=Mathf.Clamp01(Mathf.Min(t,length-t)*210)*(kind switch{
-                    1=>(low-slow)*(.13f*Pulse(.35f,.2f)+.22f*Pulse(.68f,.075f)+.08f*Pulse(.82f,.028f)),
-                    2=>.17f*(Note(0,523)+Note(.092f,659)+Note(.19f,784)+Note(.29f,1046)),
-                    3=>.32f*slow*Pulse(.2f,.17f)+.12f*Note(0,164),
-                    _=>.18f*low*Pulse(.23f,.16f)+.07f*Note(0,580)
-                });
-            }
-            var clip=AudioClip.Create(name,samples.Length,1,hz,false);
-            clip.SetData(samples,0);
-            return clip;
+            if (sounds) sounds.Play(cue);
         }
-        void ReleaseSounds()
-        {
-            if(tick)Destroy(tick);if(land)Destroy(land);
-            if(foldSound)Destroy(foldSound);if(finishSound)Destroy(finishSound);
-        }
-        void Sound(AudioClip clip)
-        {
-            if(sounds&&clip&&!muted&&Application.isPlaying)sounds.PlayOneShot(clip,.61f);
-        }
+
         void ToggleHelp()
         {
             if(paletteOpen||confirmRestart||snapping||dragging||PresentationBusy)return;
-            helpOpen=!helpOpen;Hover(null);Sound(tick);
+            helpOpen=!helpOpen;Hover(null);Sound(Fx.Tap);
         }
         void StartFromTitle()
         {
             if(started||helpOpen)return;
-            StartFrog();fly=0f;
-            Sound(foldSound);
+            BeginTemplate(active);fly=0f;
+            Sound(Fx.Page);
             deskCamera.transform.SetPositionAndRotation(cameraFrom,lookFrom);
         }
 
         void OnStepCommitted()
         {
             if(Finished){
+                Folded();
                 cameraFrom=deskCamera.transform.position;
                 lookFrom=deskCamera.transform.rotation;
                 Zoom=requestedZoom=1;ApplyLens();
-                ink.SetFace(true,false);
+                if(!(sequence is TurtleSequence))ink.SetFace(true,false);
             }
-            Sound(Finished?finishSound:foldSound);
+            Sound(Finished?Fx.Finish:Fx.Fold);
         }
         public void UndoStep()
         {
-            if(!CanAdjustView||step<1)return;
+            if(!CanAdjustView||step<1||tool!=PaperInk.Tool.Fold)return;
             StopMotion();tool=PaperInk.Tool.Fold;
-            if(Finished){ClearControls();finishCameraTime=1f;}
+            if(Finished){
+                if(Cue!=Lesson.None&&Cue!=Lesson.Done)Cue=Lesson.Fold;
+                ClearControls();finishCameraTime=1f;
+            }
+            oldestStage=Mathf.Min(oldestStage,step-1);
+            for(int i=edits.Count-1;i>=0&&edits[i].stage==step;i--)
+                edits[i]=(step-1,edits[i].restore);
             RestoreStep(step-1);
             deskCamera.transform.SetPositionAndRotation(WorkingCamera(),seatedRotation);
-            Sound(foldSound);
+            Sound(Fx.Unfold);
         }
         Vector3 WorkingCamera()
         {
-            float ratio=step<11 ? 1f : step<14 ? .86f : step<16 ? .70f : .57f;
+            float ratio=sequence.CameraScale(step);
             return Vector3.Lerp(new Vector3(0,.004f,-.006f),seatedCamera,ratio);
         }
 
         public void Jump()
         {
-            if(!Finished||!CanAdjustView)return;
-            StopMotion();hop=0;launchPoint=transform.localPosition;Sound(foldSound);
+            if(!Finished||!CanAdjustView||sequence is TurtleSequence)return;
+            CompleteVisit();
+            StopMotion();hop=0;launchPoint=transform.localPosition;Sound(Fx.Jump);
         }
+
+        // Keep the near foot above the save tab at the default detail zoom.
+        Vector3 DetailPosition=>sequence is TurtleSequence
+            ?new Vector3(-.112f,.135f,-.151f):new Vector3(-.022f,.1804f,-.0418f);
+        Quaternion DetailRotation=>Quaternion.LookRotation(
+            (sequence is TurtleSequence?new Vector3(0,.022f,-.009f):new Vector3(0,.011f,0))-DetailPosition);
 
         void UpdatePresentation()
         {
@@ -113,8 +93,8 @@ namespace Origami.Runtime.FirstPlayable
                 bool title=fly<1;
                 float k=title?fly=Mathf.Min(1,fly+dt*1.9f):finishCameraTime=Mathf.Min(1,finishCameraTime+dt*2);
                 k=Mathf.SmoothStep(0,1,k);
-                var pos=title?seatedCamera:new Vector3(-.020f,.165f,-.038f);
-                var rot=title?seatedRotation:Quaternion.LookRotation(new Vector3(0,.011f,0)-pos);
+                var pos=title?seatedCamera:DetailPosition;
+                var rot=title?seatedRotation:DetailRotation;
                 deskCamera.transform.SetPositionAndRotation(Vector3.Lerp(cameraFrom,pos,k),Quaternion.Slerp(lookFrom,rot,k));
             }
             else if(!Finished&&!dragging&&!snapping&&!orbiting&&!drawing)
@@ -132,7 +112,8 @@ namespace Origami.Runtime.FirstPlayable
             float height=4*f*(1-f);
             var dir=Vector3.ProjectOnPlane(sheet.localRotation*Vector3.forward,Vector3.up).normalized;
             transform.localPosition=launchPoint+Vector3.up*(.039f*height)+dir*(.028f*Mathf.SmoothStep(0,1,f));
-            if(last<.405f&&hop>=.405f)Sound(land);
+            if(contact)contact.sharedMaterial.SetFloat("_Density",.38f*Mathf.Exp(-60*transform.localPosition.y+60*homePosition.y));
+            if(last<.405f&&hop>=.405f)Sound(Fx.Land);
             if(hop>.52f){
                 // A smaller rebound returns the paper to its working position.
                 float u=Mathf.SmoothStep(0,1,(hop-.52f)/.34f);

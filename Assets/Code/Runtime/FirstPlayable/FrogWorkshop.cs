@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using System.Collections.Generic;
 using UnityEngine;
 using Tool = Origami.Runtime.FirstPlayable.PaperInk.Tool;
@@ -23,8 +24,8 @@ namespace Origami.Runtime.FirstPlayable
         Vector2 grabAnchorNormalized, dropAnchorNormalized, lastUV;
         bool gesturePinned,orbiting,paletteOpen,paintingSample;
         int paletteDrag=-1;
-        Vector2 lastPaintScreen,hoverScreen;
-        WorkshopToolProp hovered;
+        Vector2 lastPaintScreen;
+        WorkshopToolProp hovered,heldProp;
         readonly FoldGuideRaster guideRaster=new FoldGuideRaster();
         Panel lastPanel;
         bool lastFront;
@@ -34,7 +35,9 @@ namespace Origami.Runtime.FirstPlayable
         public int StepIndex=>step;
         public bool Ready=>started;
         public static int StepCount=>FrogPaper.Recipe.Length;
-        public bool Finished=>step>=StepCount;
+        WorkshopTemplate active = WorkshopTemplates.Frog;
+        IFoldSequence sequence => active.Folds;
+        public bool Finished=>step>=sequence.Count;
         public bool IsStanding=>Finished;
         public bool Reversed=>reversed;
         public Tool SelectedTool=>tool;
@@ -65,14 +68,48 @@ namespace Origami.Runtime.FirstPlayable
             NewInk();
             PreviewFrog();
             PreparePresentation();
+            PrepareDesk();
+            if(Cue==Lesson.Welcome)sheet.gameObject.SetActive(false);
+        }
+
+        // A fold separates edits made at different stages, even when Backspace
+        // explicitly unfolds the model while retaining its decorations.
+        readonly List<(int stage,System.Action restore)> edits=new();
+        int oldestStage;
+
+        void Remember(System.Action restore)
+        {
+            if(restore==null)return;
+            edits.Add((step,restore));
+            // Do not skip over a discarded stroke and unfold the paper underneath it.
+            if(edits.Count>64){oldestStage=edits[0].stage;edits.RemoveAt(0);}
+        }
+
+        public void UndoEdit()
+        {
+            if(!CanAdjustView)return;
+            StopMotion();
+            if(edits.Count==0||edits[^1].stage<step)
+            {
+                if(step<=oldestStage)return;
+                if(tool!=Tool.Fold)ReturnTool();
+                UndoStep();
+                return;
+            }
+            edits[^1].restore();
+            edits.RemoveAt(edits.Count-1);
+            ink.Apply();
+            Sound(Fx.Clear);
         }
 
         void NewInk()
         {
+            edits.Clear();oldestStage=0;
             ink?.Dispose();
             if(faceFront) Destroy(faceFront);
             if(faceBack) Destroy(faceBack);
             ink=new PaperInk();
+            if(sequence is TurtleSequence)ink.PrintTurtle();
             faceFront=Material("Mint paper",ink.Texture(true),Color.white);
             faceBack=Material("Lime paper",ink.Texture(false),Color.white);
         }
@@ -87,10 +124,16 @@ namespace Origami.Runtime.FirstPlayable
             return m;
         }
 
-        public void StartFrog()
+        public void StartFrog() => BeginTemplate(WorkshopTemplates.Frog);
+
+        void BeginTemplate(WorkshopTemplate item)
         {
-            if(started)return;
+            if(started||!inventory.Owns(item))return;
+            active=item;
+            if(sequence is TurtleSequence)NewInk();
+            menu=Menu.None;
             started=true;
+            sheet.gameObject.SetActive(true);
             tool=Tool.Fold;
             confirmRestart=false;
             RestoreStep(0);
@@ -99,17 +142,20 @@ namespace Origami.Runtime.FirstPlayable
 
         void Restart()
         {
+            SetHeldProp(null);
             tool=Tool.Fold; confirmRestart=paletteOpen=false;
             ClearControls();
             finishCameraTime=1f;
             deskCamera.transform.SetPositionAndRotation(seatedCamera,seatedRotation);
-            NewInk(); RestoreStep(0);
+            NewInk(); stickerPlaced=false; RestoreStep(0);
+            Sound(Fx.Page);
         }
 
         public WorkshopToolProp HoverAtScreen(Vector2 screen,bool leftDown=false)
         {
-            var gui=ToGui(screen);hoverScreen=gui;
-            if(started&&!snapping&&!dragging&&!drawing&&!orbiting&&!leftDown&&!InHud(gui)&&TryPickTool(screen,out var prop))
+            var gui=ToGui(screen);cursor=gui;
+            UpdateFoldHover();
+            if(started&&!stickerDrag&&!snapping&&!dragging&&!drawing&&!orbiting&&!leftDown&&!InHud(gui)&&TryPickTool(screen,out var prop))
                 Hover(prop);
             else Hover(null);
             return hovered;
@@ -120,15 +166,28 @@ namespace Origami.Runtime.FirstPlayable
             if(hovered==prop)return;
             if(hovered)hovered.SetHover(false);
             hovered=prop;
-            if(hovered)hovered.SetHover(true);
+            if(hovered){hovered.SetHover(true);NoteHover(hovered.Tool);}
         }
 
-        void LateUpdate() { ink?.Apply(); }
+        void LateUpdate() { ink?.Apply(); UpdateDesk(); }
 
-        void PickTool(Tool next)
+        void SetHeldProp(WorkshopToolProp prop)
         {
-            if(dragging||snapping||orbiting||confirmRestart) return;
-            drawing=false; lastPanel=null;paintingSample=false; wrongWay=false; tool=next; Sound(tick);
+            if(heldProp && heldProp.Visual)heldProp.Visual.gameObject.SetActive(true);
+            heldProp=prop;
+            if(heldProp && heldProp.Visual)heldProp.Visual.gameObject.SetActive(false);
+        }
+
+        void PickTool(Tool next, WorkshopToolProp prop=null)
+        {
+            if(stickerDrag||dragging||snapping||orbiting||confirmRestart) return;
+            if(!prop && next!=Tool.Fold)
+                foreach(var candidate in implements)
+                    if(candidate.Tool==next){prop=candidate;break;}
+            if(next!=Tool.Fold&&Finished&&NeedsTool)requestedZoom=1;
+            if(tool!=next)sizeChosen=colorChosen=wheelTouched=false;
+            SetHeldProp(prop);
+            drawing=false; lastPanel=null;paintingSample=false; wrongWay=false; tool=next; Sound(next==Tool.Fold?Fx.Drop:Fx.Pick); menu=Menu.None;
         }
 
         bool Hit(Vector2 screen,out PaperRayPick.Surface hit,out Panel panel)
@@ -179,16 +238,22 @@ namespace Origami.Runtime.FirstPlayable
 
         public bool TakeToolAtScreen(Vector2 screen)
         {
-            if(!started||dragging||snapping||orbiting||confirmRestart||paletteOpen||!TryPickTool(screen,out var prop))return false;
-            PickTool(prop.Tool);
+            if(!started||stickerDrag||drawing||dragging||snapping||orbiting||confirmRestart||paletteOpen||!TryPickTool(screen,out var prop))return false;
+            if(prop==heldProp){ReturnTool();return true;}
+            PickTool(prop.Tool,prop);
             if(prop.Tool==Tool.Marker)markerColor=prop.Ink;
+            Hover(null);
             return true;
         }
 
         public bool StrokeAtScreen(Vector2 screen,Tool selected)
         {
-            if(paletteOpen||orbiting||!Hit(screen,out var hit,out _)) return false;
-            ink.Stroke(hit.Front,hit.UV,hit.UV,selected,markerColor);ink.Apply();return true;
+            if(stickerDrag||dragging||snapping||paletteOpen||orbiting||!Hit(screen,out var hit,out _)) return false;
+            ink.BeginStroke();
+            if (ink.Stroke(hit.Front,hit.UV,hit.UV,selected,selected==Tool.Pencil?graphite:markerColor,widths[(int)selected]))
+                StrokeSound(selected);
+            Remember(ink.EndStroke());
+            ink.Apply();return true;
         }
 
         void Paint(Vector2 screen)
@@ -203,7 +268,10 @@ namespace Origami.Runtime.FirstPlayable
                 {lastPanel=null;continue;}
                 bool continuous=lastPanel&&lastFront==hit.Front&&(lastUV-hit.UV).sqrMagnitude<.004f;
                 if(!continuous||(lastUV-hit.UV).sqrMagnitude>.0000004f)
-                    ink.Stroke(hit.Front,continuous?lastUV:hit.UV,hit.UV,tool,markerColor);
+                {
+                    if(ink.Stroke(hit.Front,continuous?lastUV:hit.UV,hit.UV,tool,PaintColor,widths[(int)tool]))
+                        Drew(tool);
+                }
                 lastUV=hit.UV;lastPanel=panel;lastFront=hit.Front;
             }
             lastPaintScreen=screen;paintingSample=true;
@@ -211,7 +279,7 @@ namespace Origami.Runtime.FirstPlayable
 
         public void OpenMarkerPalette()
         {
-            if(!started||dragging||drawing||snapping||orbiting||confirmRestart||paletteOpen)return;
+            if(!started||stickerDrag||dragging||drawing||snapping||orbiting||confirmRestart||paletteOpen)return;
             PickTool(Tool.Marker);
             draftMarkerColor=markerColor;paletteOpen=true;paletteDrag=-1;Hover(null);
         }
@@ -224,23 +292,34 @@ namespace Origami.Runtime.FirstPlayable
         public void ApplyMarkerPalette()
         {
             if(!paletteOpen)return;
-            markerColor=draftMarkerColor;CancelMarkerPalette();
+            if(wheelTouched&&sizeChosen)colorChosen=true;
+            if(tool==Tool.Pencil)graphite=draftMarkerColor;else markerColor=draftMarkerColor;
+            CancelMarkerPalette();
+            Sound(Fx.Tap);
         }
 
         public void CancelMarkerPalette()
         {
-            paletteOpen=false;paletteDrag=-1;
+            wheelTouched=false;paletteOpen=false;paletteDrag=-1;
         }
 
         public void SetFinishedFace(bool eyes,bool mouth)
         {
-            if(Finished&&!dragging&&!drawing&&!orbiting&&!paletteOpen)ink.SetFace(eyes,mouth);
+            if(!Finished||sequence is TurtleSequence||dragging||drawing||orbiting||paletteOpen)return;
+            bool oldEyes=ink.EyesEnabled,oldMouth=ink.MouthEnabled;
+            if(oldEyes==eyes&&oldMouth==mouth)return;
+            Remember(()=>ink.SetFace(oldEyes,oldMouth));
+            ink.SetFace(eyes,mouth);
+            Sound(Fx.Tap);
         }
 
         void OnDestroy()
         {
-            ReleaseSounds();
+            SetHeldProp(null);
+            ReleaseDesk();
             ink?.Dispose();
+            if(portraitTexture)Destroy(portraitTexture);
+            foreach(var photo in prints)if(photo)Destroy(photo);
             guideRaster.Release();
             if(faceFront) Destroy(faceFront);
             if(faceBack) Destroy(faceBack);

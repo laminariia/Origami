@@ -62,8 +62,9 @@ namespace Origami.Tests.FirstPlayable
             Assert.IsFalse(app.StrokeAtScreen(input,PaperInk.Tool.Marker));
             app.HandlePointerFrame(input,true,true);
             app.HandlePointerFrame(input,false,false);
-            Assert.IsTrue(app.IsPaletteOpen);
-            app.CancelMarkerPalette();
+            Assert.IsFalse(app.IsPaletteOpen,"Outside click dismisses the tool and discards the draft.");
+            Assert.AreEqual(PaperInk.Tool.Fold,app.SelectedTool);
+            Assert.IsFalse(atlas.HasInk,"Dismissal must not paint through the palette.");
             Assert.That(app.SelectedMarkerColor,Is.Not.EqualTo(RGB(255,255,255)));
 
             // Competing left/right input must never begin both gestures.

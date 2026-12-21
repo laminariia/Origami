@@ -11,13 +11,22 @@ namespace Origami.Runtime
         float startX;
         float startProgress;
         bool dragging;
+        PaperSound sounds;
 
         public Transform Hinge => hinge;
 
+        void Awake() => sounds = gameObject.AddComponent<PaperSound>();
+
+        void PlayFold()
+        {
+            if (sounds) sounds.Play(fold.Progress == 0f ? Cue.Unfold : Cue.Fold);
+        }
+
         public void Toggle()
         {
-            if (!dragging)
-                fold.Drag(fold.Progress == 0f ? 1f : 0f);
+            if (dragging) return;
+            fold.Drag(fold.Progress == 0f ? 1f : 0f);
+            PlayFold();
         }
 
         void Update()
@@ -37,6 +46,7 @@ namespace Origami.Runtime
                 if (!mouse.leftButton.isPressed)
                 {
                     fold.Release();
+                    if (fold.Progress != startProgress) PlayFold();
                     dragging = false;
                 }
             }

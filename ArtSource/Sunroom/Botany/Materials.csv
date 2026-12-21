@@ -1,0 +1,15 @@
+name,hex,gloss,metallic,texture,alpha,normal
+BtGlaze,FFFFFF,0.42,0,Willow.png,1,
+BtCream,F0DEB9,0.39,0,,1,
+BtBurntSienna,C17352,0.21,0,,1,
+BtSoil,FFFFFF,0.07,0,Potting.png,1,
+BtPerlite,CCAB83,0.12,0,,1,
+BtStem,659342,0.28,0,,1,
+BtPetiole,8CB356,0.32,0,,1,
+BtLeaf,FFFFFF,0.42,0,PeperomiaLeaf.png,1,PeperomiaNormal.png
+BtReverse,B0C369,0.26,0,,1,
+BtMulberry,E37275,0.10,0,,1,
+BtSeafoam,73BDA7,0.09,0,,1,
+BtSun,FFCA55,0.12,0,,1,
+BtIvory,FFF1CE,0.09,0,,1,
+BtSky,77ADD0,0.11,0,,1,

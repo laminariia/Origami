@@ -1,3 +1,4 @@
+using Fx = Origami.Runtime.Cue;
 using System.Collections.Generic;
 using UnityEngine;
 using Tool = Origami.Runtime.FirstPlayable.PaperInk.Tool;
@@ -35,6 +36,8 @@ namespace Origami.Runtime.FirstPlayable
         Rect GuideBounds(int width, int height)
         {
             var r = GuideSafeArea;
+            if(width==Screen.width&&height==Screen.height)
+                return new Rect(Origin+r.position*Scale,r.size*Scale);
             float x = width / W, y = height / H;
             return Rect.MinMaxRect(Mathf.Max(21f, r.xMin * x), Mathf.Max(21f, r.yMin * y),
                 Mathf.Min(width - 21f, r.xMax * x), Mathf.Min(height - 21f, r.yMax * y));
@@ -79,7 +82,7 @@ namespace Origami.Runtime.FirstPlayable
         public bool TryGetFoldGuide(int width, int height, out FoldGuideFrame frame)
         {
             frame = default;
-            if (!started || Finished || tool != Tool.Fold || paletteOpen || confirmRestart || helpOpen || PresentationBusy ||
+            if (journal || stickerDrag || menu!=Menu.None || !started || Finished || tool != Tool.Fold || paletteOpen || confirmRestart || helpOpen || PresentationBusy ||
                 IsViewMoving || !deskCamera || !sheet || width < 64 || height < 64) return false;
 
             var size = new Vector2Int(width, height);
@@ -152,6 +155,7 @@ namespace Origami.Runtime.FirstPlayable
             dropAnchorNormalized = Vector2.Scale(to, scale);
             pressNormalized = Vector2.Scale(raw, scale);
             dragging = gesturePinned = true;
+            BeginHint(to-from);
             wrongWay = false;
             return true;
         }
@@ -159,14 +163,15 @@ namespace Origami.Runtime.FirstPlayable
         void DragFold(Vector2 screen, bool release)
         {
             var size = new Vector2(Screen.width, Screen.height);
-            var from = Vector2.Scale(pressNormalized, size);
-            var target = Vector2.Scale(dropAnchorNormalized, size);
+            // Subtract in the same space so a stationary press cannot start a tiny fold.
+            var point = Vector2.Scale(RawPointer(screen, Screen.height), new Vector2(1f / size.x, 1f / size.y));
+            var delta = Vector2.Scale(point - pressNormalized, size);
+            var target = Vector2.Scale(dropAnchorNormalized - pressNormalized, size);
             var travel = Vector2.Scale(dropAnchorNormalized - grabAnchorNormalized, size);
-            var point = RawPointer(screen, Screen.height);
             var dir = travel.normalized;
-            float distance = Vector2.Dot(target - from, dir);
-            wrongWay = Vector2.Dot(point - from, dir) < -10f;
-            float next = ProjectDrag(from, point, dir, distance);
+            float distance = Vector2.Dot(target, dir);
+            wrongWay = Vector2.Dot(delta, dir) < -10f;
+            float next = ProjectDrag(Vector2.zero, delta, dir, distance);
             if (!Mathf.Approximately(progress, next))
             {
                 progress = next;
@@ -187,6 +192,7 @@ namespace Origami.Runtime.FirstPlayable
             dragging = false;
             snapping = true;
             completing = advance;
+            if (!advance && progress > 0) Sound(Fx.Unfold);
             snapFrom = progress;
             snapTime = 0f;
             snapDuration = Mathf.Lerp(.16f, .26f, advance ? 1f - progress : progress);

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="580" viewBox="0 0 640 580">
+  <title>Наш летний дом</title>
+  <rect width="640" height="580" fill="#fff5da"/>
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g stroke="#98cdda" stroke-width="16"><path d="M66 107Q237 44 456 77L105 94L304 127L45 141L145 162"/>
+      <path d="M444 201L581 183L497 168M71 196L132 173"/></g>
+    <circle cx="502" cy="104" r="52" stroke="#ef9a30" stroke-width="8" fill="#ffcf55"/>
+    <path d="M491 83L478 128L516 90L497 136L538 95L526 130M420 68L392 53M455 40L441 23M535 37L542 24M562 67L602 45M572 111L613 111M550 155L569 177M484 176L480 202M441 146L417 174M429 105L387 116" stroke="#f4b52d" stroke-width="12"/>
+    <path d="M32 459Q205 403 606 461L67 493Q204 445 601 508L140 524L547 538" stroke="#9eb35f" stroke-width="24"/>
+    <path d="M58 451L50 428L80 451L91 425M454 454L479 430L481 448L512 425M94 502L132 482L132 501M544 508L550 477L564 501L592 492" stroke="#438765" stroke-width="10"/>
+    <g stroke="#855839" stroke-width="10">
+      <path d="M519 432L520 263L537 265L550 444Z" fill="#b87847"/>
+      <path d="M450 269C403 264 429 197 476 215C443 121 555 129 554 193C646 177 624 287 581 288C604 349 556 385 532 321C473 379 396 339 450 269Z" stroke="#55864c" fill="#9ebd66"/>
+      <path d="M475 248L510 183L464 295L546 197L494 328L568 209L548 316L586 251" stroke="#71a353" stroke-width="18"/>
+      <path d="M130 280L402 269L406 437L131 457Z" fill="#ffcb78"/>
+      <path d="M146 306L152 317M168 322L157 437L209 318L174 430L230 323L203 445L256 317L234 422L289 295L268 427L343 293L296 427L376 292L353 422L387 333" stroke="#edac53" stroke-width="14"/>
+      <path d="M336 199L334 105L380 101L384 240Z" fill="#a55948"/>
+      <path d="M82 287L253 120L437 278L92 297Z" fill="#e46544" stroke="#ab4934"/>
+      <path d="M139 263L250 152L190 266L289 177L239 265L311 197L291 265L337 225L327 260L363 250" stroke="#f0885c" stroke-width="16"/>
+      <path d="M307 441L308 325L366 320L373 440Z" fill="#81b3a5"/>
+      <path d="M165 327L247 320L252 389L162 393ZM205 327L206 390M161 352L243 351" fill="#94d5e0"/>
+      <circle cx="350" cy="390" r="4"/>
+    </g>
+    <path stroke="#de5247" stroke-width="12" d="M230 68C187 5 152 77 236 103C302 41 245 23 230 68Z" fill="#f58978"/>
+    <path d="M63 427L63 355M35 405L61 420L93 392M470 499L462 455M435 482L464 493L490 461" stroke="#508265" stroke-width="9"/>
+    <path d="M63 363L43 338L37 365L64 364L88 341L65 338L67 376M462 461L432 442L454 437L470 457L482 438L490 455L454 454" stroke="#d35457" stroke-width="15"/>
+    <path d="M178 140L202 124M273 128L298 151M148 444L271 435M108 288L384 277M419 269L256 130" stroke="#a26446" stroke-width="3"/>
+  </g>
+</svg>
