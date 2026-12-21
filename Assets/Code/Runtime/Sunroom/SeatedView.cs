@@ -17,6 +17,8 @@ namespace Origami.Runtime.Sunroom
         Vector3 home;
         Vector2 offset;
 
+        public Vector2 LookOffset => offset;
+
         void Awake()
         {
             eyes = GetComponent<Camera>();

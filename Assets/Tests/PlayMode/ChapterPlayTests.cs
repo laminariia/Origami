@@ -1290,6 +1290,71 @@ namespace Origami.PlayTests
         }
 
         [UnityTest]
+        public IEnumerator TitleUsesTheWideSeatAndGameplayUsesTheCloseSeatWithHands()
+        {
+            var hands = UnityEngine.Object.FindFirstObjectByType<HandsAtTable>(FindObjectsInactive.Include);
+            Assert.NotNull(hands);
+            var lens=game.lens;
+            var titleEye=lens.transform.position;
+            var restingPawn=hands.pawn.position;
+            var restingKnight=hands.knight.position;
+            Assert.IsFalse(hands.gameObject.activeInHierarchy);
+            Assert.Less(lens.WorldToViewportPoint(new Vector3(-1.60f,.74f,.51f)).x,0);
+            Assert.Greater(lens.WorldToViewportPoint(new Vector3(1.60f,.74f,.51f)).x,1);
+            var campaign = new Journey(412){tabletop=true};
+            Assert.IsTrue(campaign.party[0].TryName("Квакша"));
+            Set("run",campaign);
+            Click("Load");
+            yield return new WaitForSecondsRealtime(.9f);
+            Assert.Less(lens.transform.position.y,titleEye.y-.08f);
+            Assert.Greater(lens.transform.position.z,titleEye.z+.07f);
+            Assert.IsTrue(hands.isActiveAndEnabled);
+            var tray=Get<TrayRoll>("tray");
+            foreach(var p in tray.spaces)
+            {
+                var cell=lens.WorldToViewportPoint(p.position);
+                Assert.That(cell.x,Is.InRange(.01f,.99f),p.name);
+                Assert.That(cell.y,Is.InRange(.16f,.89f),p.name);
+            }
+            Assert.That(lens.WorldToViewportPoint(tray.die.position).x,Is.InRange(.6f,.99f));
+            // Animated bounds include the sleeves behind the eye. Test the actual visible skin.
+            var pose=new Mesh();
+            try
+            {
+                foreach (var hand in hands.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    hand.BakeMesh(pose);
+                    int visible=0;
+                    foreach(var vertex in pose.vertices)
+                    {
+                        var p=lens.WorldToViewportPoint(hand.transform.TransformPoint(vertex));
+                        if(p.z>lens.nearClipPlane && p.x>0 && p.x<1 && p.y>.16f && p.y<.6f) visible++;
+                    }
+                    Assert.Greater(visible,30,hand.name);
+                }
+            }
+            finally { UnityEngine.Object.Destroy(pose); }
+            hands.Sample(2f);
+            Assert.Greater(hands.pawn.position.y,restingPawn.y+.001f);
+            Click("Title");
+            yield return null;
+            Assert.AreEqual(titleEye,lens.transform.position);
+            Assert.IsFalse(hands.gameObject.activeInHierarchy);
+            Assert.Less(Vector3.Distance(restingPawn,hands.pawn.position),.0001f);
+            Assert.Less(Vector3.Distance(restingKnight,hands.knight.position),.0001f);
+
+            // Returning before the wrists have reached the table must not drag either piece.
+            Click("Load");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(hands.isActiveAndEnabled);
+            Click("Title");
+            yield return null;
+            Assert.Less(Vector3.Distance(restingPawn,hands.pawn.position),.0001f);
+            Assert.Less(Vector3.Distance(restingKnight,hands.knight.position),.0001f);
+        }
+
+        [UnityTest]
         public IEnumerator LakeShopLoadsAloneAndReturnsToTheSameSpaceAfterBuying()
         {
             var j=new Journey(7){tabletop=true,stage=2,space=8,page=Page.Market,coins=3};
