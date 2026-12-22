@@ -616,12 +616,6 @@ namespace Origami.Runtime.Dice
                 yield return Glide(point,2);
                 yield return FilmWait(10);
             }
-            if(kind==Kind.Frog)
-            {
-                yield return DeskButton(80,40);
-                yield return Shot("lake-templates");
-                yield return DeskButton(100,230);
-            }
             if (!workshop.Ready || workshop.StepIndex!=0) throw new InvalidOperationException("Unfolded "+tag);
             int steps=scheme.Folds.Count;
             bool repeated=false;
@@ -721,8 +715,8 @@ namespace Origami.Runtime.Dice
             yield return ClickAt(Cmd.Desk);
             yield return new WaitUntil(()=>!loading);
             yield return FilmWait(35);
-            if(!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Welcome)
-                throw new InvalidOperationException("Workshop welcome");
+            if(!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Fold)
+                throw new InvalidOperationException("First frog fold");
             yield return Shot("lake-workshop");
             const string hero="Квакша";
             yield return FoldAndName(hero);

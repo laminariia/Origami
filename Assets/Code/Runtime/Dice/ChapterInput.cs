@@ -12,7 +12,7 @@ namespace Origami.Runtime.Dice
         enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Music, Discard, Manual, Yes,
             Settings, WindowMode, Resolution, ApplyDisplay, Throw, Land, Look, Inbox, OpenPlan, Photo, Collection, Plan, Turtle, Scheme, BuySticker, ReturnBoard,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
-            Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
+            Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips, Gentle }
         readonly struct Spot
         {
             public readonly Rect rect;
@@ -25,6 +25,8 @@ namespace Origami.Runtime.Dice
         Spot Hit(Vector2 at)
         {
             for (int i=spots.Count-1;i>=0;i--) if (spots[i].rect.Contains(at)) return spots[i];
+            if (inviting && !settings && !loading && !workshop && new Rect(0,300,1440,600).Contains(at))
+                return new Spot(default,Cmd.Desk);
             return default;
         }
         void Add(Rect rect,Cmd action,int id=0,Piece piece=null) => spots.Add(new Spot(rect,action,id,piece));
@@ -34,6 +36,12 @@ namespace Origami.Runtime.Dice
         Vector2 grabOffset;
         void Pointer(Vector2 at,bool down,bool up,bool cancel)
         {
+            if (introActive)
+            {
+                if (cancel || down && SkipRect.Contains(at)) skipIntro=true;
+                else if (down && introTime<4.2f && MotionRect.Contains(at)) SetGentle(!gentle);
+                return;
+            }
             pointer=at;
             if (cancel) { Back(); return; }
             if(photoCamera)PhotoPointer(at,down,up);
@@ -181,6 +189,7 @@ namespace Origami.Runtime.Dice
         void Back()
         {
             pressed=default;
+            if (introActive) { EndIntro(true); return; }
             if (workshop || TableMoving) return;
             padSpot=-1;
             if(photoCamera) EndPhoto();
@@ -217,10 +226,10 @@ namespace Origami.Runtime.Dice
             switch (hit.cmd)
             {
                 case Cmd.New:
-                    if (run!=null) confirm=true;
-                    else inviting=true;
+                    if (HasChapterFiles) confirm=true;
+                    else InviteToDesk();
                     break;
-                case Cmd.Yes: confirm=false; inviting=true; break;
+                case Cmd.Yes: confirm=false; BeginIntro(); break;
                 case Cmd.Plan: if (run.HasTurtlePlan) planOpen=!planOpen; break;
                 case Cmd.ReturnBoard:
                     var reward=run.RewardPlan;
@@ -238,7 +247,7 @@ namespace Origami.Runtime.Dice
                     {
                         wardrobe=false;
                         chosen=null;
-                        StartCoroutine(VisitDesk());
+                        StartCoroutine(VisitDesk(inviting ? WorkshopTemplates.Frog : null));
                     }
                     break;
                 case Cmd.Turtle:
@@ -323,6 +332,7 @@ namespace Origami.Runtime.Dice
                 case Cmd.Discard: settings=discardSettings=false; break;
                 case Cmd.Quiet: draftQuiet=!draftQuiet; break;
                 case Cmd.Music: draftMusicOff=!draftMusicOff; break;
+                case Cmd.Gentle: draftGentle=!draftGentle; break;
                 case Cmd.Enter:
                     if (run.Enter()) { manualZoom=-1; StartView(); ReportPaper(); changed=true; }
                     else Say(run.Blocked());

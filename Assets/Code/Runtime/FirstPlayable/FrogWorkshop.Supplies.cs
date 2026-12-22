@@ -105,7 +105,7 @@ namespace Origami.Runtime.FirstPlayable
                         if(i==1)Line(sample.position+new Vector2(0,n*6),sample.position+new Vector2(38,n*6),1,BlueInk);
                         else if(i==2)Line(sample.position+new Vector2(n*6,0),sample.position+new Vector2(n*6,36),2,Berry);
                 }
-                string title=stickers?i==0?"Стикер Origami":PaperRules.Name(type):PaperRules.Name((PaperStock)i);
+                string title=stickers?i==0?"Стикер «Дуэт»":PaperRules.Name(type):PaperRules.Name((PaperStock)i);
                 string info=stickers?i==0?"Украшение · 0 мест":
                     (i==3?"Редкая":"Обычная")+" · "+PaperRules.Cost(type)+" / 3":
                     i==2?"+2 щита в начале боя":"Без боевого бонуса";

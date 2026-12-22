@@ -354,7 +354,7 @@ namespace Origami.Runtime.FirstPlayable
             }
             else if(stickerDrag)
             {
-                if(draggedSticker==0)Foil(new Rect(cursor.x-78,cursor.y-25,156,50));
+                if(draggedSticker==0)Foil(new Rect(cursor.x-60,cursor.y-30,120,60));
                 else Badge(cursor,draggedSticker);
             }
             else if(tool!=Tool.Fold&&started&&!InHud(cursor))
@@ -378,7 +378,7 @@ namespace Origami.Runtime.FirstPlayable
 
         void Foil(Rect r)
         {
-            GUI.DrawTexture(r,foil,ScaleMode.ScaleToFit);
+            GUI.DrawTexture(new Rect(r.x,r.center.y-r.width/2,r.width,r.width),foil);
             var t=Time.unscaledTime*3;
             Star(r.center+new Vector2(r.width*.38f,-r.height*.31f),5+3*Mathf.Sin(t),Color.white);
         }
@@ -482,21 +482,10 @@ namespace Origami.Runtime.FirstPlayable
                     continue;
                 }
 
-                var shadow=new Color32(177,178,205,255);
-                var p=tile.center-Vector2.up*13;
-                int i=index-1;
-                if(i==0){Dot(p,43,shadow);Dot(p+new Vector2(18,-13),36,Soft);}
-                if(i==1){
-                    for(int j=0;j<6;j++)Dot(p+new Vector2(Mathf.Sin(j*1.047f),Mathf.Cos(j*1.047f))*25,20,shadow);
-                    Dot(p,17,shadow);
-                }
-                if(i==2){
-                    for(int sign=-1;sign<=1;sign+=2){
-                        Dot(p+new Vector2(sign*24,-15),24,shadow);
-                        Dot(p+new Vector2(sign*19,20),19,shadow);
-                    }
-                    Line(p-Vector2.up*26,p+Vector2.up*29,13,shadow);
-                }
+                var tint=GUI.color;
+                GUI.color=Comic.Alpha(tint,.45f);
+                Comic.StickerBadge(tile.center-Vector2.up*13,BadgeType(index),47);
+                GUI.color=tint;
                 Write(new Rect(tile.x,tile.yMax-35,tile.width,28),"Закрыто",15,Gray,fontStrong,true);
                 var body=new Rect(tile.xMax-34,tile.yMax-30,18,14);
                 Round(new Rect(body.x+2,body.y-9,14,17),Gray,7);

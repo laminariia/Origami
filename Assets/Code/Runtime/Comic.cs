@@ -16,7 +16,7 @@ namespace Origami.Runtime
             Kind.Frog=>Lime, Kind.Turtle=>Mint, Kind.Crane=>Grape, Kind.Lion=>Sun, _=>Coral
         };
         internal enum Mark { Cut, Banner, Badge, Arrow, Burst, Speed, Spark, Tail, Bolt, Slash, Heart, Halftone, Slot, Sheet, Socket, Warning,
-            Plane, Wing, Crane, Disk, Loop, Smoke, Blast, Fold }
+            Plane, Wing, Crane, Disk, Smoke, Blast, Fold }
         const int Pitch=384, Border=4, Rows=6;
         static Texture2D atlas;
 
@@ -102,7 +102,6 @@ namespace Origami.Runtime
                     float dx=(x+.5f)*2/span-1,dy=(y+.5f)*2/span-1;
                     float dist=dx*dx+dy*dy;
                     if(dist<=1)data[Start(Mark.Disk,y)+x].a=255;
-                    if(dist<=1&&dist>=.50f)data[Start(Mark.Loop,y)+x].a=255;
                     float u=(x+y)/(float)span*10,v=(y-x)/(float)span*10;
                     float a=u-Mathf.Round(u),b=v-Mathf.Round(v);
                     float radius=Mathf.Sqrt(a*a+b*b);
@@ -205,36 +204,18 @@ namespace Origami.Runtime
             GUI.matrix=old;
         }
 
+        static readonly System.Collections.Generic.Dictionary<Sticker,Texture2D> stickers=new();
+        internal static Texture2D StickerImage(Sticker type)
+        {
+            if(!stickers.TryGetValue(type,out var image)||!image)
+                stickers[type]=image=Resources.Load<Texture2D>("Shine"+type);
+            return image;
+        }
+
         internal static void StickerBadge(Vector2 point,Sticker type,float radius=21)
         {
-            Color dye=type==Sticker.Carbon?new Color32(30,75,93,255):
-                type==Sticker.Thread?new Color32(172,36,64,255):new Color32(204,104,19,255);
-            var old=GUI.matrix;
-            Turn(point,0,radius/21f);
-            GUI.matrix*=Matrix4x4.Translate(point);
-            Disk(21,Ink);
-            Disk(19,Snow);
-            Disk(16,dye);
-            if(type==Sticker.Carbon)
-            {
-                Turn(Vector2.zero,45);
-                Paint(new Rect(-5,-11,10,10),Mark.Sheet,Snow);
-                Paint(new Rect(-5,1,10,10),Mark.Sheet,Snow);
-            }
-            else if(type==Sticker.Thread)
-            {
-                Paint(new Rect(-13,-6,14,12),Mark.Loop,Snow);
-                Paint(new Rect(-1,-6,14,12),Mark.Loop,Snow);
-            }
-            else
-            {
-                Disk(12,Snow);
-                Disk(10,dye);
-                Paint(new Rect(-1.5f,-8,3,16),Mark.Sheet,Snow);
-                Paint(new Rect(-8,-1.5f,16,3),Mark.Sheet,Snow);
-                Disk(4,Snow);
-            }
-            GUI.matrix=old;
+            var rect=new Rect(point.x-radius,point.y-radius,2*radius,2*radius);
+            GUI.DrawTexture(rect,StickerImage(type),ScaleMode.ScaleToFit);
         }
 
         internal static void Cutout(Rect r,Texture2D image)

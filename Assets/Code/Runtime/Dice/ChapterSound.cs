@@ -16,7 +16,7 @@ namespace Origami.Runtime.Dice
             music.loop=true;
             music.volume=.42f;
             music.mute=PlayerPrefs.GetInt(MusicOffKey,0)!=0;
-            music.Play();
+            music.playOnAwake=false;
         }
 
         void SetQuiet(bool value)

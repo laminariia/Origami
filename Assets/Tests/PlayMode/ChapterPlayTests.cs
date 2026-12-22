@@ -544,11 +544,19 @@ namespace Origami.PlayTests
         [UnitySetUp]
         public IEnumerator LoadScene()
         {
-            yield return SceneManager.LoadSceneAsync("PaperChapter");
+            path=Path.Combine(Application.temporaryCachePath,"trial-"+Guid.NewGuid().ToString("N")+".json");
+            Directory.CreateDirectory(path+".journal");
+            File.WriteAllText(path+".journal/on-one-map.seen","");
+            var profile=Type.GetField("profileDirectory",BindingFlags.Static|BindingFlags.NonPublic);
+            profile.SetValue(null,path+".journal");
+            try { yield return SceneManager.LoadSceneAsync("PaperChapter"); }
+            finally { profile.SetValue(null,null); }
             game=UnityEngine.Object.FindFirstObjectByType<ChapterGame>();
             Assert.NotNull(game);
             if (Get<bool>("loading")) yield return WaitForTransition();
-            path=Path.Combine(Application.temporaryCachePath,"trial-"+Guid.NewGuid().ToString("N")+".json");
+            Assert.False(Get<bool>("introActive"));
+            Assert.True(Get<bool>("inviting"));
+            Call("Back");
             Set("file",new ChapterSave(path));
             Set("portraitPath",path+".rgba");
             Set("firstJournal",path+".journal");
@@ -1306,6 +1314,118 @@ namespace Origami.PlayTests
             else Assert.True(saved.battle.Lost);
         }
 
+        [Test]
+        public void UnreadableCampaignNeverLooksLikeAFirstLaunch()
+        {
+            File.Delete(Get<string>("introMarker"));
+            File.WriteAllText(path,"{");
+            Set("run",Get<ChapterSave>("file").Load());
+            Call("ShowOpening");
+            Assert.False(Get<bool>("introActive"));
+            Assert.False(Get<bool>("inviting"));
+            StringAssert.Contains("Файл оставлен",Get<string>("notice"));
+            Click("New");
+            Assert.True(Get<bool>("confirm"));
+            Assert.AreEqual("{",File.ReadAllText(path));
+        }
+
+        [UnityTest]
+        public IEnumerator FirstVisitEscapeHandsOverToTheRealTableOnce()
+        {
+            var marker=Get<string>("introMarker");
+            File.Delete(marker);
+            Call("ShowOpening");
+            Assert.True(Get<bool>("introActive"));
+            Assert.False(Get<bool>("inviting"));
+            var settings=InputSystem.settings;
+            var oldFocus=settings.editorInputBehaviorInPlayMode;
+            var oldBackground=settings.backgroundBehavior;
+            Keyboard keys=null;
+            try
+            {
+                settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                keys=InputSystem.AddDevice<Keyboard>();
+                InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Escape));
+                yield return null;
+                InputSystem.QueueStateEvent(keys,new KeyboardState());
+                yield return null;
+                Assert.False(Get<bool>("introActive"));
+                Assert.True(Get<bool>("inviting"));
+                Assert.False(Get<bool>("loading"));
+                Assert.True(File.Exists(marker));
+                Assert.That(Vector3.Distance(game.lens.transform.position,new Vector3(.009f,.994f,-.396f)),Is.LessThan(.001f));
+                var paper=Get<GameObject>("introDesk");
+                Assert.IsTrue(paper && paper.activeInHierarchy);
+                var art=paper.GetComponentsInChildren<MeshRenderer>();
+                Assert.AreEqual(2,art.Length);
+                var sheet=art[0].bounds.size.x>art[1].bounds.size.x?art[0]:art[1];
+                var scrap=sheet==art[0]?art[1]:art[0];
+                Assert.That(Vector3.Distance(sheet.bounds.center,new Vector3(-.196f,.747f,-.066f)),Is.LessThan(.006f));
+                Assert.That(scrap.bounds.center.z,Is.InRange(-.24f,-.19f));
+                Call("Back");
+                Call("ShowOpening");
+                Assert.False(Get<bool>("introActive"));
+                Assert.True(Get<bool>("inviting"));
+            }
+            finally
+            {
+                if (keys!=null) InputSystem.RemoveDevice(keys);
+                settings.editorInputBehaviorInPlayMode=oldFocus;
+                settings.backgroundBehavior=oldBackground;
+            }
+        }
+
+        [Test]
+        public void BrokenPlaybackLeavesFirstVisitRetryable()
+        {
+            var marker=Get<string>("introMarker");
+            File.Delete(marker);
+            Call("ShowOpening");
+            Call("EndIntro",false);
+            Assert.False(File.Exists(marker));
+            Assert.True(Get<bool>("inviting"));
+            Call("Back");
+            Call("ShowOpening");
+            Assert.True(Get<bool>("introActive"));
+        }
+
+        [Test]
+        public void ConfirmAndSkipPreservesCampaignAndConsumesThePress()
+        {
+            var marker=Get<string>("introMarker");
+            Assert.AreEqual(Path.Combine(path+".journal","on-one-map.seen"),marker);
+            File.Delete(marker);
+            var saved=new Journey(43){coins=7};
+            var file=Get<ChapterSave>("file");
+            file.Queue(saved);
+            file.Flush();
+            Set("run",saved);
+            Click("New");
+            Assert.True(Get<bool>("confirm"));
+            Assert.False(Get<bool>("introActive"));
+            Click("Close");
+            Assert.AreSame(saved,Get<Journey>("run"));
+            Click("New");
+            Click("Yes");
+            Assert.True(Get<bool>("introActive"));
+            Assert.False(Get<AudioSource>("music").isPlaying);
+            Assert.False(File.Exists(marker));
+            Spot("Desk",0,400);
+            Press(400,true,false);
+            Call("Back");
+            Press(400,false,true);
+            Assert.False(Get<bool>("introActive"));
+            Assert.True(Get<bool>("inviting"));
+            Assert.False(Get<bool>("loading"));
+            Assert.True(File.Exists(marker));
+            Assert.AreEqual(7,file.Load().coins);
+            Call("Back");
+            Click("Load");
+            Assert.AreSame(saved,Get<Journey>("run"));
+            Assert.False(Get<bool>("title"));
+        }
+
         [UnityTest]
         public IEnumerator TitleKeepsThePreviousChapterSeparateFromTheNewCampaign()
         {
@@ -1329,20 +1449,19 @@ namespace Origami.PlayTests
                 Assert.IsNull(Get<Journey>("run"));
                 Assert.AreEqual(Page.Battle,new ChapterSave(previous).Load().page);
                 Click("New");
+                Assert.True(Get<bool>("confirm"));
+                Click("Yes");
+                Call("Back");
                 Assert.IsTrue(Get<bool>("inviting"));
                 Assert.IsNull(Get<Journey>("run"));
-                Click("Desk");
+                Call("Pointer",new Vector2(681,557),true,true,false);
                 yield return WaitForTransition();
                 var desk=Get<FrogWorkshop>("workshop");
-                Assert.IsFalse(desk.Ready);
-                Assert.AreEqual(FrogWorkshop.Lesson.Welcome,desk.Cue);
+                Assert.True(desk.Ready);
+                Assert.Zero(desk.StepIndex);
                 var area=Screen.safeArea;
                 float scale=Mathf.Min(area.width/1050f,area.height/710f);
                 float w=area.width/scale,h=area.height/scale;
-                DeskClick(desk,w-80,40);
-                yield return null;
-                Assert.AreEqual(FrogWorkshop.Lesson.Select,desk.Cue);
-                DeskClick(desk,w-100,230);
                 Assert.AreEqual(FrogWorkshop.Lesson.Fold,desk.Cue);
                 yield return new WaitForSecondsRealtime(.8f);
                 for (int i=0;i<FrogWorkshop.StepCount;i++) desk.CommitCurrentStepImmediately();
@@ -1379,9 +1498,13 @@ namespace Origami.PlayTests
                 Assert.AreEqual("Квакша",first.party[0].Name);
                 Click("New");
                 Click("Yes");
+                Call("Back");
                 Click("Desk");
                 yield return WaitForTransition();
-                DeskClick(Get<FrogWorkshop>("workshop"),121,39);
+                yield return new WaitForSecondsRealtime(.8f);
+                DeskClick(Get<FrogWorkshop>("workshop"),121,95);
+                Assert.False(Get<bool>("loading"));
+                DeskClick(Get<FrogWorkshop>("workshop"),121,95);
                 yield return WaitForTransition();
                 Assert.IsTrue(Get<bool>("inviting"));
                 Click("Title");
@@ -1741,7 +1864,8 @@ namespace Origami.PlayTests
             var desk=UnityEngine.Object.FindFirstObjectByType<FrogWorkshop>();
             var area=Screen.safeArea;
             float scale=Mathf.Min(area.width/1050f,area.height/710f);
-            DeskClick(desk,area.width/scale-100,100);
+            yield return new WaitForSecondsRealtime(.8f);
+            DeskClick(desk,area.width/scale-100,159);
             Assert.True(desk.NotebookOpen);
             var settings=InputSystem.settings;
             var focus=settings.editorInputBehaviorInPlayMode;
@@ -1758,7 +1882,9 @@ namespace Origami.PlayTests
                 yield return null;
                 Assert.False(Get<bool>("loading"));
                 Assert.True(desk && !desk.NotebookOpen);
-                DeskClick(desk,120,40);
+                DeskClick(desk,120,95);
+                Assert.False(Get<bool>("loading"));
+                DeskClick(desk,120,95);
                 yield return WaitForTransition();
                 Assert.True(Get<bool>("title"));
             }

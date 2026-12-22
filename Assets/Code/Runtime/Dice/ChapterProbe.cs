@@ -655,6 +655,51 @@ namespace Origami.Runtime.Dice
             if (focus!=0 || pause) throw new InvalidOperationException("Resume after resize");
         }
 
+        // Exercise the standalone decoder and the actual button without touching a player's campaign.
+        IEnumerator OpeningProbe(string[] args)
+        {
+            quiet=Array.IndexOf(args,"-silentIntro")>=0;
+            AudioListener.volume=0;
+            music.mute=quiet;
+            gentle=Array.IndexOf(args,"-gentleIntro")>=0;
+            Application.targetFrameRate=Array.IndexOf(args,"-intro30")>=0?30:60;
+            introMarker=Path.Combine(ProofPath,Guid.NewGuid().ToString("N")+".seen");
+            int skip=Array.IndexOf(args,"-skipAt");
+            float skipAt=skip<0?float.PositiveInfinity:int.Parse(args[skip+1]);
+            yield return OpenRoom();
+            if (!introActive) throw new InvalidOperationException("Missing first visit");
+            float[] times={1.5f,6.6f,11.3f,14.2f,20.97f,25,27,31.63f,33.52f,34.4f,35.65f,38.17f,38.9f,41.4f,42.84f,44.5f,46.6f,47.23f,47.63f};
+            int shot=0;
+            var end=new WaitForEndOfFrame();
+            float limit=Time.realtimeSinceStartup+80;
+            while (introActive && Time.realtimeSinceStartup<limit)
+            {
+                yield return end;
+                if (!introActive || !introStarted) continue;
+                if (shot<times.Length && introTime>=times[shot])
+                {
+                    Debug.Log($"PROBE intro t={introTime:F3} frame={introPlayer.frame} video={introPlayer.time:F3} dsp={AudioSettings.dspTime-introStart:F3}");
+                    CaptureShot("intro-"+(shot++).ToString("D2"));
+                }
+                if (introTime>=skipAt) Pointer(SkipRect.center,true,false,false);
+            }
+            if (introFailed || !inviting || !introDesk || !introDesk.activeSelf || !File.Exists(introMarker) ||
+                introPlayer || introTracks!=null || !music.isPlaying || (skip<0 && (shot!=times.Length || introTime<IntroEnd)))
+                throw new InvalidOperationException("Opening hand-off failed at "+introTime);
+            Debug.Log($"PROBE opening handed over t={introTime:F3}, silent={quiet}, gentle={gentle}");
+            File.Delete(introMarker);
+            yield return new WaitForSecondsRealtime(.32f);
+            yield return Shot("intro-arrow");
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("intro-invite");
+            if (!Tap(Cmd.Desk)) throw new InvalidOperationException("Missing workshop");
+            yield return new WaitWhile(()=>loading);
+            yield return new WaitForSecondsRealtime(.5f);
+            if (!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Fold || run!=null)
+                throw new InvalidOperationException("First fold");
+            yield return Shot("intro-fold");
+        }
+
         IEnumerator Start()
         {
             if (!Probe) yield break;
@@ -667,6 +712,13 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE hardware "+SystemInfo.graphicsDeviceName+" "+SystemInfo.processorType+" "+Screen.width+"x"+Screen.height);
             yield return new WaitForSecondsRealtime(.6f);
             var args=Environment.GetCommandLineArgs();
+            if (!Film && Array.IndexOf(args,"-introProof")>=0)
+            {
+                yield return OpeningProbe(args);
+                Debug.Log("PROBE completed");
+                Application.Quit();
+                yield break;
+            }
             if(!Film && Array.IndexOf(args,"-lakeRoute")>=0)
             {
                 yield return RouteProbe(true);

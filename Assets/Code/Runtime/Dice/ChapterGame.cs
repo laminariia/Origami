@@ -36,12 +36,16 @@ namespace Origami.Runtime.Dice
         Vector2 Margin => new Vector2((Screen.width - Width * Scale) / 2, (Screen.height - Height * Scale) / 2);
         Vector2 MousePoint(Vector2 p) => (new Vector2(p.x, Screen.height - p.y) - Margin) / Scale;
         bool InFight => !title && run != null && run.page == Page.Battle;
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+        internal static string profileDirectory;
+#endif
         string DirectoryPath
         {
             get
             {
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
                 if (Probe) return ProofPath;
+                if (profileDirectory!=null) return profileDirectory;
 #endif
                 return Application.persistentDataPath;
             }
@@ -64,16 +68,21 @@ namespace Origami.Runtime.Dice
             }
             quiet = PlayerPrefs.GetInt(PaperSound.QuietKey, 0) != 0;
             fast = PlayerPrefs.GetInt("Origami.Dice.Fast", 0) != 0;
+            gentle = PlayerPrefs.GetInt(GentleKey,0)!=0;
             popArt=Resources.Load<Texture2D>("OrigamiPop");
             typeArt=Resources.Load<Texture2D>("OrigamiType");
             buildLabel="v"+Application.version;
+            introMarker=Path.Combine(DirectoryPath,"on-one-map.seen");
             BuildStage();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
-            if (Probe) firstJournal = Path.Combine(ProofPath, "Journal");
+            if (Probe)
+            {
+                firstJournal = Path.Combine(ProofPath, "Journal");
+                music.Play();
+            }
             else
 #endif
-                StartCoroutine(LoadRoom());
-            if (file.Notice != null) Say(file.Notice);
+                StartCoroutine(OpenRoom());
         }
 
         void Say(string message)
@@ -154,7 +163,7 @@ namespace Origami.Runtime.Dice
             workshop = FindFirstObjectByType<FrogWorkshop>();
             if (workshop)
             {
-                workshop.ChapterDestination = title ? "В меню" : Awarded ? "К награде" : "К карте";
+                workshop.ChapterDestination = inviting ? "К карте" : title ? "В меню" : Awarded ? "К награде" : "К карте";
                 workshop.ReturnToChapter = () => StartCoroutine(LeaveDesk());
                 if(!inviting)workshop.HeroPortrait=Artwork;
                 SceneManager.SetActiveScene(workshop.gameObject.scene);
@@ -288,6 +297,11 @@ namespace Origami.Runtime.Dice
             var error = file.TakeError();
             if (error != null) Say(error);
             if (loading || workshop) return;
+            if (introActive)
+            {
+                TickIntro();
+                return;
+            }
             bool resized=lastScreen!=CurrentSize;
             if (resized)
             {
@@ -395,7 +409,8 @@ namespace Origami.Runtime.Dice
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe) printed.Clear();
 #endif
-            if (loading)
+            if (introActive && !loading) DrawIntro();
+            else if (loading)
             {
                 Box(new Rect(-2000,-2000,5440,4900),Paper);
                 Comic.Paint(new Rect(359,323,733,244),Comic.Mark.Speed,Comic.Mint);
@@ -414,7 +429,7 @@ namespace Origami.Runtime.Dice
                 else DrawJourney();
                 if (!settings && (pause || confirm || manual)) DrawOverlay();
             }
-            if (!photoCamera && !mailOpen && !workshop && !string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
+            if (!introActive && !photoCamera && !mailOpen && !workshop && !string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {
                 var r = InFight && !pause && !manual ? new Rect(25,82,700,70) :
                     ChoosingStop ? new Rect(570,Viewport.yMax-116,510,75) : new Rect(340,101,760,31);

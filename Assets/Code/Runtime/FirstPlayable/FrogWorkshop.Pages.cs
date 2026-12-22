@@ -333,7 +333,7 @@ namespace Origami.Runtime.FirstPlayable
             string paper=PaperRules.Name(item.Stock)+(item.Stock==PaperStock.Corrugated?"   +2 щита":"");
             string names=item.Stickers==Journey.Pair?"Копирка + Красная нить":PaperRules.Name(item.Stickers);
             string decor=item.Drawn?"Рисунок":"";
-            if(item.Foil)decor+=(decor.Length>0?" и ":"")+"стикер Origami";
+            if(item.Foil)decor+=(decor.Length>0?" и ":"")+"стикер «Дуэт»";
             if(item.Eyes||item.Mouth)decor+=(decor.Length>0?", ":"")+"лицо";
             var details=new Rect(x-14,y+305,471,103);
             Comic.Panel(details,Cream,2.4f);

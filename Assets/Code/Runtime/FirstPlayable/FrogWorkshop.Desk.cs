@@ -269,7 +269,7 @@ namespace Origami.Runtime.FirstPlayable
             float width=Finished?.148f:.29f;
             material.SetTexture("_Foil",foil);
             material.SetVector("_Axes",new Vector4(right.x,right.y,up.x,up.y));
-            material.SetVector("_Stamp",new Vector4(hit.UV.x,hit.UV.y,width,width*.32f));
+            material.SetVector("_Stamp",new Vector4(hit.UV.x,hit.UV.y,width,width));
             stickerPlaced=true;
             if(Cue==Lesson.Sticker){Cue=Lesson.Marker;ShowLessonTools();}
             Sound(Fx.Sticker);

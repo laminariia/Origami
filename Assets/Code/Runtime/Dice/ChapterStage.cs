@@ -235,6 +235,7 @@ namespace Origami.Runtime.Dice
                 if(AtLake&&run.page==Page.Map)TickBoard();
                 lean=Mathf.MoveTowards(lean,BoardZoom,FrameStep*3.1f);
                 FrameBoard();
+                ShowIntroDesk();
                 return;
             }
             SetStage(true);
@@ -283,6 +284,8 @@ namespace Origami.Runtime.Dice
 
         void OnDestroy()
         {
+            ReleaseIntro();
+            if (introDesk) Destroy(introDesk);
             EndPhoto();
             ClearSheet();
             if (pagePaper) Destroy(pagePaper);

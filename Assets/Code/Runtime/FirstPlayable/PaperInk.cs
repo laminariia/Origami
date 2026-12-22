@@ -270,21 +270,19 @@ namespace Origami.Runtime.FirstPlayable
         static void PaintBadge(Color32[] colors,Vector2 uv,Sticker type)
         {
             int cx=Mathf.RoundToInt(uv.x*(Size-1)),cy=Mathf.RoundToInt(uv.y*(Size-1));
-            var cream=new Color32(255,247,212,255);
-            var border=new Color32(61,42,62,255);
-            var color=type==Sticker.Carbon?new Color32(24,78,143,255):
-                type==Sticker.Thread?new Color32(183,22,44,255):new Color32(204,104,19,255);
-            for(int y=-17;y<=17;y++)for(int x=-17;x<=17;x++)
+            var image=Comic.StickerImage(type);
+            // Use the 32px mip so fine lines stay legible on the sheet.
+            const int size=32;
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
             {
-                if(cx+x<0||cy+y<0||cx+x>=Size||cy+y>=Size)continue;
-                int r=x*x+y*y,ax=Math.Abs(x),ay=Math.Abs(y);
-                if(r>289)continue;
-                bool sign=type switch {
-                    Sticker.Carbon=>Math.Abs(x+3)+Math.Abs(y+3)<=6||Math.Abs(x-3)+Math.Abs(y-3)<=6,
-                    Sticker.Thread=>ax<10&&Math.Abs(ay-(6-Math.Abs(ax-5)))<=1,
-                    _=>r<18||ax+ay<10&&Math.Min(ax,ay)<2||r>=94&&r<=120
-                };
-                colors[(cy+y)*Size+cx+x]=r>=256?border:r>=190||sign?cream:color;
+                int px=cx+x-size/2,py=cy+y-size/2;
+                if(px<0||py<0||px>=Size||py>=Size)continue;
+                Color32 ink=image.GetPixel(x,y,3);
+                if(ink.a==0)continue;
+                int i=py*Size+px;
+                byte alpha=ink.a;
+                ink.a=255;
+                colors[i]=Color32.Lerp(colors[i],ink,alpha/255f);
             }
         }
 

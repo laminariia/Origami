@@ -8,8 +8,8 @@ namespace Origami.Runtime.Dice
     {
         const string DisplayInitialized = "Origami.Display.Initialized";
         readonly List<Vector2Int> sizes = new List<Vector2Int>();
-        bool settings, discardSettings, draftFullscreen, draftQuiet, draftMusicOff;
-        float soundKnob,musicKnob;
+        bool settings, discardSettings, draftFullscreen, draftQuiet, draftMusicOff, draftGentle;
+        float soundKnob,musicKnob,motionKnob;
         bool initialFullscreen;
         Vector2Int initialSize;
         int resolutionIndex;
@@ -46,7 +46,7 @@ namespace Origami.Runtime.Dice
         Vector2Int SelectedSize => sizes[resolutionIndex];
         bool CanChangeResolution => sizes.Count>1;
         bool DisplayChanged => draftFullscreen!=initialFullscreen || SelectedSize!=initialSize;
-        bool SettingsChanged => DisplayChanged || quiet!=draftQuiet || music.mute!=draftMusicOff;
+        bool SettingsChanged => DisplayChanged || quiet!=draftQuiet || music.mute!=draftMusicOff || gentle!=draftGentle;
         string ResolutionLabel => SelectedSize.x+" × "+SelectedSize.y;
 
         void OpenSettings()
@@ -54,6 +54,8 @@ namespace Origami.Runtime.Dice
             settings=true;
             draftQuiet=quiet;
             draftMusicOff=music.mute;
+            draftGentle=gentle;
+            motionKnob=gentle?0:1;
             soundKnob=draftQuiet?0:1;
             musicKnob=draftMusicOff?0:1;
             initialFullscreen=Screen.fullScreen;
@@ -105,6 +107,7 @@ namespace Origami.Runtime.Dice
             if (DisplayChanged)
                 Screen.SetResolution(SelectedSize.x,SelectedSize.y,draftFullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed);
             if (quiet!=draftQuiet) SetQuiet(draftQuiet);
+            if (gentle!=draftGentle) SetGentle(draftGentle);
             if (music.mute!=draftMusicOff)
             {
                 music.mute=draftMusicOff;
@@ -133,12 +136,13 @@ namespace Origami.Runtime.Dice
             void Row(float y,string label)
             {
                 Label(new Rect(351,y,322,72),label,30,Color.white,strong,TextAnchor.MiddleLeft);
-                Box(new Rect(351,y+82,738,2),Fade(Color.white,.22f));
+                if (y<=548) Box(new Rect(351,y+82,738,2),Fade(Color.white,.22f));
             }
             Row(248,"Режим экрана");
             Row(348,"Разрешение");
             Row(448,"Звук");
             Row(548,"Музыка");
+            Row(633,"Рывки камеры");
             for (int i=0;i<2;i++)
             {
                 var rect=new Rect(691+i*202,254,196,60);
@@ -174,6 +178,7 @@ namespace Origami.Runtime.Dice
             }
             Toggle(448,draftQuiet,Cmd.Quiet,ref soundKnob);
             Toggle(548,draftMusicOff,Cmd.Music,ref musicKnob);
+            Toggle(633,draftGentle,Cmd.Gentle,ref motionKnob);
 
             var save=new Rect(537,706,366,80);
             SettingButton(save,"Запечатлеть",Cmd.ApplyDisplay,31,true);
