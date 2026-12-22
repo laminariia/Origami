@@ -5,7 +5,7 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        Texture2D glyphs, grain, foldCorner;
+        Texture2D glyphs, grain;
 
         void MakePlates()
         {
@@ -159,18 +159,6 @@ namespace Origami.Runtime.Dice
             grain.SetPixels32(pulp);
             grain.Apply(true, true);
 
-            // The four-unit overlap covers the rounded ends of the two paper strips.
-            foldCorner = new Texture2D(40,40,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
-            var corner = new Color32[40*40];
-            var crease = Color.Lerp(Red,Ink,.38f);
-            for (int y=0;y<40;y++)
-                for (int x=0;x<40;x++)
-                {
-                    if (x>y+8) continue;
-                    corner[y*40+x] = x>=8 && y<32 ? Paper : x>=4 && y<36 ? crease : Red;
-                }
-            foldCorner.SetPixels32(corner);
-            foldCorner.Apply(false,true);
         }
 
         void Glyph(Rect r, Item id)

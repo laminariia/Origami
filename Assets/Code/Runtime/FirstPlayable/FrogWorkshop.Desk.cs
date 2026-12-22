@@ -48,8 +48,6 @@ namespace Origami.Runtime.FirstPlayable
             PrepareNotes();
             RestoreAward();
             PrepareWindow();
-            bookArt=Resources.Load<Texture2D>("WorkshopJournal");
-            labelsArt=Resources.Load<Texture2D>("WorkshopLabels");
             templatesIcon=Resources.Load<Texture2D>("DeskTemplates");
             decorationsIcon=Resources.Load<Texture2D>("DeskDecorations");
             flipIcon=Resources.Load<Texture2D>("DeskFlip");

@@ -11,6 +11,9 @@ namespace Origami.Runtime.FirstPlayable
     public sealed partial class FrogWorkshop
     {
         Func<Journey,bool> saveChapter;
+        // The chapter owns these textures. Only legacy profiles lack their own saved cutout.
+        internal Func<Kind,Texture2D> HeroPortrait;
+        Texture2D ProfileImage=>SelectedPiece?.LegacyHero==true?HeroPortrait?.Invoke(SelectedPiece.Scheme.Kind):profileCutout;
         string legacyPortrait,waitingName;
         internal bool Joining {get;private set;}
         bool RetryPiece=>firstPiece!=null||waitingName!=null;
@@ -54,7 +57,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 next.ReturnToBoard();
                 next.report=name+(hero.active?" теперь в отряде.":" ждёт в резерве.");
-                if(active.Kind==Kind.Turtle)next.report+=" Письмо с Копиркой и Красной нитью в блокноте.";
+                if(active.Kind==Kind.Turtle)next.report+=" Письмо с Копиркой и Красной нитью в «Моих оригами».";
             }
             var portrait=Photograph();
             var image=Cutout();

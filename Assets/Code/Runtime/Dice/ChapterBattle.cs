@@ -117,7 +117,7 @@ namespace Origami.Runtime.Dice
             var b=Field;
             var card=piece.Card;
             var r=CardRect(piece.slot,card.Size);
-            bool over=r.Contains(pointer) && !enemy;
+            bool over=!enemy && Hovered(r);
             int d=Dragging?pressed.id:die;
             bool ready=card.Cost>0 && piece.spent<card.Uses && piece.heals<2;
             bool matches=ready;
@@ -132,8 +132,6 @@ namespace Origami.Runtime.Dice
                     Mathf.Sin(Mathf.Clamp01(age*4)*Mathf.PI);
                 r=Grow(r,(playedItem==Item.Scissors?-14:-7)*press);
             }
-            if ((!enemy && ((matches && (d>=0 || over)) || pending==piece.slot)) || (enemy && b.enemy))
-                Box(Grow(r,4),Gold,16);
             int first=0,second=0;
             if (enemy && aiMove.HasValue && aiStep==3)
             {
@@ -150,7 +148,18 @@ namespace Origami.Runtime.Dice
                     else second=b.dice[d];
                 }
             }
+            bool highlight=!enemy&&((matches&&(d>=0||over))||pending==piece.slot)||enemy&&b.enemy;
+            var old=GUI.matrix;
+            bool hot=over&&ready&&matches;
+            float hoverAge=hoverFX.Age(CardRect(piece.slot,card.Size),hot);
+            if(hot)Comic.Turn(r.center,-1.2f,1.016f+(Comic.Pop(hoverAge+.055f)-1)*.16f);
+            if(highlight)
+            {
+                Comic.Paint(Grow(r,7),Comic.Mark.Sheet,hot?Comic.Pink:Gold);
+                if(hot)Comic.Paint(Offset(Grow(r,5),-5,-3),Comic.Mark.Sheet,Comic.Mint);
+            }
             CardFace(r,card,piece,first,second,matches);
+            GUI.matrix=old;
         }
 
         bool DeckVisible => StageOpen>=.92f;
@@ -163,8 +172,23 @@ namespace Origami.Runtime.Dice
             float t=Mathf.SmoothStep(0,1,StageOpen);
             GUI.color=Fade(old,t);
             var deck=new Rect(778,91,648,471);
-            Panel(deck,new Color32(35,72,75,242),14);
-            Label(new Rect(811,93,395,59),reading?"Снаряжение · "+wearer.Name:wearer.Name+"  ·  ур. "+wearer.level,27,Cream,display,TextAnchor.MiddleLeft);
+            var accent=Comic.Accent(wearer.kind);
+            float age=reading?1:ViewTime-focusAt;
+            float arrive=1-Mathf.SmoothStep(0,1,(age-.05f)/.34f);
+            Comic.Panel(deck,Ink);
+            var head=new Rect(772,91,431,53);
+            var matrix=GUI.matrix;
+            Comic.Turn(head.center,-1-arrive*2);
+            Comic.Paint(Offset(Grow(head,3),5+arrive*36,3),Comic.Mark.Banner,Comic.Pink);
+            Comic.Paint(Offset(Grow(head,3),-3-arrive*24,-2),Comic.Mark.Banner,Cream);
+            Comic.Plate(head,accent,2,Comic.Mark.Banner);
+            Comic.Paint(new Rect(head.x+5,head.y,163,52),Comic.Mark.Halftone,Fade(Ink,.45f));
+            Comic.Paint(new Rect(head.x-19-arrive*54,head.y-6,119+arrive*54,68),Comic.Mark.Speed,Ink);
+            var badge=new Rect(781-arrive*17,80,85,66);
+            Comic.Turn(badge.center,-5+arrive*8,1+.17f*arrive);
+            Avatar(badge,wearer.kind,true);
+            GUI.matrix=matrix;
+            Label(new Rect(877,90,297,54),reading?"Снаряжение · "+wearer.Name:wearer.Name+"  /  ур. "+wearer.level,25,Ink,display,TextAnchor.MiddleLeft);
             if (reading) Button(new Rect(1221,101,186,42),"Вернуться",Cmd.Return);
             else BattleLink(new Rect(1216,100,191,44),"Общий вид",Cmd.Overview);
             for(int slot=0;slot<4;slot++)
@@ -241,17 +265,22 @@ namespace Origami.Runtime.Dice
 
         void BattleLink(Rect r,string text,Cmd cmd,int id=0)
         {
-            Add(r,cmd,id);
-            if (r.Contains(pointer) && cmd!=Cmd.Overview)
-                Box(Grow(r,-4),pressed.cmd==cmd && pressed.id==id?Pale:Paper,6);
-            Label(r,text,cmd==Cmd.Shift?40:18,cmd==Cmd.Overview?Cream:Ink,strong);
+            if(cmd==Cmd.Shift)
+            {
+                Add(r,cmd,id);
+                bool hit=Hovered(r);
+                Comic.Arrow(Grow(r,hit?-6:-9),id<0?180:0,hit?Comic.Mint:Gold);
+                return;
+            }
+            Button(Grow(r,-5),text,cmd,id,size:18);
         }
 
         void BattleHeader(Battle b)
         {
             bool hero=!b.enemy && focus>=0 && inspecting<0;
             bool arrows=hero && b.Living(b.heroes)>1;
-            Panel(new Rect(22,16,703,57),Cream,9);
+            Panel(new Rect(22,16,703,57),Ink,9);
+            Comic.Paint(new Rect(26,17,295,54),Comic.Mark.Banner,b.enemy?Comic.Coral:hero?Comic.Accent(b.heroes[focus].kind):Comic.Mint);
             if(arrows)
             {
                 BattleLink(new Rect(24,18,44,52),"‹",Cmd.Shift,-1);
@@ -259,8 +288,8 @@ namespace Origami.Runtime.Dice
             }
             string titleText=b.enemy?"Ход соперника":inspecting>=0?"Осмотр":hero?b.heroes[focus].Name:Journey.Places[run.stage];
             Label(new Rect(arrows?70:38,18,arrows?204:275,52),titleText,24,Ink,display);
-            Box(new Rect(324,28,2,34),Fade(Ink,.16f));
-            Label(new Rect(332,18,138,52),"Раунд "+b.round,19,Slate,strong);
+            Comic.Paint(new Rect(324,28,5,34),Comic.Mark.Slash,Gold);
+            Label(new Rect(332,18,138,52),"Раунд "+b.round,19,Cream,strong);
             BattleLink(new Rect(472,18,142,52),"Правила",Cmd.Manual);
             BattleLink(new Rect(615,18,106,52),"Пауза",Cmd.Pause);
             if (b.enemy)
@@ -268,7 +297,7 @@ namespace Origami.Runtime.Dice
             if (b.round>=6)
             {
                 var warning=new Rect(925,17,489,48);
-                Box(warning,Red,6);
+                Comic.Plate(warning,Red,3,Comic.Mark.Banner);
                 Label(warning,b.round==6?"С 7-го раунда бумага рвётся":"В конце раунда всем −"+(b.round-6)+" здоровья",19,Cream,strong);
             }
         }
@@ -279,18 +308,20 @@ namespace Origami.Runtime.Dice
             hoverInfo=null;
             hintMask=0;
             var hint=inspecting>=0?"Осмотр не меняет прицел и выбранные кубики":Hint();
-            Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,112+Margin.y/Scale),new Color32(40,56,56,238));
-            Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,4),Gold);
+            Box(new Rect(-Margin.x/Scale,788,Screen.width/Scale,112+Margin.y/Scale),Fade(Ink,.94f));
+            Comic.Paint(new Rect(-Margin.x/Scale,783,Screen.width/Scale,10),Comic.Mark.Cut,b.enemy?Comic.Coral:Comic.Mint);
+            Comic.Paint(new Rect(0,796,339,104),Comic.Mark.Halftone,Fade(Cream,.18f));
             BattleHeader(b);
             if(paperNotice!=null&&ViewTime<paperUntil)
             {
                 int lines=1;
                 foreach(char ch in paperNotice)if(ch=='\n')lines++;
                 var ribbon=new Rect(744,b.round>=6?66:16,668,22+26*lines);
-                Box(ribbon,Ink,9);
+                Comic.Panel(ribbon,Ink,2);
                 Box(new Rect(ribbon.x+7,ribbon.y+7,4,ribbon.height-14),Gold,2);
                 Label(Grow(ribbon,-6),paperNotice,18,Cream,strong);
             }
+            DrawStrike();
             Units(true);
             Units(false);
             if (b.enemy)
@@ -313,13 +344,15 @@ namespace Origami.Runtime.Dice
             if(instruction!=null)
             {
                 DrawLesson(new Rect(23,83,702,51),instruction);
+                DrawQuip();
                 return;
             }
             bool detailed=hint.Length>65 || hint.Contains("\n");
             var help=new Rect(23,83,702,detailed?94:51);
-            Box(help,Fade(Cream,.94f),8);
+            Comic.Panel(help,Fade(Cream,.97f),2.5f);
             Label(Grow(help,-6),hint,detailed?18:20,Ink,strong);
             DrawHand();
+            DrawQuip();
         }
     }
 }

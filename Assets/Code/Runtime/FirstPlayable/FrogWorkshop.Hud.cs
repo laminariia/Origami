@@ -7,9 +7,9 @@ namespace Origami.Runtime.FirstPlayable
     public sealed partial class FrogWorkshop
     {
         [SerializeField] Font fontDisplay,fontText,fontStrong;
-        static readonly Color Ink=new Color32(43,47,83,255), Cream=new Color32(255,249,234,255);
-        static readonly Color Plum=new Color32(83,65,125,255), Soft=new Color32(232,233,246,255);
-        static readonly Color Red=new Color32(204,73,47,255), Gray=new Color32(90,91,117,255);
+        static readonly Color Ink=Comic.Ink,Cream=Comic.Snow,Plum=new Color32(78,48,108,255),
+            Soft=new Color32(232,228,222,255),Red=new Color32(177,38,64,255),Gray=Comic.Steel;
+        readonly Comic.Hover hoverFX=new Comic.Hover();
         Rect Safe=>Screen.safeArea;
         float Scale=>Mathf.Max(.12f,Mathf.Min(Safe.width/1050f,Safe.height/710f));
         float W=>Safe.width/Scale;
@@ -160,7 +160,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             label??=new GUIStyle(GUI.skin.label){padding=new RectOffset(),wordWrap=false,clipping=TextClipping.Clip};
             label.richText=false;
-            label.font=face?face:fontText;label.fontSize=size;
+            label.font=face==fontDisplay?fontStrong:face?face:fontText;label.fontSize=size;
             label.alignment=center?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
             label.normal.textColor=color;
             caption.text=value;
@@ -178,7 +178,10 @@ namespace Origami.Runtime.FirstPlayable
                 if(lo>0&&char.IsHighSurrogate(value[lo-1]))lo--;
                 caption.text=value.Substring(0,lo)+"…";
             }
+            var matrix=GUI.matrix;
+            if(face==fontDisplay)Comic.Italic(r.center.y);
             GUI.Label(r,caption,label);
+            GUI.matrix=matrix;
         }
         static void Round(Rect r,Color color,float radius=10)
         {
@@ -186,12 +189,8 @@ namespace Origami.Runtime.FirstPlayable
         }
         void Card(Rect r,float radius=16)
         {
-            for(int i=4;i>=1;i--)Round(new Rect(r.x-i*1.6f,r.y+2-i*.37f,r.width+i*3.2f,r.height+i*2.7f),new Color(.06f,.10f,.075f,.055f),radius+i*1.5f);
-            Round(Pad(r,1.5f),Pen,radius+1);
-            Round(r,Cream,radius);
-            if(paperGrain)GUI.DrawTexture(r,paperGrain,ScaleMode.StretchToFill,true,0,new Color(1,.83f,.52f,.095f),0,radius);
+            Comic.Panel(r,Cream,Mathf.Clamp(radius*.29f,2,4));
         }
-        Texture2D labelsArt;
         void Button(Rect r,string value,bool selected=false,bool enabled=true,int size=16)
         {
             bool blocked=deletePrompt&&r!=CancelDelete&&r!=ConfirmDelete||
@@ -199,36 +198,15 @@ namespace Origami.Runtime.FirstPlayable
                 confirmRestart&&!Dialog.Contains(r.center);
             bool over=enabled&&!blocked&&!stickerDrag&&(r.Contains(cursor)||Focused(r));
             bool keyboard=enabled&&!blocked&&Focused(r);
-            float radius=Mathf.Min(8,r.height*.21f);
-            var shadow=r;shadow.y+=3;
-            Round(Pad(shadow,1),new Color(.14f,.10f,.24f,.32f),radius+1);
-            if(keyboard)Round(Pad(r,5.5f),Pen,radius+5);
-            if(over)Round(Pad(r,3.5f),Gold,radius+4);
-            if(!journal&&r.width>=100&&r.height<=60)
-            {
-                var old=GUI.color;
-                if(!enabled)GUI.color*=new Color(.82f,.83f,.85f);
-                else if(over&&!selected)GUI.color*=new Color(1,.93f,.74f);
-                GUI.DrawTextureWithTexCoords(r,labelsArt,new Rect(0,selected&&enabled?0:.5f,1,.5f));
-                GUI.color=old;
-            }
-            else
-            {
-                Round(Pad(r,1.4f),enabled?Pen:Gray,radius+1);
-                var bg=selected?Plum:over?new Color32(255,239,196,255):PrintPaper;
-                Round(r,enabled?bg:Soft,radius);
-            }
-            if(!enabled)
-            {
-                for(int i=0;i<3;i++)
-                    Line(new Vector2(r.xMax-24+5*i,r.yMax-5),new Vector2(r.xMax-18+5*i,r.yMax-11),1.6f,Gray);
-            }
-            if(selected&&enabled)
-            {
-                Round(new Rect(r.x+5,r.y+8,3,r.height-16),Gold,1.5f);
-                if(over)Round(new Rect(r.x+11,r.yMax-5,r.width-22,1.5f),Cream,1);
-            }
-            if(value.Length>0)Write(Pad(r,-5),value,size,enabled?selected?Cream:Ink:Gray,fontStrong,true);
+            if(keyboard)Comic.Paint(Pad(r,5),Comic.Mark.Cut,Comic.Pink);
+            var box=hoverFX.Button(r,enabled,selected,over,false,reduceJournalMotion||!r.Contains(cursor),value.Length>0);
+            if(value.Length==0)return;
+            float margin=box.width>120?box.height*.41f:4;
+            box.x+=margin;box.width-=2*margin;
+            var old=GUI.matrix;
+            if(selected||over)Comic.Italic(box.center.y);
+            Write(box,value,size,enabled?Ink:Gray,fontStrong,true);
+            GUI.matrix=old;
         }
 
         // Keep the pivot in logical desk coordinates even at non-unit UI scale.
@@ -246,51 +224,32 @@ namespace Origami.Runtime.FirstPlayable
         }
         static void JournalGlyph(Rect badge)
         {
-            var p=badge.center;
-            var old=GUI.matrix;
-            RotateUI(-8,p);
-            Round(new Rect(p.x-12,p.y-15,25,30),Ink,4);
-            Round(new Rect(p.x-10,p.y-11,21,24),Cream,2);
-            Round(new Rect(p.x-12,p.y-15,25,26),Ink,3);
-            Round(new Rect(p.x-10,p.y-13,21,22),new Color32(149,122,185,255),2);
-            Round(new Rect(p.x-8,p.y-13,3,22),Ink,1);
-            Round(new Rect(p.x-2,p.y-8,10,7),Cream,1);
-            Round(new Rect(p.x,p.y-5,6,1.5f),Ink,0);
-            Round(new Rect(p.x+3,p.y+9,5,8),Berry,0);
-            GUI.matrix=old;
+            var m=GUI.matrix;
+            Comic.Turn(badge.center,-9);
+            Comic.Plate(badge,Comic.Grape,2,Comic.Mark.Badge);
+            Comic.Paint(Pad(badge,-4),Comic.Mark.Burst,Ink);
+            Comic.Paint(Pad(badge,-8),Comic.Mark.Spark,Cream);
+            GUI.matrix=m;
         }
 
         void Toolbar(Rect r,Texture2D icon,string text,bool selected)
         {
             bool enabled=!started||CanAdjustView;
             Button(r,"",selected,enabled);
-            var badge=new Rect(r.x+12,r.y+6,35,35);
-            if(selected)Round(badge,Cream,7);
-            if(r!=Turn)
-            {
-                for(int i=0;i<2;i++)
-                {
-                    var p0=new Vector2(r.x+3,r.center.y+(i==0?-10:10));
-                    Dot(p0,3.8f,Ink);
-                    Line(p0-Vector2.right*9,p0,3,Gold);
-                }
-            }
+            var badge=new Rect(r.x+10,r.y+5,37,36);
             if(r==NotebookButton)JournalGlyph(badge);
-            else if(icon)GUI.DrawTexture(Pad(badge,-2),icon,ScaleMode.ScaleToFit);
-            Color tint=!enabled?Gray:selected?Cream:Ink;
-            Write(new Rect(r.x+54,r.y,r.width-80,r.height),text,17,tint,fontStrong);
-            if(r==Turn)return;
-            var p=new Vector2(r.xMax-16,r.center.y);
-            var prev=GUI.matrix;
-            if(!enabled)return;
-            if(selected)RotateUI(90,p);
-            Line(p+new Vector2(-3,-5),p+Vector2.right*2,2.4f,tint);
-            Line(p+Vector2.right*2,p+new Vector2(-3,5),2.4f,tint);
-            GUI.matrix=prev;
+            else if(icon)
+            {
+                Comic.Paint(Pad(badge,2),Comic.Mark.Badge,selected?Comic.Coral:Comic.Mint);
+                GUI.DrawTexture(Pad(badge,-2),icon,ScaleMode.ScaleToFit);
+            }
+            Write(new Rect(r.x+53,r.y,r.width-87,r.height),text,17,enabled?Ink:Gray,fontStrong);
+            if(r==Turn||!enabled)return;
+            Comic.Arrow(new Rect(r.xMax-34,r.center.y-7,18,14),selected?90:0,Gold);
         }
 
-        static Color Gold=>new Color32(255,201,112,255);
-        static Color Berry=>new Color32(166,73,65,255);
+        static Color Gold=>Comic.Sun;
+        static Color Berry=>new Color32(172,36,64,255);
         static Rect Pad(Rect r,float n)=>new Rect(r.x-n,r.y-n,r.width+2*n,r.height+2*n);
         static void Dot(Vector2 p,float r,Color color)=>Round(new Rect(p.x-r,p.y-r,2*r,2*r),color,r);
         static void Star(Vector2 p,float r,Color c)
@@ -349,11 +308,11 @@ namespace Origami.Runtime.FirstPlayable
                 GUI.matrix=old;
                 return;
             }
-            if(editing==null)Toolbar(NotebookButton,null,"Блокнот",false);
+            if(editing==null)Toolbar(NotebookButton,null,"Мои оригами",false);
             if(Finished)
             {
                 if(ShowAstraButton)Button(AstraButton,"К столу",true,CanAdjustView,15);
-                if(CanSave)Round(Pad(SaveButton,4),Gold,12);
+                if(CanSave)Comic.Paint(Pad(SaveButton,6),Comic.Mark.Banner,Gold);
                 Button(SaveButton,editing!=null?"Сохранить изменения":firstOrigami?FirstAction:"Сохранить оригами",true,CanSave,19);
             }
             if(editing!=null)
@@ -419,20 +378,11 @@ namespace Origami.Runtime.FirstPlayable
             GUI.matrix=old;
         }
 
-        static void Tape(Vector2 p,float angle)
-        {
-            var matrix=GUI.matrix;
-            RotateUI(angle,p);
-            Round(new Rect(p.x-38,p.y-8,76,16),new Color(.97f,.61f,.26f,.84f),2);
-            for(int i=-3;i<=3;i++)Dot(p+Vector2.right*(i*10),1.7f,Cream);
-            GUI.matrix=matrix;
-        }
-
         void DrawNotice()
         {
             if(Time.unscaledTime>=noticeUntil)return;
             var message=new Rect(W/2-270,H-128,540,42);
-            Round(message,Ink);
+            Comic.Plate(message,Ink,2,Comic.Mark.Banner);
             Write(message,notice,16,Cream,fontStrong,true);
         }
 
@@ -446,23 +396,26 @@ namespace Origami.Runtime.FirstPlayable
         void Book()
         {
             var r=Page;
-            Round(Pad(r,4),Plum,14);Card(r,10);
-            Tape(new Vector2(r.xMax-48,r.y+4),8);
-            for(int i=1;i<=3;i++){
-                float y=r.y+r.height*i/4;
-                Dot(new Vector2(r.x+5,y),5,Ink);
-                Round(new Rect(r.x-9,y-3,17,6),Gold,3);
-            }
+            Comic.Panel(r,Cream);
             if(menu==Menu.Templates)
             {
-                Write(new Rect(r.x+19,r.y+8,213,38),"Мои схемы",21,Ink,fontDisplay);
+                Comic.Paint(new Rect(r.x-5,r.y,226,44),Comic.Mark.Banner,Ink);
+                Write(new Rect(r.x+13,r.y,196,44),"СХЕМЫ",22,Cream,fontDisplay);
                 for(int i=0;i<inventory.Available.Count;i++)
                 {
                     var item=inventory.Available[i];var tile=Entry(i);
                     Button(tile,"",false,true);
                     var p=new Vector2(tile.x+35,tile.center.y);
-                    Dot(p,24,Plum);
-                    if(item==WorkshopTemplates.Frog)
+                    Comic.Plate(new Rect(p.x-25,p.y-25,50,50),Ink,2,Comic.Mark.Badge);
+                    Comic.Paint(new Rect(p.x-30,p.y-19,50,38),Comic.Mark.Burst,Comic.Alpha(Comic.Accent(item.Kind),.55f));
+                    var portrait=HeroPortrait?.Invoke(item.Kind);
+                    if(portrait)
+                    {
+                        bool hot=tile.Contains(cursor)||Focused(tile);
+                        var model=new Rect(p.x-27,p.y-27,54,54);
+                        Comic.Cutout(Pad(model,hot?6:1),portrait);
+                    }
+                    else if(item==WorkshopTemplates.Frog)
                     {
                         Dot(p,16,new Color32(167,213,108,255));
                         for(int sign=-1;sign<=1;sign+=2){
@@ -513,11 +466,9 @@ namespace Origami.Runtime.FirstPlayable
                 bool selected=!stickers&&ink.Lined==(index==1);
                 if(hot&&(!stickers||index==0))
                 {
-                    bool keyboard=Focused(Tile(index));
-                    Round(tile,keyboard?Pen:Gold,13);
-                    if(keyboard)Round(Pad(tile,-2),Gold,11);
+                    Comic.Paint(tile,Comic.Mark.Cut,Gold);
                 }
-                Round(Pad(tile,-4),selected?Ink:Soft,11);
+                Comic.Plate(Pad(tile,-6),selected?Ink:Soft,2);
                 if(!stickers)
                 {
                     var swatch=new Rect(tile.x+56,tile.y+12,89,89);

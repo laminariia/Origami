@@ -83,25 +83,33 @@ namespace Origami.Runtime.Dice
             float open=Mathf.SmoothStep(0,1,(age-.21f)/.34f);
             var dye=Dye[(int)hero.kind];
             var banner=new Rect(92,53,606,116);
-            Panel(banner,dye);
-            Fibres(banner);
+            var accent=Comic.Accent(hero.kind);
+            Comic.Paint(Offset(banner,8,7),Comic.Mark.Banner,accent);
+            Comic.Plate(banner,Ink,4,Comic.Mark.Banner);
+            Comic.Paint(new Rect(121,64,158,95),Comic.Mark.Halftone,Fade(accent,.54f));
             Label(new Rect(92,56,606,60),hero.Name,44,Cream,display);
             Label(new Rect(222,115,202,41),"Уровень "+(level-1),27,Cream,strong);
-            var point=new Vector2(472,135);
-            Line(point-Vector2.right*43,point,4,Gold);
-            Line(point-new Vector2(12,11),point,4,Gold);
-            Line(point-new Vector2(12,-11),point,4,Gold);
+            Comic.Arrow(new Rect(429,118,48,33),-6,accent);
+            for(int i=0;i<5;i++)
+            {
+                float phase=age*3.4f+1.6f*i;
+                float size=(24+9*Mathf.Sin(phase))*rise;
+                var r=new Rect(i%2==0?92:664,217+109*i+13*Mathf.Sin(phase),size,size*1.35f);
+                Comic.Paint(Offset(r,3,4),Comic.Mark.Spark,Ink);
+                Comic.Paint(r,Comic.Mark.Spark,i%2==0?Gold:Cream);
+            }
             Label(new Rect(478,104+(1-rise)*23,63,59),level.ToString(),42,Gold,display);
 
             var caption=new Rect(132,741,526,89);
             Panel(caption,Cream);
-            Label(new Rect(135,746,520,39),"+3 к максимуму здоровья",25,dye,strong);
+            Comic.Paint(new Rect(193,751,32,28),Comic.Mark.Heart,Comic.Coral);
+            Label(new Rect(228,746,381,39),"+3 к максимуму здоровья",25,dye,strong);
             Label(new Rect(135,785,520,35),"Здоровье полностью восстановлено",20,Ink,regular);
 
             var paper=new Rect(764,53,584,777);
             Panel(paper,Cream);
             Fibres(paper);
-            Label(new Rect(798,90,516,61),"Новый приём",42,Ink,display);
+            Headline(new Rect(790,74,528,75),"Новый приём",42,accent);
             var face=new Rect(826,card.Size==2?181:228,460,card.Size==2?342:248);
             CardFace(face,card);
             if (open<1)

@@ -18,7 +18,7 @@ namespace Origami.Runtime.FirstPlayable
         bool journal,deletePrompt,leaving,dragRail,openedBySave;
         float selectedAt,noticeUntil;
         string notice;
-        Texture2D portraitTexture,bookArt;
+        Texture2D portraitTexture,profileCutout;
         readonly Texture2D[] prints=new Texture2D[Columns*VisibleRows];
         readonly SavedOrigami[] printed=new SavedOrigami[Columns*VisibleRows];
         public bool NotebookOpen=>journal;
@@ -221,6 +221,14 @@ namespace Origami.Runtime.FirstPlayable
             if(!portraitTexture)portraitTexture=new Texture2D(SavedOrigami.Width,SavedOrigami.Height,TextureFormat.RGB24,false);
         }
 
+        static void SetCutout(ref Texture2D texture,SavedOrigami item,Texture2D source=null)
+        {
+            if(!texture)texture=new Texture2D(384,384,TextureFormat.RGBA32,true);
+            if(source)texture.SetPixelData(source.GetPixelData<byte>(0),0);
+            else texture.SetPixelData(item.Cutout(),0);
+            texture.Apply();
+        }
+
         void LoadVisiblePrints()
         {
             // Keep at most one spread of photos in memory regardless of collection size.
@@ -236,9 +244,26 @@ namespace Origami.Runtime.FirstPlayable
                     prints[i]=null;
                     continue;
                 }
-                if(!prints[i])prints[i]=new Texture2D(SavedOrigami.Width,SavedOrigami.Height,TextureFormat.RGB24,true);
-                try {entry.LoadPrint(prints[i]);}
-                catch(IOException e){Destroy(prints[i]);prints[i]=null;JournalError(e);}
+                try
+                {
+                    if(prints[i] && (prints[i].format==TextureFormat.RGBA32)!=entry.HasCutout)
+                    {
+                        Destroy(prints[i]);
+                        prints[i]=null;
+                    }
+                    if(entry.HasCutout)SetCutout(ref prints[i],entry);
+                    else
+                    {
+                        if(!prints[i])prints[i]=new Texture2D(SavedOrigami.Width,SavedOrigami.Height,TextureFormat.RGB24,true);
+                        entry.LoadPrint(prints[i]);
+                    }
+                }
+                catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+                {
+                    if(prints[i])Destroy(prints[i]);
+                    prints[i]=null;
+                    JournalError(e);
+                }
             }
         }
 
@@ -246,6 +271,11 @@ namespace Origami.Runtime.FirstPlayable
         {
             selected=index;
             selectedAt=Time.unscaledTime;
+            if(SelectedPiece?.HasCutout!=true&&profileCutout)
+            {
+                Destroy(profileCutout);
+                profileCutout=null;
+            }
             if(index<0)
             {
                 firstRow=0;
@@ -264,16 +294,28 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             EnsurePrint();
-            try {SelectedPiece.LoadPrint(portraitTexture);}
-            catch(IOException e){Destroy(portraitTexture);portraitTexture=null;JournalError(e);}
+            // The selected work may scroll off the visible grid. Keep its exact edition.
+            try
+            {
+                SelectedPiece.LoadPrint(portraitTexture);
+                if(SelectedPiece.HasCutout)SetCutout(ref profileCutout,SelectedPiece,prints[selected-firstRow*Columns]);
+            }
+            catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+            {
+                if(profileCutout)Destroy(profileCutout);
+                profileCutout=null;
+                Destroy(portraitTexture);
+                portraitTexture=null;
+                JournalError(e);
+            }
         }
 
         void JournalError(Exception error)
         {
             Sound(Fx.Reject);
-            Debug.LogWarning("Блокнот: "+error.Message);
+            Debug.LogWarning("Коллекция: "+error.Message);
             if(naming){saveFailed=true;return;}
-            notice="Не удалось обновить блокнот. Проверь место на диске.";
+            notice="Не удалось обновить коллекцию. Проверь место на диске.";
             noticeUntil=Time.unscaledTime+5;
         }
 
@@ -318,6 +360,14 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             if(CloseBook.Contains(point)){CloseNotebook();return;}
+            if(entries.Count>1 && (Browse(-1).Contains(point)||Browse(1).Contains(point)))
+            {
+                int delta=Browse(-1).Contains(point)?-1:1;
+                SelectPiece((selected+delta+entries.Count)%entries.Count);
+                focus=BookRow(selected-firstRow*Columns);
+                Sound(Fx.Page);
+                return;
+            }
             if(MaxFirst>0&&Rail.Contains(point)){dragRail=true;ScrollRail(point);return;}
             for(int i=0;i<prints.Length&&firstRow*Columns+i<entries.Count;i++)
                 if(BookRow(i).Contains(point)){SelectPiece(firstRow*Columns+i);focus=BookRow(i);Sound(Fx.Tap);return;}
@@ -486,7 +536,7 @@ namespace Origami.Runtime.FirstPlayable
             if(ReturnToChapter!=null && started && !TakeOnExit && !addPiece && Time.unscaledTime>=leaveDeadline)
             {
                 notice=firstPiece==null?"Несохранённые сгибы пропадут. Нажми ещё раз для выхода.":
-                    "Фигурка останется в блокноте. Нажми ещё раз для выхода.";
+                    "Фигурка останется в коллекции. Нажми ещё раз для выхода.";
                 leaveDeadline=noticeUntil=Time.unscaledTime+3;
                 return;
             }

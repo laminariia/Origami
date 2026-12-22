@@ -89,6 +89,8 @@ namespace Origami.Runtime.Dice
             float kick=(hit?1:blocked?.38f:0)*Mathf.Sin(after*7.4f)*(1-after);
             float unfold=healed ? punch : 0;
             float lift=emphasis[i];
+            float select=!foe&&i==focus&&!Field.enemy&&!actor&&inspecting<0?
+                Mathf.Sin(Mathf.PI*Mathf.Clamp01((ViewTime-focusAt)/.32f)):0;
             float idle=Mathf.Sin(ViewTime*2.7f+i*1.31f);
             float standing=figure.Alive ? 1 : old.Alive ? 1-ease : 0;
             var direction=new Vector3(0,0,foe?-1:1);
@@ -109,13 +111,15 @@ namespace Origami.Runtime.Dice
                 // A tool or a buff gets a compact nod, leaving the actor at its station.
                 position.y=.075f*load;
             }
+            position.y+=.135f*select;
+            yaw+=select*9;
             position-=direction*kick*.29f;
             float compression=leap ? load : 0;
             float height=(.15f+.85f*standing)*(1+.014f*idle-.32f*compression+.16f*unfold);
             float lean=thrust*18-kick*25+lift*3+idle*1.4f+load*(leap?-11:9);
             var root=actors[i];
             root.SetLocalPositionAndRotation(position,Quaternion.Euler(0,yaw,0)*Quaternion.Euler(lean,0,kick*7));
-            root.localScale=new Vector3(1+.12f*compression,height,1)*scale*(1+.06f*lift);
+            root.localScale=new Vector3(1+.12f*compression,height,1)*scale*(1+.07f*lift+.06f*select);
             if (figure.kind==Kind.Frog) pressFrog?.Invoke(compression);
             if (rig.left && rig.right)
             {
@@ -135,7 +139,7 @@ namespace Origami.Runtime.Dice
             }
 
             footprints[i]=new Vector4(position.x,position.z,1/(1+position.y*4),lift);
-            float light=lift*.67f+load*.52f+(blocked || hit || healed ? punch*.82f : 0);
+            float light=lift*.67f+select*.26f+load*.52f+(blocked || hit || healed ? punch*.82f : 0);
             spotlight.SetFloat(LiftId,light);
             foreach (var r in rig.paper) if (r.enabled) r.SetPropertyBlock(spotlight);
             bool incoming=changed && striking && actorFx>=0 && (actorFx<3)!=foe;

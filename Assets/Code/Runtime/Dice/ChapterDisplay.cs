@@ -9,6 +9,7 @@ namespace Origami.Runtime.Dice
         const string DisplayInitialized = "Origami.Display.Initialized";
         readonly List<Vector2Int> sizes = new List<Vector2Int>();
         bool settings, discardSettings, draftFullscreen, draftQuiet, draftMusicOff;
+        float soundKnob,musicKnob;
         bool initialFullscreen;
         Vector2Int initialSize;
         int resolutionIndex;
@@ -53,6 +54,8 @@ namespace Origami.Runtime.Dice
             settings=true;
             draftQuiet=quiet;
             draftMusicOff=music.mute;
+            soundKnob=draftQuiet?0:1;
+            musicKnob=draftMusicOff?0:1;
             initialFullscreen=Screen.fullScreen;
             initialSize=CurrentSize;
             ChooseMode(initialFullscreen,initialSize);
@@ -125,7 +128,7 @@ namespace Origami.Runtime.Dice
             }
             var key=new Rect(frame.x+38,frame.y+38,68,58);
             SettingButton(key,"Esc",Cmd.Close,23);
-            Label(new Rect(370,117,700,95),"Настройки",53,Color.white,strong);
+            Headline(new Rect(419,110,602,100),"Настройки",51,Turquoise);
 
             void Row(float y,string label)
             {
@@ -141,9 +144,10 @@ namespace Origami.Runtime.Dice
                 var rect=new Rect(691+i*202,254,196,60);
                 Add(rect,Cmd.WindowMode,i);
                 bool selected=draftFullscreen==(i==1);
-                if (selected) Box(rect,Turquoise,4);
+                if(selected||rect.Contains(pointer))
+                    Comic.Plate(rect,selected?Turquoise:Cream,3,Comic.Mark.Banner);
                 Label(rect,i==0?"В окне":"На весь экран",23,
-                    selected?PrintBlack:rect.Contains(pointer)?Turquoise:Color.white,strong);
+                    selected||rect.Contains(pointer)?PrintBlack:Color.white,strong);
             }
             if (CanChangeResolution)
             {
@@ -151,23 +155,25 @@ namespace Origami.Runtime.Dice
                 {
                     var r=new Rect(857+side*168,352,64,64);
                     Add(r,Cmd.Resolution,side);
-                    var p=r.center+Vector2.right*side*6;
-                    var color=r.Contains(pointer)?Turquoise:Color.white;
-                    Line(p,p+new Vector2(-side*13,-13),5,color);
-                    Line(p,p+new Vector2(-side*13,13),5,color);
+                    bool hot=r.Contains(pointer);
+                    Comic.Arrow(Grow(new Rect(r.x+9,r.y+15,46,34),hot?4:0),side<0?180:0,hot?Turquoise:Color.white);
                 }
             }
             Label(new Rect(754,348,270,72),ResolutionLabel,28,Color.white,strong);
-            void Toggle(float y,bool off,Cmd cmd)
+            void Toggle(float y,bool off,Cmd cmd,ref float knob)
             {
                 var hit=new Rect(821,y,268,72);
                 Add(hit,cmd);
                 Label(new Rect(821,y,160,72),off?"Выкл.":"Вкл.",26,hit.Contains(pointer)?Turquoise:Color.white,strong);
-                Box(new Rect(992,y+12,94,48),off?Fade(Color.white,.38f):Turquoise,24);
-                Marker(new Vector2(off?1016:1062,y+36),18,off?Color.white:PrintBlack);
+                var rail=new Rect(992,y+12,94,48);
+                if(hit.Contains(pointer))Comic.Paint(Offset(Grow(rail,4),3,1),Comic.Mark.Banner,Comic.Pink);
+                knob=Mathf.MoveTowards(knob,off?0:1,FrameStep/.14f);
+                float slide=Mathf.SmoothStep(0,1,knob);
+                Comic.Plate(rail,Color.Lerp(Slate,Turquoise,slide),3);
+                Comic.Paint(new Rect(998+46*slide,y+17,36,37),Comic.Mark.Badge,off?Cream:PrintBlack);
             }
-            Toggle(448,draftQuiet,Cmd.Quiet);
-            Toggle(548,draftMusicOff,Cmd.Music);
+            Toggle(448,draftQuiet,Cmd.Quiet,ref soundKnob);
+            Toggle(548,draftMusicOff,Cmd.Music,ref musicKnob);
 
             var save=new Rect(537,706,366,80);
             SettingButton(save,"Запечатлеть",Cmd.ApplyDisplay,31,true);
@@ -180,9 +186,8 @@ namespace Origami.Runtime.Dice
             spots.Clear();
             Box(screen,Fade(PrintBlack,.72f));
             var dialog=new Rect(342,286,756,328);
-            Box(Offset(dialog,9,10),Turquoise,8);
-            Box(Grow(dialog,5),PrintBlack,8);
-            Box(dialog,Cream,6);
+            Comic.Paint(Offset(dialog,10,12),Comic.Mark.Sheet,Turquoise);
+            Panel(dialog,Cream);
             Fibres(dialog);
             Label(new Rect(372,320,696,70),"Точно хотите выйти из настроек?",34,PrintBlack,strong);
             Label(new Rect(372,392,696,54),"Изменения не сохранятся.",26,Ink,regular);
@@ -194,9 +199,7 @@ namespace Origami.Runtime.Dice
         {
             Add(rect,command);
             bool hover=rect.Contains(pointer);
-            Box(Offset(rect,3,5),PrintBlack,6);
-            Box(Grow(rect,3),PrintBlack,6);
-            Box(rect,hover?Turquoise:Color.white,4);
+            rect=hoverFX.Button(rect,true,photo,hover,hover&&pressed.cmd==command);
             if (photo) rect.xMin+=58;
             Label(rect,text,size,PrintBlack,strong);
         }

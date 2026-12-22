@@ -108,7 +108,7 @@ namespace Origami.Runtime.Dice
             {
                 if (value==0) return;
                 var area=Grow(chip,-1);
-                Box(area,Ink,8);
+                Comic.Paint(area,Comic.Mark.Cut,Ink);
                 SignIcon(new Rect(chip.center.x-20,chip.center.y-10,20,20),sign);
                 Label(new Rect(chip.center.x,chip.y,w/2,chip.height),value.ToString(),16,Cream,strong);
                 InspectSign(chip,sign,value,Figure.IsHero(f.kind));
@@ -173,7 +173,7 @@ namespace Origami.Runtime.Dice
             if (Probe && (tipAnchor.Overlaps(box) || InFight && spots.Exists(s=>s.rect.Overlaps(box))))
                 throw new System.InvalidOperationException("Tooltip obscures input "+tip);
 #endif
-            Box(Grow(box,3),SignColor(tip),17);
+            Comic.Paint(Grow(box,5),Comic.Mark.Sheet,SignColor(tip));
             Panel(box,Ink,15);
             if(InFight)
             {

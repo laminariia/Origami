@@ -301,6 +301,7 @@ namespace Origami.Runtime.Dice
                 case Cmd.Hero:
                     if (chosen!=null && chosen.slot>=0 && selectedHero!=i) chosen=null;
                     selectedHero=i;
+                    focusAt=ViewTime;
                     if (run.page==Page.Upgrade) SetPressView(false);
                     break;
                 case Cmd.Toggle:
@@ -380,7 +381,10 @@ namespace Origami.Runtime.Dice
             {
                 Array.Clear(resultLife,0,resultLife.Length);
                 paperNotice=null;
+                quipLife=0;
+                quip=null;
             }
+            if(newBattle || Field.enemy) spoke=false;
             CancelAim();
             focus=inspecting=splitResult=-1;
             pressed=default; spots.Clear();
@@ -412,6 +416,7 @@ namespace Origami.Runtime.Dice
             pending=held=heldSlot=-1;
             previewKey=null;
             focus=i;
+            focusAt=ViewTime;
             if(i>=0) Sound(Cue.Select);
             notice=null;
         }
@@ -486,22 +491,21 @@ namespace Origami.Runtime.Dice
             var b=Field;
             var c=b.Team[m.Actor].At(m.Slot).Card;
             var before=b.Copy();
-            var savedDie=DieRect(m.Die).center;
             if (!b.Play(m)) return;
             if(impact>.66f) Contact(before);
             notice=null; CancelAim();
             actorFx=m.Actor+(b.enemy?3:0);
-            snapValue=before.dice[m.Die];
-            snapFrom=savedDie;
-            snapTo=SocketRect(CardRect(m.Slot,c.Size),0,c.Cost).center;
             playedSlot=m.Slot;
             playedItem=c.Id;
             if (!b.enemy)
             {
+                snapValue=before.dice[m.Die];
+                snapFrom=DieRect(m.Die).center;
+                snapTo=SocketRect(CardRect(m.Slot,c.Size),0,c.Cost).center;
+                snap=snapDuration=c.Id==Item.Scissors?.035f:c.Id==Item.Stamp?.06f:.12f;
                 TransformDice(before,m.Die,snapTo);
                 NoteLesson(m,c.Id);
             }
-            snap=snapDuration=c.Id==Item.Scissors?.035f:c.Id==Item.Stamp?.06f:.12f;
             ShowChanges(before);
             ReportPaper();
             windup=before.Team[m.Actor].Name+"  ·  "+c.Name;
@@ -554,6 +558,7 @@ namespace Origami.Runtime.Dice
             var b=Field;
             float step=dt*(b.enemy && fast?3:1);
             TickDice(step);
+            quipLife=Mathf.Max(0,quipLife-dt);
             for(int i=0;i<resultLife.Length;i++) resultLife[i]=Mathf.Max(0,resultLife[i]-dt);
             float previous=impact;
             impact=Mathf.Max(0,impact-step*1.9f);
@@ -594,6 +599,7 @@ namespace Origami.Runtime.Dice
                     ChangeTurn();
                     return;
                 }
+                if(!spoke) Speak(b,aiMove.Value);
                 aiStep=1;aiTime=.42f; Sound(Cue.Select);
             }
             else if (aiStep==1) { aiStep=2;aiTime=.29f;Sound(Cue.Pick); }

@@ -23,10 +23,7 @@ namespace Origami.Runtime.FirstPlayable
 
     sealed class FoldGuideRaster
     {
-        static readonly Color32 Ink=new Color32(145,62,55,252);
-        static readonly Color32 Dark=new Color32(23,49,46,242);
-        static readonly Color32 Cream=new Color32(255,246,214,254);
-        static readonly Color32 Coral=new Color32(233,79,73,253);
+        static readonly Color32 Ink=Comic.Ink,Cream=Comic.Snow,Coral=Comic.Coral;
         static readonly Color32 Blue=new Color32(255,215,119,42);
         Texture2D texture;
         Color32[] pixels;
@@ -121,7 +118,7 @@ namespace Origami.Runtime.FirstPlayable
             for(float q=0;q<len;q+=13f)
             {
                 var a=f.CreaseA+crease*(q/Mathf.Max(1,len));var b=f.CreaseA+crease*(Mathf.Min(len,q+7)/Mathf.Max(1,len));
-                Line(a,b,5f,Cream);Line(a,b,2.3f,Dark);
+                Line(a,b,5f,Cream);Line(a,b,2.3f,Ink);
             }
             if(f.IsReverse)return true;
 
@@ -130,16 +127,18 @@ namespace Origami.Runtime.FirstPlayable
             {
                 var tail=f.Start+d*12f; var tip=f.Target-d*17f;
                 float shaft=Mathf.Max(1f,Vector2.Dot(tip-tail,d));
-                float head=Mathf.Min(17f,shaft*.62f);
-                var neck=tip-d*head;var baseRight=right*Mathf.Min(10f,head*.7f);
-                Line(tail,neck,8.5f,Cream);
-                Triangle(tip+d*2f,neck+baseRight+right*2.7f,neck-baseRight-right*2.7f,Cream);
-                Line(tail,neck,4.7f,Ink);
-                Triangle(tip,neck+baseRight,neck-baseRight,Ink);
-                if(shaft>68f)
+                float head=Mathf.Min(25f,shaft*.62f);
+                var neck=tip-d*head;var wing=right*Mathf.Min(15f,head*.7f);
+                Line(tail,neck,16,Cream);
+                Triangle(tip+d*3f,neck+wing+right*4f-d*2f,neck-wing-right*4f-d*2f,Cream);
+                Line(tail,neck,12,Ink);
+                Triangle(tip,neck+wing,neck-wing,Ink);
+                if(shaft>35)
                 {
-                    var c=Vector2.Lerp(tail,neck,.58f);
-                    Line(c-d*5f+right*4f,c,2f,Cream);Line(c-d*5f-right*4f,c,2f,Cream);
+                    Line(tail+d*2,neck+d*4,7,Comic.Sun);
+                    Triangle(tip-d*5,neck+wing*.68f+d*2,neck-wing*.68f+d*2,Comic.Sun);
+                    for(float k=7;k<shaft-head;k+=5)
+                        Circle(tail+d*k+right*(Mathf.Repeat(k,10)-4.5f)*.49f,1.15f,Ink);
                 }
             }
             Circle(f.Start,13.7f,Cream);

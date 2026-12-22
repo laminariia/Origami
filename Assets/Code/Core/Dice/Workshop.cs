@@ -44,7 +44,7 @@ namespace Origami.Core.Dice
                 (collected & item) != 0) return false;
             coins -= ShopPrice;
             collected |= item;
-            report = "Наклейка «" + PaperRules.Name(item) + "» в блокноте.";
+            report = "Наклейка «" + PaperRules.Name(item) + "» в коллекции.";
             page = Page.Map;
             return true;
         }

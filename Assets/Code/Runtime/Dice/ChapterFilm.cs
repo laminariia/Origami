@@ -39,14 +39,18 @@ namespace Origami.Runtime.Dice
             return j;
         }
 
+        // Scripted timings use 30 ticks per second. The UI reel samples twice per tick.
+        int samplesPerTick=1;
         IEnumerator FilmWait(int frames)
         {
+            frames*=samplesPerTick;
             for(int i=0;i<frames;i++) yield return null;
         }
 
         IEnumerator Glide(Vector2 end,int frames,bool down=false)
         {
             Vector2 start=pointer;
+            frames*=samplesPerTick;
             for(int i=1;i<=frames;i++)
             {
                 var point=Vector2.Lerp(start,end,Mathf.SmoothStep(0,1,(float)i/frames));
@@ -121,11 +125,11 @@ namespace Origami.Runtime.Dice
             int channels=AudioSettings.speakerMode==AudioSpeakerMode.Mono?1:2;
             using var video=File.Create(Path.Combine(ProofPath,"film.rgb"));
             using var sound=File.Create(Path.Combine(ProofPath,"film.f32"));
-            Time.captureFramerate=30;
+            Time.captureFramerate=30*samplesPerTick;
             AudioRenderer.Start();
             try
             {
-                while(recording && filmFrame<4200)
+                while(recording && filmFrame<4200*samplesPerTick)
                 {
                     yield return end;
                     if(checkingDice!=null)
@@ -145,7 +149,7 @@ namespace Origami.Runtime.Dice
                     filmFrame++;
                 }
                 if(recording) throw new InvalidOperationException("The city recording exceeded 140 seconds");
-                Debug.Log($"FILM frames={filmFrame} size={tex.width}x{tex.height} channels={channels} hz={AudioSettings.outputSampleRate}");
+                Debug.Log($"FILM frames={filmFrame} size={tex.width}x{tex.height} channels={channels} hz={AudioSettings.outputSampleRate} fps={Time.captureFramerate}");
             }
             finally
             {
@@ -937,15 +941,18 @@ namespace Origami.Runtime.Dice
             bool album=Array.IndexOf(args,"-lakeAlbum")>=0;
             bool folds=Array.IndexOf(args,"-lakeFolds")>=0;
             bool bridge=Array.IndexOf(args,"-lakeBridge")>=0;
-            if(opening||album||folds||bridge)
+            bool tour=Array.IndexOf(args,"-inkTour")>=0;
+            if(opening||album||folds||bridge||tour)
             {
                 firstJournal=Path.Combine(ProofPath,"Album");
                 yield return LoadRoom();
             }
             recording=Array.IndexOf(args,"-stills")<0;
+            samplesPerTick=recording&&tour?2:1;
             var capture=recording?StartCoroutine(WriteFrames()):null;
             if(!recording) Time.captureFramerate=30;
-            if(opening) yield return OpeningGame();
+            if(tour)yield return InkTour();
+            else if(opening) yield return OpeningGame();
             else if(album) yield return DeferredAlbum();
             else if(folds) yield return LateSchemes();
             else if(bridge) yield return BridgeAlbum();

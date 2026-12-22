@@ -133,8 +133,10 @@ namespace Origami.Runtime.Dice
                 "Пока приглядись. Монеты дают за победы.";
             var speech = new Rect(52, 40, 826, 126);
             Panel(speech, Ink);
-            Line(new Vector2(868, 127), new Vector2(923, 151), 14, Ink);
-            Line(new Vector2(868, 112), new Vector2(913, 143), 13, Ink);
+            var speechMatrix=GUI.matrix;
+            Comic.Turn(new Vector2(888,124),-91);
+            Comic.Paint(new Rect(863,79,51,84),Comic.Mark.Tail,Ink);
+            GUI.matrix=speechMatrix;
             Fibres(speech);
             Label(new Rect(82, 50, 730, 46), "Яра  ·  Лавка у моста", 28, Gold, display, TextAnchor.MiddleLeft);
             Label(new Rect(82, 93, 778, 56), hello, 23, Cream, strong, TextAnchor.MiddleLeft);
@@ -148,9 +150,11 @@ namespace Origami.Runtime.Dice
                 var buy = new Rect(r.x, 625, r.width, 68);
                 bool hover = available && buy.Contains(pointer);
                 bool down = hover && pressed.cmd == Cmd.Pick && pressed.id == i;
-                Box(Offset(r, 4, 9), Fade(Ink, .49f), 14);
-                Box(Grow(r, 4), hover ? Gold : Cream, 16);
-                CardFace(r, card);
+                var before=GUI.matrix;
+                if(hover)Comic.Turn(r.center,i==0?-1.5f:1.5f,1.025f);
+                Comic.Paint(Grow(r,6),Comic.Mark.Sheet,hover?Gold:Cream);
+                CardFace(r,card);
+                GUI.matrix=before;
                 var strip = new Rect(r.x, 561, r.width, 44);
                 Panel(strip, Cream, 7);
                 string need = card.Cost == 0 ? "Без кубика" :
@@ -161,11 +165,10 @@ namespace Origami.Runtime.Dice
                 Label(strip, need + (card.Size == 2 ? "    /    2 места" : "    /    1 место"), 20, Ink, strong);
                 if (bought) continue;
                 if (available) Add(buy, Cmd.Pick, i);
-                buy = Offset(buy, 0, down ? 3 : hover ? -2 : 0);
-                Panel(buy, available ? (hover ? Color.Lerp(Red, Ink, .25f) : Red) : Slate, 10);
-                Label(new Rect(buy.x + 59, buy.y, 160, buy.height), "Купить", 27, Cream, strong);
+                buy=hoverFX.Button(buy,available,true,hover,down);
+                Label(new Rect(buy.x + 59, buy.y, 160, buy.height), "Купить", 27, available?Ink:Slate, strong);
                 ShopCoin(buy.x + 245, buy.center.y);
-                Label(new Rect(buy.x + 269, buy.y, 46, buy.height), Journey.ShopPrice.ToString(), 27, Cream, strong);
+                Label(new Rect(buy.x + 269, buy.y, 46, buy.height), Journey.ShopPrice.ToString(), 27, available?Ink:Slate, strong);
             }
             if(run.tabletop&&!bought)
             {
@@ -181,7 +184,7 @@ namespace Origami.Runtime.Dice
                         active:enough&&!owned,size:19);
                     if(row.Contains(pointer))
                     {
-                        Box(new Rect(938,350,450,105),Ink,12);
+                        Comic.Plate(new Rect(938,350,450,105),Ink);
                         Label(new Rect(954,356,418,93),PaperRules.Description(item),18,Cream,strong);
                     }
                 }

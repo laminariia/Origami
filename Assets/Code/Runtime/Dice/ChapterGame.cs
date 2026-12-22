@@ -155,6 +155,7 @@ namespace Origami.Runtime.Dice
             {
                 workshop.ChapterDestination = title ? "В меню" : Awarded ? "К награде" : "К карте";
                 workshop.ReturnToChapter = () => StartCoroutine(LeaveDesk());
+                if(!inviting)workshop.HeroPortrait=Artwork;
                 SceneManager.SetActiveScene(workshop.gameObject.scene);
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
                 if (Film) workshop.ReplayMouse=filmMouse;
@@ -383,7 +384,8 @@ namespace Origami.Runtime.Dice
             if (loading)
             {
                 Box(new Rect(-2000,-2000,5440,4900),Paper);
-                Label(new Rect(420,400,600,90),"Разворачиваем лист…",32,Ink,display);
+                Comic.Paint(new Rect(359,323,733,244),Comic.Mark.Speed,Comic.Mint);
+                Headline(new Rect(393,395,654,96),"Разворачиваем лист…",32,Gold);
             }
             else if (!workshop && !Unfolding)
             {
@@ -400,13 +402,13 @@ namespace Origami.Runtime.Dice
             if (!workshop && !string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {
                 var r = InFight && !pause && !manual ? new Rect(25,82,700,70) : new Rect(340,101,760,31);
-                Box(r,Ink,15);
+                Comic.Plate(r,Ink,2,Comic.Mark.Banner);
                 Label(r,notice,19,Cream,strong);
             }
             if (padSpot >= 0 && padSpot < spots.Count)
             {
                 var r = spots[padSpot].rect;
-                Box(new Rect(r.x,r.yMax+3,r.width,5),Gold,2);
+                Comic.Paint(new Rect(r.x,r.yMax+3,r.width,6),Comic.Mark.Banner,Gold);
             }
             if (!settings && tip!=Sign.None) DrawTip();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR

@@ -34,12 +34,6 @@ namespace Origami.Runtime.Dice
             Print(popArt,rect,crop);
         }
 
-        static float PopScale(float age)
-        {
-            float t=Mathf.Clamp01(age/.23f)-1;
-            return 1+.47f*t*t*(3.25f*t+2.25f);
-        }
-
         void DrawCover()
         {
             var screen=Viewport;
@@ -52,10 +46,10 @@ namespace Origami.Runtime.Dice
             var center=new Vector2(axis,saved?218:266);
             var matrix=GUI.matrix;
             float angle=-3.5f+Mathf.Sin(now*2)*.7f;
-            Pivot(center,angle+Mathf.Sin(age*18)*Mathf.Exp(-age*10)*6,PopScale(age+.036f));
+            Pivot(center,angle+Mathf.Sin(age*18)*Mathf.Exp(-age*10)*6,Comic.Pop(age+.036f));
             PaperBurst(new Rect(axis-381,center.y-143,762,286),new Rect(0,0,2048,768),age);
             GUI.matrix=matrix;
-            Pivot(center,angle,PopScale(age+.062f)+.012f*Mathf.Sin(age*3.57f));
+            Pivot(center,angle,Comic.Pop(age+.062f)+.012f*Mathf.Sin(age*3.57f));
             Print(typeArt,new Rect(axis-298,center.y-64,596,128),new Rect(0,680*(beat%3),1820,380));
             GUI.matrix=matrix;
 
@@ -89,13 +83,13 @@ namespace Origami.Runtime.Dice
             if (menuHover!=command) { menuHover=command; hoverStart=ViewTime; }
             float age=ViewTime-hoverStart;
             int beat=Mathf.FloorToInt(age/1.02f);
-            float scale=PopScale(age+.028f)*(pressed.cmd==command ? .91f : 1);
+            float scale=Comic.Pop(age+.028f)*(pressed.cmd==command ? .91f : 1);
             var matrix=GUI.matrix;
             var pivot=new Vector2(rect.x,rect.center.y);
             Pivot(pivot,-1.5f+Mathf.Sin(age*23)*Mathf.Exp(-age*9)*3,scale);
             float phase=age-beat*1.02f;
             PaperBurst(new Rect(rect.x-rect.width*.19f,pivot.y-51,rect.width*1.24f,106),new Rect(0,768,1200,256),phase);
-            Pivot(pivot,0,PopScale(phase+.054f));
+            Pivot(pivot,0,Comic.Pop(phase+.054f));
             crop.y+=680*(beat%3);
             Print(typeArt,new Rect(rect.x-16,pivot.y-32,rect.width*.93f,66),crop);
             GUI.matrix=matrix;

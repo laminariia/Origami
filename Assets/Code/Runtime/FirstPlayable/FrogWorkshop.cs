@@ -319,6 +319,8 @@ namespace Origami.Runtime.FirstPlayable
             ReleaseDesk();
             ink?.Dispose();
             if(portraitTexture)Destroy(portraitTexture);
+            if(profileCutout)Destroy(profileCutout);
+            if(ReturnToChapter==null)Comic.Clear();
             foreach(var photo in prints)if(photo)Destroy(photo);
             guideRaster.Release();
             if(faceFront) Destroy(faceFront);

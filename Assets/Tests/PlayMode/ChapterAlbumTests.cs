@@ -196,11 +196,17 @@ namespace Origami.PlayTests
                 File.WriteAllBytes(path+".rgba.sheet",sheet);
                 File.WriteAllBytes(path+".rgba.turtle.sheet",sheet);
             }
-            Reset(j);Click("Desk");
+            File.WriteAllBytes(path+".rgba",new byte[384*384*4]);
+            Reset(j);
+            Call("ReadPortrait");
+            Click("Desk");
             yield return WaitForTransition();
             var desk=Get<FrogWorkshop>("workshop");
             Tap(desk,110,104);
             Assert.AreEqual(2,desk.PieceCount);
+            var image=typeof(FrogWorkshop).GetProperty("ProfileImage",Private);
+            Assert.NotNull(Get<Texture2D>("madeFrog"));
+            Assert.AreSame(Get<Texture2D>("madeFrog"),image.GetValue(desk));
             void Edit()=>Tap(desk,DeskW/2+229,DeskH/2+166);
             void Save()=>Tap(desk,DeskW/2,DeskH-48);
             void Stickers(){Tap(desk,112,95);Tap(desk,239,227);}
@@ -210,7 +216,9 @@ namespace Origami.PlayTests
             Stickers();DragBadge(desk,3);Save();
             Assert.AreEqual(8,desk.SelectedPiece.Number);
             Assert.AreEqual(Sticker.Seal,Get<Journey>("run").party[0].stickers);
-            Choose(1);Edit();
+            Choose(1);
+            Assert.IsNull(image.GetValue(desk),"An automatic turtle cannot inherit a stray portrait");
+            Edit();
             Assert.False(desk.InkSurfaces.HasInk,"An automatic turtle cannot inherit a stray old sheet");
             Stickers();Tap(desk,100,469);
             Assert.False(desk.StickerDragging);
@@ -381,6 +389,17 @@ namespace Origami.PlayTests
             Tap(desk,DeskW/2-249,DeskH/2-157);
             Assert.AreEqual(1,desk.SelectedPiece.Number);
             byte[] oldPhoto=desk.Portrait.GetRawTextureData();
+            var profile=typeof(FrogWorkshop).GetField("profileCutout",Private);
+            byte[] ProfilePixels()=>((Texture2D)profile.GetValue(desk)).GetRawTextureData();
+            Assert.True(ProfilePixels().Take(oldCutout.Length).SequenceEqual(oldCutout));
+            Tap(desk,DeskW/2-104,DeskH/2+263);
+            Assert.AreEqual(2,desk.SelectedPiece.Number);
+            int startOfSecond=otherBytes.Length-oldCutout.Length-SavedOrigami.Width*SavedOrigami.Height*3;
+            var second=otherBytes.Skip(startOfSecond).Take(oldCutout.Length);
+            Assert.True(ProfilePixels().Take(oldCutout.Length).SequenceEqual(second));
+            Tap(desk,DeskW/2-398,DeskH/2+263);
+            Assert.AreEqual(1,desk.SelectedPiece.Number);
+            Assert.True(ProfilePixels().Take(oldCutout.Length).SequenceEqual(oldCutout));
             void Modify()
             {
                 Tap(desk,DeskW/2+229,DeskH/2+166);

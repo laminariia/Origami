@@ -89,7 +89,7 @@ namespace Origami.Runtime.Dice
         void DrawLesson(Rect help,string text)
         {
             var skip=new Rect(help.xMax-153,help.y+4,149,43);
-            Box(help,Cream,8);
+            Comic.Panel(help,Cream,2.5f);
             Box(new Rect(help.x+1,help.y+2,8,help.height-4),Gold,4);
             Label(new Rect(help.x+14,help.y,help.width-176,help.height),text,19,Ink,strong);
             Button(skip,"Пропустить",Cmd.SkipTips,size:17);
@@ -103,12 +103,15 @@ namespace Origami.Runtime.Dice
                     var unit=units[spot.id+(spot.cmd==Cmd.Foe?3:0)];
                     r=new Rect(unit.center.x-84,unit.yMax+2,168,50);
                 }
-                r=Grow(r,5);
-                float w=4+Mathf.Sin(ViewTime*6);
-                Box(new Rect(r.x,r.y,r.width,w),Gold,2);
-                Box(new Rect(r.x,r.yMax-w,r.width,w),Gold,2);
-                Box(new Rect(r.x,r.y,w,r.height),Gold,2);
-                Box(new Rect(r.xMax-w,r.y,w,r.height),Gold,2);
+                float bounce=3*Mathf.Sin(ViewTime*6);
+                if(spot.cmd!=Cmd.Foe && (spot.cmd!=Cmd.Ally||focus!=spot.id))
+                {
+                    bool above=r.y>610;
+                    var arrow=above?new Rect(r.center.x-24,r.y-50+bounce,48,36):
+                        new Rect(r.x-36+bounce,r.center.y-18,44,36);
+                    if(arrow.x<0)arrow.x=0;
+                    Comic.Arrow(arrow,above?90:-8,Gold);
+                }
                 break;
             }
         }

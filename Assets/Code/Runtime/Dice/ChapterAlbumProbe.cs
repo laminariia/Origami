@@ -98,6 +98,82 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE Crane and Lion complete, edited reserve and fought on next lap");
         }
 
+        // Replay the four actual saved drawings through the normal menu, desk and combat input.
+        IEnumerator InkTour()
+        {
+            run=new ChapterSave(Path.Combine(ProofPath,"late.json")).Load();
+            if(run==null||run.party.Count!=4||run.works.Count!=4)
+                throw new InvalidOperationException("Run -lakeFolds first");
+            file=new ChapterSave(Path.Combine(ProofPath,"tour.json"));
+            run.page=Page.Map; run.battle=null; run.lessons|=SkipGuidance;
+            ReadPortrait();
+            if(!madeFrog||!madeTurtle||!madeCrane||!madeLion)throw new InvalidOperationException("Missing portrait");
+            yield return FilmWait(20);
+            yield return Glide(Where(Cmd.Load),15);
+            yield return FilmWait(12);
+            yield return ClickAt(Cmd.Load,duration:1);
+            yield return new WaitUntil(()=>!TableMoving);
+            yield return FilmWait(17);
+            yield return Shot("ink-map");
+            yield return ClickAt(Cmd.Desk);
+            yield return new WaitUntil(()=>!loading);
+            yield return FilmWait(15);
+            var area=Screen.safeArea;
+            float scale=Mathf.Min(area.width/1050f,area.height/710f);
+            float w=area.width/scale,h=area.height/scale;
+            IEnumerator Tap(float x,float y)
+            {
+                var point=MousePoint(new Vector2(area.xMin+x*scale,area.yMax-y*scale));
+                yield return Glide(point,9);yield return Glide(point,2,true);yield return Glide(point,2);
+                yield return FilmWait(11);
+            }
+            yield return Tap(110,104);
+            for(int i=0;i<4;i++)
+            {
+                if(i!=0)yield return Tap(w*.5f-104,h*.5f+263);
+                if(workshop.SelectedPiece?.Number!=4-i)throw new InvalidOperationException("Profile navigation");
+                yield return Shot("ink-profile-"+(4-i));
+                yield return FilmWait(17);
+            }
+            yield return Tap(w*.5f+356,h*.5f-313);
+            yield return Tap(w-120,39);
+            yield return new WaitUntil(()=>!loading);
+            yield return FilmWait(6);
+            yield return ClickAt(Cmd.Team);
+            yield return ClickAt(Cmd.Hero,3);
+            yield return Shot("ink-team");
+            yield return FilmWait(12);
+            yield return ClickAt(Cmd.Back);
+            yield return ClickAt(Cmd.Enter);
+            yield return new WaitUntil(()=>!TableMoving);
+            yield return FilmWait(27);
+            yield return Shot("ink-fight");
+            for(int i=1;i<=2;i++)
+            {
+                yield return ClickAt(Cmd.Ally,i,8);
+                yield return FilmWait(12);
+                yield return Shot("ink-actor-"+i);
+                int revision=Field.revision;
+                yield return ClickAt(Cmd.Die,Array.IndexOf(Field.dice,Field.dice.Max()),10);
+                yield return Glide(Where(Cmd.Card),10);
+                yield return Shot("ink-aim-"+i);
+                yield return ClickAt(Cmd.Card,duration:1);
+                yield return FilmWait(3);
+                yield return Shot("ink-hit-"+i);
+                if(revision==Field.revision)throw new InvalidOperationException("Missing hit");
+                yield return FilmWait(12);
+            }
+            yield return ClickAt(Cmd.End);
+            for(int n=0;n<150*samplesPerTick&&quipLife<=0&&Field.enemy;n++)yield return null;
+            yield return FilmWait(15);
+            if(!CanShowQuip())
+                throw new InvalidOperationException("No clear area for enemy speech");
+            yield return Shot("ink-quip");
+            yield return FilmWait(72);
+            if(quipLife>0)throw new InvalidOperationException("Speech did not expire");
+            yield return Shot("ink-after");
+        }
+
         IEnumerator BridgeAlbum()
         {
             yield return ReplayBridge(Journey.Pair,"bridge");

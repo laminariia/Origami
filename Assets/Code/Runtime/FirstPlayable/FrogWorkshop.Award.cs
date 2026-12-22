@@ -82,7 +82,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if(!File.Exists(ClaimPath))
                 {
-                    Debug.LogWarning("Блокнот: "+e.Message);
+                    Debug.LogWarning("Коллекция: "+e.Message);
                     claimFailed=true;
                     Sound(Fx.Reject);
                     ScrollAward(0);
@@ -132,11 +132,14 @@ namespace Origami.Runtime.FirstPlayable
             Round(new Rect(0,0,W,H),new Color(.075f,.045f,.17f,.52f*enter),0);
             GUI.color=old*new Color(1,1,1,enter);
             if(!reduceJournalMotion)r.y+=10*(1-enter);
-            GUI.DrawTexture(Pad(r,16),certificateArt);
+            Comic.Paint(Pad(r,29),Comic.Mark.Burst,Comic.Grape);
+            Comic.Panel(r,Cream,4);
 
             float lift=Ease(age/.36f);
             var medal=new Rect(W/2-137,r.y+30,274,250);
             if(!reduceJournalMotion)medal.y-=12*(1-lift);
+            Comic.Paint(Pad(medal,23),Comic.Mark.Burst,Ink);
+            Comic.Paint(Pad(medal,13),Comic.Mark.Burst,Gold);
             GUI.DrawTexture(medal,medalArt,ScaleMode.ScaleToFit);
             SetType(fontDisplay,23);
             noteType.wordWrap=true;
@@ -193,12 +196,9 @@ namespace Origami.Runtime.FirstPlayable
             button.size*=scale;
             button.center=ClaimButton.center;
             var hot=ClaimButton.Contains(cursor)&&!touchDevice;
-            var paper=GUI.color;
-            GUI.color*=pressed>0?new Color(.92f,.79f,.69f):hot?new Color(1.12f,1.18f,1.2f):Color.white;
-            GUI.DrawTexture(Pad(button,8),ticketArt);
-            GUI.color=paper;
-            GUI.DrawTexture(new Rect(button.x+10,button.y-9,43,51),pinArt);
-            Write(new Rect(button.x+56,button.y,button.width-112,button.height),words.claim,21,Pen,fontStrong,true);
+            button=hoverFX.Button(button,true,true,hot,pressed>0,reduceJournalMotion);
+            Comic.Arrow(new Rect(button.x+15,button.center.y-12,31,24),-7,Gold);
+            Write(new Rect(button.x+49,button.y,button.width-90,button.height),words.claim,21,Pen,fontStrong,true);
             GUI.color=old;
         }
     }

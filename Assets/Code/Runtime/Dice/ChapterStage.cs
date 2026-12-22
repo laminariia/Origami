@@ -189,7 +189,7 @@ namespace Origami.Runtime.Dice
                     top=Mathf.Max(top,head.y/head.z);
                 }
             }
-            // Keep the aim above the enemy clear of the expanded hint (177) and its 31-unit chevron.
+            // Leave room between the expanded hint (177) and the enemy for the aim arrow.
             float baseline=628-heel;
             focal=Mathf.Min(focal,Mathf.Min(536/(right-left),(baseline-210)/(top+bottom)));
             float height=Screen.height/Scale;
@@ -289,7 +289,7 @@ namespace Origami.Runtime.Dice
             if (scenery) Destroy(scenery.sprite);
             if (grain) Destroy(grain);
             if (glyphs) Destroy(glyphs);
-            if (foldCorner) Destroy(foldCorner);
+            Comic.Clear();
             foreach (var material in cityPaper.Values) Destroy(material);
         }
     }

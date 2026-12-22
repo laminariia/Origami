@@ -21,7 +21,7 @@ namespace Origami.Runtime.FirstPlayable
             if(type==Sticker.None)return null;
             if((chapter.collected&type)==0)return type==Sticker.Seal?"Найди на клетке 26 или купи в лавке за 3 монеты.":
                 "В письме от Яры, на клетке "+(type==Sticker.Carbon?2:17)+" или в лавке за 3 монеты.";
-            if((parked&type)!=0&&(ink.Stickers&type)==0)return "Эта наклейка на листе под блокнотом. Сними её с него.";
+            if((parked&type)!=0&&(ink.Stickers&type)==0)return "Наклейка на текущем листе. Сначала сними её с него.";
             if((FreeStickers&type)==0)
             {
                 var owner=chapter.works.Find(w=>(w.stickers&type)!=0);
@@ -115,8 +115,8 @@ namespace Origami.Runtime.FirstPlayable
                 bool selected=stickers?HasBadge(i):(int)ink.Stock==i;
                 var type=BadgeType(i);
                 bool locked=stickers&&Restriction(type)!=null;
-                if(pointed)Round(Pad(row,2),Gold,10);
-                Round(row,selected?Plum:locked?Soft:PrintPaper,9);
+                if(pointed)Comic.Paint(Pad(row,4),Comic.Mark.Cut,Gold);
+                Comic.Plate(row,selected?Ink:locked?Soft:PrintPaper,1.8f);
                 var point=new Vector2(row.x+30,row.center.y);
                 if(stickers)
                 {
@@ -148,14 +148,14 @@ namespace Origami.Runtime.FirstPlayable
                 }
             }
             var card=new Rect(32,Page.y+313,290,165);
-            Round(card,Cream,8);
+            Comic.Plate(card,Cream,2,Comic.Mark.Sheet);
             int k=Mathf.Clamp(supplyIndex,0,SupplyCount-1);
             var choice=BadgeType(k);
             int used=PaperRules.Cost(ink.Stickers);
             int after=stickers?PaperRules.Cost(ink.Stickers|choice):used;
             string meter=used==after?$"Занято {used} из 3":$"Занято {used} из 3    →    {after} из 3";
             Write(new Rect(card.x+12,card.y+3,260,32),meter,17,Ink,fontStrong);
-            for(int i=0;i<3;i++)Round(new Rect(card.x+12+i*89,card.y+36,83,5),i<used?Plum:i<after?Gold:Soft,2);
+            for(int i=0;i<3;i++)Comic.Gauge(new Rect(card.x+12+i*89,card.y+35,81,8),i<after?1:0,i<used?Comic.Mint:Gold);
             string effect=stickers?PaperRules.Description(choice):PaperRules.Description((PaperStock)k);
             string how=stickers?Restriction(choice)??"Перетащи на лист. Повторный перенос меняет место.":
                 "Рисунок останется на обеих сторонах. Здоровье не изменится.";

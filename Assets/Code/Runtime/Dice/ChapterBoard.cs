@@ -71,13 +71,15 @@ namespace Origami.Runtime.Dice
             bool cleared=!fight && !rolled && run.space>0 && Journey.StopAt(run.space)==StopKind.Fight;
             var kind=Journey.StopAt(at);
 
-            Panel(new Rect(24,22,348,85),Cream);
+            Comic.Paint(new Rect(27,24,354,90),Comic.Mark.Banner,Gold);
+            Comic.Plate(new Rect(24,22,348,85),Ink);
+            Comic.Paint(new Rect(29,25,87,75),Comic.Mark.Halftone,Fade(Cream,.33f));
             Mark(Journey.StopAt(run.Gate),new Vector2(70,64),31);
             string distance=fight?"":"   ·   "+Steps(run.Gate-run.space);
-            Label(new Rect(116,28,246,30),"Бой "+(run.stage+1)+" из "+(Journey.Last+1)+distance,17,Red,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(116,50,246,50),Journey.Places[run.stage],26,Ink,display,TextAnchor.MiddleLeft);
+            Label(new Rect(116,28,246,30),"Бой "+(run.stage+1)+" из "+(Journey.Last+1)+distance,17,Gold,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(116,50,246,50),Journey.Places[run.stage],26,Cream,display,TextAnchor.MiddleLeft);
 
-            Panel(new Rect(390,32,110,62),Cream);
+            Comic.Plate(new Rect(390,32,110,62),Comic.Mint);
             Mark(StopKind.Coin,new Vector2(425,63),21);
             Label(new Rect(449,34,41,58),run.coins.ToString(),22,Ink,strong);
             if (!moving)
@@ -94,21 +96,28 @@ namespace Origami.Runtime.Dice
                 Button(new Rect(1291,35,125,52),"Пауза",Cmd.Pause,size:18);
             }
 
-            Panel(new Rect(24,756,342,122),Cream);
+            var team=new Rect(24,756,342,122);
+            bool teamHot=!moving&&team.Contains(pointer);
+            float age=hoverFX.Age(team,teamHot);
+            if(teamHot)Comic.Paint(Grow(team,6),Comic.Mark.Banner,Comic.Pink);
+            Panel(team,teamHot?Gold:Cream);
             float slot=320f/run.party.Count;
             for (int i=0;i<run.party.Count;i++)
             {
                 var f=run.party[i];
                 float x=195+(i-(run.party.Count-1)*.5f)*slot;
-                Portrait(f.kind,new Rect(x-37,762,74,57));
+                var badge=new Rect(x-32,760,64,56);
+                Avatar(Grow(badge,teamHot?4+(Comic.Pop(age+.04f)-1)*16:0),f.kind,f.active||teamHot);
                 if (!f.active && f.Alive) Label(new Rect(x-42,821,84,25),"Резерв",15,Slate,strong);
                 else Health(f,new Rect(x-39,821,78,24));
             }
             Label(new Rect(36,846,318,29),"Мастерская",17,Red,strong);
-            if (!moving) Add(new Rect(24,756,342,122),Cmd.Team);
+            if (!moving) Add(team,Cmd.Team);
 
             if (moving) return;
             Panel(new Rect(386,756,1030,122),Cream);
+            Comic.Paint(new Rect(1040,757,367,120),Comic.Mark.Banner,Ink);
+            Comic.Paint(new Rect(1047,771,111,85),Comic.Mark.Halftone,Fade(Comic.Mint,.75f));
             string heading=StopNames[(int)kind];
             string body=StopNotes[(int)kind];
             var left=TextAnchor.MiddleLeft;
@@ -122,7 +131,7 @@ namespace Origami.Runtime.Dice
                 PipDie(new Rect(410,787,60,60),run.travel,false);
                 if (run.CanLand(run.Reach-1))
                 {
-                    Box(new Rect(424,684,592,56),Ink,12);
+                    Comic.Plate(new Rect(424,684,592,56),Ink,3,Comic.Mark.Banner);
                     Label(new Rect(436,684,568,56),"Раз между боями можно остановиться раньше.",19,Cream,strong);
                 }
             }
@@ -136,13 +145,13 @@ namespace Origami.Runtime.Dice
                         run.report.Substring(run.report.IndexOf("Теперь с нами",System.StringComparison.Ordinal)) :
                         "До следующего боя снова можно остановиться раньше.";
                     if (run.stage==1 && !run.HasTurtle) body="Открой схему черепахи и сложи её в мастерской.";
-                    else if(run.stage==1 && run.HasTurtle)body="Письмо от Яры. Копирка и Красная нить уже в блокноте.";
+                    else if(run.stage==1 && run.HasTurtle)body="Яра подарила Копирку и Красную нить. Ищи их в коллекции.";
                     else if(run.stage==3&&!run.party.Exists(f=>f.kind==Kind.Crane))body="Схема Журавля ждёт в мастерской.";
                 }
                 else if (fight)
                 {
                     var next=EncounterPreview();
-                    Portrait(next[0].kind,new Rect(399,773,87,86));
+                    Avatar(new Rect(402,778,78,76),next[0].kind,true);
                     heading=next.Length==1?"Соперник":"Соперники";
                     body=next[0].Name+"  "+next[0].hp;
                     for (int i=1;i<next.Length;i++) body+="     "+next[i].Name+"  "+next[i].hp;
@@ -174,7 +183,7 @@ namespace Origami.Runtime.Dice
             if (hover>=0 && hover!=at)
             {
                 var info=Journey.StopAt(hover);
-                Box(new Rect(410,110,620,91),Ink,12);
+                Comic.Plate(new Rect(410,110,620,91),Ink);
                 Mark(info,new Vector2(462,156),30);
                 Label(new Rect(512,116,499,33),StopNames[(int)info],21,Gold,strong,left);
                 Label(new Rect(512,147,499,48),StopNotes[(int)info],17,Cream,regular,left);
@@ -217,13 +226,14 @@ namespace Origami.Runtime.Dice
         {
             Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.44f));
             Panel(new Rect(210,150,1020,600),Cream);
-            Label(new Rect(260,177,920,74),"Победа!",48,Ink,display);
+            Comic.Paint(new Rect(375,117,675,159),Comic.Mark.Speed,Comic.Sun);
+            Headline(new Rect(446,161,548,81),"Победа!",52,Gold);
             Label(new Rect(260,249,920,37),Journey.Places[run.stage-1]+"    ·    +2 монеты",21,Red,strong);
             Box(new Rect(268,303,904,2),Pale);
             if (run.stage==1 && run.crowns==0 && run.HasTurtlePlan)
             {
                 var hero=run.party[0];
-                Portrait(hero.kind,new Rect(391,322,175,127));
+                Avatar(new Rect(404,316,150,122),hero.kind,true);
                 Label(new Rect(258,452,442,44),hero.Name+"   ·   Уровень "+hero.level,25,Ink,display);
                 Label(new Rect(265,505,428,64),"Новый приём «"+hero.kit[hero.kit.Count-1].Card.Name+"»\nЗдоровье восстановлено",19,Slate,strong);
                 Box(new Rect(719,340,2,225),Pale);
@@ -236,7 +246,7 @@ namespace Origami.Runtime.Dice
             {
                 Label(new Rect(254,318,520,260),run.report.Trim(),20,Ink,strong);
                 Box(new Rect(795,340,2,225),Pale);
-                Portrait(Kind.Crane,new Rect(877,322,207,172));
+                Avatar(new Rect(891,326,179,156),Kind.Crane,true);
                 Label(new Rect(796,505,379,60),"Новая схема «Журавль»",23,Ink,display);
             }
             else Label(new Rect(265,327,910,262),run.report.Trim(),24,Ink,strong);
@@ -253,7 +263,7 @@ namespace Origami.Runtime.Dice
         {
             Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.49f));
             Panel(new Rect(138,58,1164,784),Cream);
-            Label(new Rect(180,88,1080,65),"Ветер с озера",44,Ink,display);
+            Headline(new Rect(371,79,698,73),"Ветер с озера",41,Comic.Mint);
             Label(new Rect(196,165,1048,81),
                 "Брось кубик и нажми на подсвеченную клетку. Раз между боями можно остановиться раньше. Мечи и корону пропустить нельзя. Событие срабатывает только там, где ты остановишься.",21,Ink);
             for (int i=0;i<10;i++)

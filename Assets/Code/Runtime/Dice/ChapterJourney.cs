@@ -12,7 +12,8 @@ namespace Origami.Runtime.Dice
             {
                 Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.38f));
                 Panel(new Rect(313,215,814,470),Cream);
-                Label(new Rect(360,248,720,70),"Первое оригами",46,Ink,display);
+                Headline(new Rect(361,232,718,83),"Первое оригами",45,Comic.Lime);
+                Comic.Paint(new Rect(338,318,295,225),Comic.Mark.Burst,Comic.Lime);
                 Portrait(Kind.Frog,new Rect(361,340,248,180));
                 Label(new Rect(642,342,424,166),
                     "Сложи лягушку по подсказкам в мастерской. Дай ей имя и возьми в отряд. Вместе вы отправитесь в Бумажный город.",24,Ink,regular,TextAnchor.MiddleLeft);
@@ -26,13 +27,13 @@ namespace Origami.Runtime.Dice
 
         void Top(string name)
         {
-            Panel(new Rect(32,24,1376,76),Cream);
-            Label(new Rect(56,24,564,76),name,30,Ink,display,TextAnchor.MiddleLeft);
+            Comic.Plate(new Rect(32,24,1376,76),Ink,4,Comic.Mark.Sheet);
+            Label(new Rect(56,24,564,76),name,30,Gold,display,TextAnchor.MiddleLeft);
             bool fork=!wardrobe && run.page==Page.Fork;
             string detail=wardrobe?"В отряде  "+run.Active+" из 3":
                 fork || run.page==Page.Map?"Бой "+(run.stage+1)+" из "+(Journey.Last+1):null;
-            Label(new Rect(624,24,240,76),detail,20,Slate,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(fork?872:1072,24,152,76),"Монеты  "+run.coins,20,Ink,strong,TextAnchor.MiddleRight);
+            Label(new Rect(624,24,240,76),detail,20,Cream,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(fork?872:1072,24,152,76),"Монеты  "+run.coins,20,Comic.Mint,strong,TextAnchor.MiddleRight);
             if (fork) Button(new Rect(1052,38,184,48),"Мастерская",Cmd.Team,size:18);
             Button(new Rect(1248,38,144,48),"Пауза",Cmd.Pause,size:18);
         }
@@ -113,7 +114,7 @@ namespace Origami.Runtime.Dice
                     {
                         var f=run.party[i];
                         float x=720+(i-run.party.Count*.5f)*284;
-                        Portrait(f.kind,new Rect(x+20,748,80,68));
+                        Avatar(new Rect(x+22,749,75,65),f.kind,f.active);
                         Label(new Rect(x+116,748,144,32),f.Name,19,Ink,strong);
                         Health(f,new Rect(x+116,784,144,24));
                     }
@@ -138,7 +139,7 @@ namespace Origami.Runtime.Dice
                     {
                         var f=run.party[i];
                         float x=1028+(i-(run.party.Count-1)*.5f)*144-64;
-                        Portrait(f.kind,new Rect(x,534,133,82));
+                        Avatar(new Rect(x+21,534,91,77),f.kind,f.active);
                         Health(f,new Rect(x,624,128,26));
                         if (!f.active && f.Alive) Label(new Rect(x,650,128,29),"Резерв",15,Slate,strong);
                     }
@@ -158,14 +159,14 @@ namespace Origami.Runtime.Dice
             {
                 case Page.Event:
                     Portrait(Kind.Paper,new Rect(292,253,239,301));
-                    Label(new Rect(548,244,590,85),"Письмо от соседей",37,Ink,display);
+                    Headline(new Rect(548,242,594,74),"Письмо от соседей",36,Gold);
                     Label(new Rect(572,320,537,194),"«Помочь тебе расправить фигурки? Или дать ножницы для новых поделок?»",25,Ink);
                     Button(new Rect(275,591,433,68),"+5 всем и вернуть смятых",Cmd.Letter,0);
                     Button(new Rect(726,591,433,68),"Забрать ножницы",Cmd.Letter,1);
                     break;
                 case Page.Lost:
                     Portrait(Kind.Queen,new Rect(580,207,280,244));
-                    Label(new Rect(247,452,940,70),"Отряд смят",41,Ink,display);
+                    Headline(new Rect(424,449,592,68),"Отряд смят",39,Comic.Coral);
                     Label(new Rect(270,525,900,53),"На карте остались прежние здоровье и вещи. Броски повторятся.",20,Ink);
                     Button(new Rect(331,614,372,60),"Изменить отряд",Cmd.Retry);
                     Button(new Rect(737,614,372,60),"В меню",Cmd.Title);break;
@@ -182,13 +183,13 @@ namespace Origami.Runtime.Dice
                         GUI.matrix=previous;
                         if (run.folds==2) Portrait(Kind.Lion,new Rect(648,251,144,165));
                     }
-                    Label(new Rect(248,449,944,71),run.folds==0?"Королева расправила корону":run.folds==1?"Уголки сошлись":"Появилась грива",36,Ink,display);
+                    Headline(new Rect(281,442,878,66),run.folds==0?"Королева расправила корону":run.folds==1?"Уголки сошлись":"Появилась грива",35,Gold);
                     Label(new Rect(274,516,890,71),"Из золотого листа получится новая фигурка.",22,Ink);
                     Button(new Rect(420,608,600,70),new[]{"Согнуть уголки","Сложить гриву","Поднять голову льва"}[run.folds],Cmd.Fold);
                     break;
                 case Page.Won:
                     Portrait(Kind.Lion,new Rect(275,216,282,238));
-                    Label(new Rect(555,222,623,66),"Город останется!",36,Ink,display);
+                    Headline(new Rect(555,222,623,66),"Город останется!",36,Gold);
                     Label(new Rect(563,305,612,160),run.report.TrimEnd(),19,Ink,strong);
                     if(run.tabletop)
                     {
@@ -219,7 +220,7 @@ namespace Origami.Runtime.Dice
             if (manual)
             {
                 Panel(new Rect(164,48,1112,804),Cream);
-                Label(new Rect(212,72,320,64),"Как играть",38,Ink,display,TextAnchor.MiddleLeft);
+                Headline(new Rect(201,68,335,66),"Как играть",34,Comic.Mint);
                 Label(new Rect(540,72,688,64),"Доберись до замка и победи отряд Королевы.",21,Slate,strong,TextAnchor.MiddleRight);
                 void Row(int y,string heading,string body)
                 {
@@ -237,7 +238,7 @@ namespace Origami.Runtime.Dice
                 return;
             }
             Panel(new Rect(441,196,558,506),Cream,22);
-            Label(new Rect(474,234,492,79),confirm?"Новый путь?":"Пауза",41,Ink,display);
+            Headline(new Rect(471,218,498,79),confirm?"Новый путь?":"Пауза",41,Gold);
             if (confirm)
             {
                 Label(new Rect(492,325,456,119),"Прежняя игра будет заменена, когда первая фигурка войдёт в отряд.",23,Ink);
