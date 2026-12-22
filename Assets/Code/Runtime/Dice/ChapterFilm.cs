@@ -219,7 +219,7 @@ namespace Origami.Runtime.Dice
 
         IEnumerator FirstSteps(bool lake=false)
         {
-            run=new Journey(608){tabletop=lake};
+            run=lake?Journey.StartTable(608):new Journey(608);
             Resume();
             if (lake)
             {
@@ -534,7 +534,7 @@ namespace Origami.Runtime.Dice
                 }
                 try
                 {
-                    run=new Journey(608){tabletop=true};
+                    run=Journey.StartTable(608);
                     Resume();
                     yield return new WaitUntil(()=>!loading);
                     yield return FilmWait(8);

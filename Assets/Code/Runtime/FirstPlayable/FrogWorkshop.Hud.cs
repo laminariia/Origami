@@ -455,7 +455,7 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             Button(Tab(0),"Бумага",!stickers);
-            Button(Tab(1),AlbumSupplies?"Наклейки":"Стикеры",stickers);
+            Button(Tab(1),"Наклейки",stickers);
             if(AlbumSupplies){DrawSupplies();return;}
             var area=ListArea;
 

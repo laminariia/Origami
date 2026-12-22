@@ -1481,6 +1481,15 @@ namespace Origami.PlayTests
                 }
                 yield return new WaitForSecondsRealtime(.8f);
                 Assert.IsTrue(desk.Finished);
+                Tap(desk,112,95);
+                desk.SendMessage("UpdateNotes");
+                StringAssert.Contains("Наклейки",desk.ContextNote);
+                Tap(desk,239,227);
+                desk.HandlePointerFrame(new Vector2(area.xMin+100*scale,area.yMax-286*scale),true,true);
+                Assert.True(desk.StickerDragging);
+                desk.SendMessage("UpdateNotes");
+                StringAssert.Contains("фигурк",desk.ContextNote);
+                desk.CancelGesture();
                 Assert.AreEqual(2,desk.InkSurfaces.LensCount);
                 DeskClick(desk,192,92);
                 Assert.AreEqual(1,desk.InkSurfaces.LensCount);

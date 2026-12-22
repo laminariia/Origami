@@ -192,7 +192,7 @@ namespace Origami.Runtime.Dice
         IEnumerator RouteProbe(bool lake=false)
         {
             fast=true;
-            run=new Journey(9001){tabletop=lake};
+            run=lake?Journey.StartTable(9001):new Journey(9001);
             Resume();Save();
             if(lake)
             {
@@ -203,6 +203,20 @@ namespace Origami.Runtime.Dice
             for(int stage=0;stage<=Journey.Last;stage++)
             {
                 if(lake) yield return LakeWalk();
+                if(lake && stage==Journey.Last)
+                {
+                    // Equip the Crane's newly unlocked attack before facing the Queen's guards.
+                    yield return Send(Cmd.Team);
+                    int crane=run.party.FindIndex(f=>f.kind==Kind.Crane);
+                    yield return Send(Cmd.Hero,crane);
+                    var cut=run.Backpack().Single(p=>p.id==Item.PaperCut);
+                    for(int page=0;page<cut.pocket/Journey.PageSize;page++) yield return Send(Cmd.Next,1);
+                    yield return Send(Cmd.Pocket,cut.pocket);
+                    yield return Send(Cmd.Slot,0);
+                    yield return Send(Cmd.Back);
+                    if(run.party[crane].At(0)!=cut) throw new InvalidOperationException("Crane loadout");
+                    LakeCheckpoint("loadout");
+                }
                 yield return Send(Cmd.Enter);
                 if(lake)
                 {
@@ -272,7 +286,8 @@ namespace Origami.Runtime.Dice
                         throw new InvalidOperationException("Lake victory "+stage);
                     if(stage==0)
                     {
-                        if(run.coins!=2 || run.party[0].level!=2 || !run.CanAssembleTurtle || run.party.Count!=1)
+                        if(run.coins!=2 || run.party.Count!=1 || run.party[0].kind!=Kind.Helper ||
+                            run.party[0].level!=2 || !run.CanAssembleTurtle || run.HasPlan(Kind.Frog))
                             throw new InvalidOperationException("First reward");
                         yield return Shot("lake-victory");
                         yield return Send(Cmd.Plan);
@@ -289,6 +304,7 @@ namespace Origami.Runtime.Dice
                         Save();
                         LakeCheckpoint("squad");
                     }
+                    if(stage==1 && !run.HasPlan(Kind.Frog)) throw new InvalidOperationException("Missing frog plan");
                     if(stage==2)
                     {
                         if(run.party.Count!=2||!run.HasPlan(Kind.Crane)||!run.Recruit(Kind.Crane,"Ветер"))

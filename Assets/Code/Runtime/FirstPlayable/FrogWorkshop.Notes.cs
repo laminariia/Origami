@@ -93,6 +93,7 @@ namespace Origami.Runtime.FirstPlayable
         // Resolve the target from the live controls so closing a menu never strands a lesson.
         string Hint(out Rect target)
         {
+            if(stickerDrag){target=default;return words.dropSticker;}
             target=Templates;
             if(!started)
             {
@@ -138,7 +139,7 @@ namespace Origami.Runtime.FirstPlayable
             }
             if(Cue==Lesson.Eyes){target=Choice(0);return words.eyes;}
             if(Cue==Lesson.Mouth){target=Choice(1);return words.mouth;}
-            if(decorating&&!stickerDrag)
+            if(decorating)
             {
                 target=Supplies;
                 if(menu!=Menu.Supplies)return words.openSupplies;
@@ -157,7 +158,6 @@ namespace Origami.Runtime.FirstPlayable
                 return wrongWay?words.wrongWay:partition.Step.Instruction;
             }
             return Cue switch {
-                Lesson.Sticker=>words.dropSticker,
                 Lesson.Marker=>words.drawMarker,
                 Lesson.Pencil=>words.drawPencil,
                 Lesson.Eraser=>words.rub,
