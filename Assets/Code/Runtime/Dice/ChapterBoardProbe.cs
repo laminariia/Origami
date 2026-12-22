@@ -52,6 +52,15 @@ namespace Origami.Runtime.Dice
             yield return ClickAt(Cmd.Land,1);
             yield return new WaitUntil(()=>!TableMoving);
             yield return Still("gate",19);
+            if(!recording)
+            {
+                Back();
+                yield return Still("pause",12);
+                if(spots.Count!=3 || Where(Cmd.Settings).y-Where(Cmd.Close).y!=81 ||
+                    Where(Cmd.Title).y-Where(Cmd.Settings).y!=81)
+                    throw new InvalidOperationException("Unexpected gap in the pause menu");
+                yield return ClickAt(Cmd.Close);
+            }
             yield return Glide(new Vector2(Viewport.x+111,Viewport.y+53),14);
             yield return Still("goal",22);
             yield return Glide(Where(Cmd.Photo),16);

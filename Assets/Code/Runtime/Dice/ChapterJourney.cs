@@ -221,8 +221,10 @@ namespace Origami.Runtime.Dice
                 Button(new Rect(InFight?742:536,756,368,60),"Понятно",Cmd.Close);
                 return;
             }
-            Panel(new Rect(441,196,558,506),Cream,22);
-            Headline(new Rect(471,218,498,79),confirm?"Новый путь?":"Пауза",41,Gold);
+            bool tips=InFight || BeforeFirstThrow;
+            float inset=confirm || tips ? 0 : 40.5f;
+            Panel(new Rect(441,196+inset,558,506-2*inset),Cream,22);
+            Headline(new Rect(471,218+inset,498,79),confirm?"Новый путь?":"Пауза",41,Gold);
             if (confirm)
             {
                 Label(new Rect(492,325,456,119),"Прежняя игра будет заменена, когда первая фигурка войдёт в отряд.",23,Ink);
@@ -231,12 +233,10 @@ namespace Origami.Runtime.Dice
             }
             else
             {
-                Button(new Rect(516,336,408,60),"Продолжить",Cmd.Close);
-                if(InFight || BeforeFirstThrow)
-                    Button(new Rect(516,417,408,60),"Подсказки заново",Cmd.ReplayTips);
-                else Label(new Rect(516,417,408,60),"F1   ·   Управление",18,Slate,strong);
-                Button(new Rect(516,498,408,60),"Настройки",Cmd.Settings);
-                Button(new Rect(516,579,408,60),"В меню",Cmd.Title);
+                Button(new Rect(516,336+inset,408,60),"Продолжить",Cmd.Close);
+                if(tips) Button(new Rect(516,417,408,60),"Подсказки заново",Cmd.ReplayTips);
+                Button(new Rect(516,498-inset,408,60),"Настройки",Cmd.Settings);
+                Button(new Rect(516,579-inset,408,60),"В меню",Cmd.Title);
             }
         }
     }
