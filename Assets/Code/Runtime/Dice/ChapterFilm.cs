@@ -599,12 +599,12 @@ namespace Origami.Runtime.Dice
             Time.captureFramerate=0;
         }
 
-        IEnumerator FoldAndName(string hero,Kind kind=Kind.Frog)
+        IEnumerator FoldAndName(string hero,Kind kind=Kind.Helper)
         {
             var scheme=FirstPlayable.WorkshopTemplates.For(kind);
             bool turtle=kind==Kind.Turtle;
-            bool advanced=kind==Kind.Crane||kind==Kind.Lion;
-            string tag=kind==Kind.Frog?"lake":scheme.Id;
+            bool advanced=scheme.Folds is FirstPlayable.PaperSequence;
+            string tag=kind==Kind.Helper?"lake":scheme.Id;
             var area=Screen.safeArea;
             float scale=Mathf.Min(area.width/1050f,area.height/710f);
             float w=area.width/scale,h=area.height/scale;
@@ -616,7 +616,7 @@ namespace Origami.Runtime.Dice
                 yield return Glide(point,2);
                 yield return FilmWait(10);
             }
-            if(kind==Kind.Frog)
+            if(kind==Kind.Helper)
             {
                 yield return DeskButton(80,40);
                 yield return Shot("lake-templates");
@@ -625,7 +625,7 @@ namespace Origami.Runtime.Dice
             if (!workshop.Ready || workshop.StepIndex!=0) throw new InvalidOperationException("Unfolded "+tag);
             int steps=scheme.Folds.Count;
             bool repeated=false;
-            if(advanced)
+            if(advanced && kind!=Kind.Helper)
             {
                 var ink=workshop.InkSurfaces;
                 ink.Stroke(true,new Vector2(.31f,.57f),new Vector2(.36f,.59f),FirstPlayable.PaperInk.Tool.Marker,Color.cyan);
@@ -679,7 +679,7 @@ namespace Origami.Runtime.Dice
                     yield return FilmWait(14);
                     yield return Shot(tag+"-result");
                     workshop.UndoStep();
-                    if(workshop.StepIndex!=step||!workshop.InkSurfaces.HasInk)
+                    if(workshop.StepIndex!=step||kind!=Kind.Helper&&!workshop.InkSurfaces.HasInk)
                         throw new InvalidOperationException("Undo lost the ink");
                     yield return FilmWait(15);
                     yield return Shot(tag+"-undo");
@@ -699,6 +699,15 @@ namespace Origami.Runtime.Dice
                 yield return FilmWait(12);
             }
             yield return Shot(tag+"-folded");
+            if(kind==Kind.Helper)
+            {
+                yield return DeskButton(w-192,92);
+                yield return Glide(new Vector2(1140,554),10);
+                yield return FilmWait(45);
+                if(workshop.InkSurfaces.LensCount!=1)
+                    throw new InvalidOperationException("Single lens");
+                yield return Shot("lake-single");
+            }
             yield return DeskButton(w/2,h-48);
             if (!workshop.Naming) throw new InvalidOperationException("Name dialog");
             for(int i=1;i<=hero.Length;i++)
@@ -724,11 +733,13 @@ namespace Origami.Runtime.Dice
             if(!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Welcome)
                 throw new InvalidOperationException("Workshop welcome");
             yield return Shot("lake-workshop");
-            const string hero="Квакша";
+            const string hero="Винтик";
             yield return FoldAndName(hero);
-            if(workshop || !AtLake || run.party[0].Name!=hero || !madeFrog || run.party[0].work<=0 ||
+            if(workshop || !AtLake || run.party[0].Name!=hero || !madeHelper || run.party[0].work<=0 ||
                 file.Load()?.party[0].Name!=hero || run.works.Count!=1)
-                throw new InvalidOperationException("Named frog not saved");
+                throw new InvalidOperationException("Named helper not saved");
+            using(var paper=FirstPlayable.SavedOrigami.LoadWork(AlbumFolder,run,run.works[0]).ReadPaper())
+                if(paper.LensCount!=1)throw new InvalidOperationException("Glasses did not survive reloading");
             yield return FilmWait(36);
             yield return Shot("lake-first-turn");
             if(Hit(TableDie().center).cmd!=Cmd.Throw)throw new InvalidOperationException("The die itself must be clickable");
@@ -746,7 +757,7 @@ namespace Origami.Runtime.Dice
             yield return Shot("lake-unfold");
             yield return new WaitUntil(()=>!TableMoving);
             yield return FilmWait(39);
-            if(pressFrog==null || Field.heroes[0].Name!=hero) throw new InvalidOperationException("Folded fighter");
+            if(!helperPaper[0] || Field.heroes[0].Name!=hero) throw new InvalidOperationException("Folded fighter");
             yield return Shot("lake-tutorial");
             int commands=0;
             while(InFight)
@@ -786,7 +797,7 @@ namespace Origami.Runtime.Dice
             if(saved.page!=Page.Map || saved.space!=1 || !saved.CanAssembleTurtle || saved.party[0].Name!=hero ||
                 saved.party[0].level!=2 || tray.Space!=1) throw new InvalidOperationException("Board after reward");
             yield return Shot("lake-back");
-            Debug.Log($"PROBE first game complete, folded {FirstPlayable.FrogWorkshop.StepCount}, commands={commands}, named, level 2, plan, map");
+            Debug.Log($"PROBE first game complete, folded {FirstPlayable.WorkshopTemplates.Helper.Folds.Count}, commands={commands}, named, level 2, plan, map");
             string deferred=Path.Combine(ProofPath,"deferred.json");
             File.WriteAllText(deferred,JsonUtility.ToJson(saved,true));
             yield return DeferredAlbum();
@@ -811,9 +822,9 @@ namespace Origami.Runtime.Dice
 
         IEnumerator DeferredAlbum()
         {
-            const string hero="Квакша";
             run=new ChapterSave(Path.Combine(ProofPath,"deferred.json")).Load();
             if(run==null||!run.HasTurtlePlan||run.HasTurtle)throw new InvalidOperationException("Missing first reward");
+            var hero=run.party[0];
             file=new ChapterSave(Path.Combine(ProofPath,"album.json"));
             Save();
             ReadPortrait();
@@ -849,8 +860,8 @@ namespace Origami.Runtime.Dice
             yield return FoldAndName(turtle,Kind.Turtle);
             var saved=file.Load();
             if(workshop || !AtLake || saved.page!=Page.Map || saved.space!=1 || !saved.HasTurtle ||
-                saved.party[1].Name!=turtle || saved.party[0].Name!=hero || saved.Active!=2 ||
-                saved.works.Count!=2 || !madeTurtle || !madeFrog)
+                saved.party[1].Name!=turtle || saved.party[0].Name!=hero.Name || saved.Active!=2 ||
+                saved.works.Count!=2 || !madeTurtle || !Artwork(hero.kind))
                 throw new InvalidOperationException("Named turtle not saved");
             yield return FilmWait(40);
             yield return Shot("turtle-table");
@@ -924,7 +935,7 @@ namespace Origami.Runtime.Dice
                 yield return ClickAt(Cmd.Enter);
                 yield return new WaitUntil(()=>!TableMoving);
                 yield return FilmWait(38);
-                if(pressFrog==null || !turtlePaper[0] || Field.heroes[1].Name!=turtle)
+                if(!(hero.kind==Kind.Helper?helperPaper[0]:frogPaper[0]) || !turtlePaper[0] || Field.heroes[1].Name!=turtle)
                     throw new InvalidOperationException("Lost handcrafted party");
                 yield return Shot("turtle-battle");
                 yield return ClickAt(Cmd.Ally,1);

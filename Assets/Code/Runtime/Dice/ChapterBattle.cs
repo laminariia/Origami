@@ -54,7 +54,7 @@ namespace Origami.Runtime.Dice
             var sb=new StringBuilder();
             if (card.Charge>0 && next.Team[m.Actor].At(m.Slot).charge>0)
                 return "Заряд "+next.Team[m.Actor].At(m.Slot).charge+" из "+card.Charge;
-            if (card.Aim==Aim.Dice || card.Id==Item.Spring)
+            if (card.Aim==Aim.Dice || card.Id==Item.Spring || card.Id==Item.WindUp)
             {
                 sb.Append("Грани");
                 foreach(int face in next.dice) if(face>0) sb.Append(' ').Append(face);
@@ -141,7 +141,7 @@ namespace Origami.Runtime.Dice
             else if (!enemy)
             {
                 if (heldSlot==piece.slot && held>=0) first=b.dice[held];
-                bool teaching=AtLake && run.stage==0 && card.Id==Item.Hop && (run.lessons&SkipGuidance)==0;
+                bool teaching=AtLake && run.stage==0 && StarterAttack(card.Id) && (run.lessons&SkipGuidance)==0;
                 if ((over || pending==piece.slot || teaching && !Dragging) && matches && d>=0)
                 {
                     if (first==0) first=b.dice[d];

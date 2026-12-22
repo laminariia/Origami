@@ -252,7 +252,7 @@ namespace Origami.Runtime.Dice
                     if(ChoosingStop)BeginPhoto();
                     break;
                 case Cmd.OpenPlan:
-                    if(!mailOpen || !run.HasPlan((Kind)i) || i==(int)Kind.Frog)break;
+                    if(!mailOpen || !run.HasPlan((Kind)i) || (Kind)i==run.party[0].kind)break;
                     ToggleMail();
                     changed=run.ReadPlan((Kind)i);
                     if((Kind)i==Kind.Turtle){planOpen=true;break;}

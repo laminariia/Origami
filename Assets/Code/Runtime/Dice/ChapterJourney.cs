@@ -12,12 +12,12 @@ namespace Origami.Runtime.Dice
             {
                 Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.38f));
                 Panel(new Rect(313,215,814,470),Cream);
-                Headline(new Rect(361,232,718,83),"Первое оригами",45,Comic.Lime);
-                Comic.Paint(new Rect(338,318,295,225),Comic.Mark.Burst,Comic.Lime);
-                Portrait(Kind.Frog,new Rect(361,340,248,180));
+                Headline(new Rect(361,232,718,83),"Первое оригами",45,Comic.Accent(Kind.Helper));
+                Comic.Paint(new Rect(338,318,295,225),Comic.Mark.Burst,Comic.Mint);
+                Comic.Helper(new Rect(361,336,248,187));
                 Label(new Rect(642,342,424,166),
-                    "Сложи лягушку по подсказкам в мастерской. Дай ей имя и возьми в отряд. Вместе вы отправитесь в Бумажный город.",24,Ink,regular,TextAnchor.MiddleLeft);
-                Button(new Rect(600,565,472,68),"Сложить лягушку",Cmd.Desk,size:23);
+                    "Сложи бумажного миньона по подсказкам в мастерской. Дай ему имя и возьми в отряд. Вместе вы отправитесь в Бумажный город.",24,Ink,regular,TextAnchor.MiddleLeft);
+                Button(new Rect(600,565,472,68),"Сложить миньона",Cmd.Desk,size:23);
                 Button(new Rect(368,565,210,68),"В меню",Cmd.Title,size:20);
                 return;
             }

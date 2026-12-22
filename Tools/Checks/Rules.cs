@@ -103,8 +103,8 @@ static class Rules
         foreach(string value in new[]{" ","---","-4 9","<b>Я</b>","a\n","\tB","A\rC","Я_1","Я😀","δ","13букв1234567"})
             Assert(!Figure.ValidName(value) && !frog.TryName(value) && frog.Name=="Ёж-Я 42 ёABC","invalid name "+value);
         Assert(!Figure.ValidName(" Ё") && !Figure.ValidName("я ") && frog.TryName("Я"),"normalized name");
-        for(int i=1;i<Book.Health.Length;i++)
-            Assert(new Figure((Kind)i).TryName("Ква")==Figure.IsHero((Kind)i),"nameable heroes "+i);
+        foreach(var kind in Enum.GetValues<Kind>().Where(Book.IsFighter))
+            Assert(new Figure(kind).TryName("Ква")==Figure.IsHero(kind),"nameable heroes "+kind);
         for(int face=1;face<=6;face++)
         {
             var start=new Journey(49){tabletop=true};
@@ -299,8 +299,46 @@ static class Rules
         Assert(fresh.Finish() && fresh.RewardPlan==Kind.Turtle && fresh.Unread(Kind.Turtle),"first plan from real victory");
     }
 
+    static void HelperStart()
+    {
+        Assert((int)Kind.Any==9 && (int)Item.Decree==39 && !Book.IsFighter(Kind.Any) &&
+            !Book.IsFighter(Kind.Paper) && !Book.IsFighter((Kind)(-1)), "stable combat IDs");
+        var j=Journey.StartTable(9001);
+        Assert(j.tabletop && j.party.Single().At(0).id==Item.Wrench && j.HasPlan(Kind.Helper) &&
+            !j.Unread(Kind.Helper) && !j.HasPlan(Kind.Frog) && !j.Recruit(Kind.Frog,"Ква"), "helper alone");
+        bool Fight() => j.RollTravel(6) && j.Land(j.Gate) && j.Enter() && Sim.Fight(j.battle).win==1 && j.Finish();
+        Assert(Fight() && j.RewardPlan==Kind.Turtle && !j.HasPlan(Kind.Frog) &&
+            j.party[0].At(1).id==Item.Bolt && j.RecruitTurtle("Тина") && j.ReturnToBoard(), "unlock bolt and turtle");
+        Assert(Fight() && j.RewardPlan==Kind.Frog && j.Unread(Kind.Frog) && !j.HasPlan(Kind.Crane) &&
+            j.ReturnToBoard() && j.RollTravel(6) && j.Land(j.Gate) && j.Enter(), "defer frog");
+        foreach(var hero in j.battle.heroes) hero.hp=0;
+        Assert(j.Finish() && j.RestartRoute() && j.Unread(Kind.Frog) && j.ReadPlan(Kind.Frog) &&
+            !j.ReadPlan(Kind.Frog) && j.ValidTable(), "keep frog mail after loss");
+        Assert(Fight() && j.ReturnToBoard() && Fight() && j.RewardPlan==Kind.Any && !j.Unread(Kind.Frog) &&
+            j.Recruit(Kind.Frog,"Ква") && !j.Recruit(Kind.Frog,"Ква"), "no duplicate after replay");
+        j=new Journey(9001){tabletop=true};
+        Assert(!j.HasPlan(Kind.Helper) && Fight() && j.RecruitTurtle("Тина") && j.ReturnToBoard() &&
+            Fight() && j.RewardPlan==Kind.Helper && j.ReadPlan(Kind.Helper) && j.ValidTable() &&
+            j.party[0].kind==Kind.Frog, "old starter retained");
+
+        var b=Arena(1,2,4,6);
+        var helper=b.heroes[0]=Sim.Build(Kind.Helper,4);
+        b.heroes[1].hp-=5;
+        Assert(b.Play(new Move(1,0,0,0,0)) && b.foes[0].crease==2 &&
+            b.Play(new Move(2,0,2,1)) && b.dice[1]==4 && helper.shield==2 &&
+            b.Play(new Move(3,0,1,1,0)) && b.foes[0].hp==5 && b.foes[0].weak==2, "wrench, wind up and bolt");
+        Assert(b.Play(new Move(4,0,3,2,1)) && b.heroes[1].hp==b.heroes[1].max-2 &&
+            b.heroes[1].shield==3, "repair one ally");
+        b=Arena(5,6);
+        helper=b.heroes[0]=new Figure(Kind.Helper);
+        var wheel=helper.Learn(Item.Flywheel);
+        Assert(b.Play(new Move(1,0,wheel.slot,0)) && wheel.charge==5 &&
+            b.Play(new Move(2,0,wheel.slot,1)) && b.foes.All(f=>f.hp==f.max-6 && f.crease==2), "flywheel");
+    }
+
     public static void Run()
     {
+        HelperStart();
         RewindAndMail();
         TableRoute();
         DeferredTurtle();
@@ -373,7 +411,7 @@ static class Rules
         var kill=Tactics.Choose(combo);
         Assert(kill.HasValue && combo.Preview(kill.Value).Lost,"finish immediately");
 
-        foreach(var kind in Sim.Line.Append(Kind.Lion))
+        foreach(var kind in Sim.Line.Append(Kind.Lion).Append(Kind.Helper))
         {
             var hero=new Figure(kind);
             for(int level=1;level<=5;level++)

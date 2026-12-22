@@ -25,7 +25,7 @@ namespace Origami.Runtime.Dice
             OpenAlbumCopy("late");
             run.stage=3;run.space=11;run.travel=0;run.braked=false;run.tailwind=false;
             run.page=Page.Victory;run.battle=null;
-            run.report="Квакша и Капля добрались до Площади.";
+            run.report=run.party[0].Name+" и Капля добрались до Площади.";
             Save();Resume();
             yield return FilmWait(50);
             yield return Shot("crane-reward");
@@ -111,7 +111,7 @@ namespace Origami.Runtime.Dice
             file=new ChapterSave(Path.Combine(ProofPath,"tour.json"));
             run.page=Page.Map; run.battle=null; run.lessons|=SkipGuidance;
             ReadPortrait();
-            if(!madeFrog||!madeTurtle||!madeCrane||!madeLion)throw new InvalidOperationException("Missing portrait");
+            if(!Artwork(run.party[0].kind)||!madeTurtle||!madeCrane||!madeLion)throw new InvalidOperationException("Missing portrait");
             yield return FilmWait(20);
             yield return Glide(Where(Cmd.Load),15);
             yield return FilmWait(12);
@@ -203,6 +203,13 @@ namespace Origami.Runtime.Dice
             }
             run.stage=3;run.space=16;run.seed=1;run.travel=0;run.braked=false;run.tailwind=false;
             run.page=Page.Map;run.battle=null;run.lessons|=SkipGuidance;
+            // This comparison specifically exercises Tongue followed by the turtle's shield.
+            if(run.party[0].kind==Kind.Helper)
+            {
+                if(!run.Recruit(Kind.Frog,"Квакша") || !run.Toggle(0))
+                    throw new InvalidOperationException("Bridge needs the frog");
+                (run.party[0],run.party[2])=(run.party[2],run.party[0]);
+            }
             foreach(var hero in run.party)
             {
                 while(hero.level<3)hero.Gain(hero.Next);

@@ -117,6 +117,7 @@ namespace Origami.Runtime.Dice
             float compression=leap ? load : 0;
             float height=(.15f+.85f*standing)*(1+.014f*idle-.32f*compression+.16f*unfold);
             float lean=thrust*18-kick*25+lift*3+idle*1.4f+load*(leap?-11:9);
+            if(figure.kind==Kind.Helper)position.y+=.08f*scale*Mathf.Abs(Mathf.Sin(lean*Mathf.Deg2Rad));
             var root=actors[i];
             root.SetLocalPositionAndRotation(position,Quaternion.Euler(0,yaw,0)*Quaternion.Euler(lean,0,kick*7));
             root.localScale=new Vector3(1+.12f*compression,height,1)*scale*(1+.07f*lift+.06f*select);

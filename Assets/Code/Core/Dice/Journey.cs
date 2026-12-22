@@ -27,25 +27,42 @@ namespace Origami.Core.Dice
         public List<Piece> box = new List<Piece>();
         public Battle battle;
 
-        public Journey(int seed)
+        public Journey(int seed) : this(seed, Kind.Frog) { }
+        public static Journey StartTable(int seed) => new Journey(seed, Kind.Helper) { tabletop = true };
+
+        Journey(int seed, Kind starter)
         {
             this.seed = seed;
-            party.Add(new Figure(Kind.Frog));
+            party.Add(new Figure(starter));
         }
 
         public static readonly string[] Places = { "Крыльцо", "Переулок", "Площадь", "Старый мост",
             "Почта", "Крыши", "У ворот", "Замок Королевы" };
 
         static readonly int[] Gates = { 1, 7, 11, 16, 20, 25, 29, 34 };
-        public bool HasPlan(Kind kind) => kind == Kind.Frog || tabletop && Figure.IsHero(kind) &&
-            (party.Exists(f => f.kind == kind) || crowns > 0 ||
-             kind == Kind.Turtle && Math.Max(stage,clearedBeforeLoss) >= 1 ||
-             kind == Kind.Crane && Math.Max(stage,clearedBeforeLoss) >= 3);
+        public bool HasPlan(Kind kind)
+        {
+            if (!tabletop) return kind == Kind.Frog;
+            if (!Figure.IsHero(kind)) return false;
+            if (crowns > 0 || party.Exists(f => f.kind == kind)) return true;
+            int cleared = Math.Max(stage, clearedBeforeLoss);
+            return kind switch {
+                Kind.Turtle => cleared >= 1,
+                Kind.Frog or Kind.Helper => cleared >= 2,
+                Kind.Crane => cleared >= 3,
+                _ => false
+            };
+        }
 
         public Kind RewardPlan => tabletop && page == Page.Victory && crowns == 0 && stage > clearedBeforeLoss ?
-            stage == 1 ? Kind.Turtle : stage == 3 ? Kind.Crane : Kind.Any : Kind.Any;
+            stage switch {
+                1 => Kind.Turtle,
+                2 => party[0].kind == Kind.Helper ? Kind.Frog : Kind.Helper,
+                3 => Kind.Crane,
+                _ => Kind.Any
+            } : Kind.Any;
 
-        public bool Unread(Kind kind) => kind != Kind.Frog && HasPlan(kind) &&
+        public bool Unread(Kind kind) => HasPlan(kind) &&
             (readPlans & (1 << (int)kind)) == 0 && !party.Exists(f => f.kind == kind);
 
         public bool ReadPlan(Kind kind)
@@ -92,7 +109,8 @@ namespace Origami.Core.Dice
 
         public bool ValidTable()
         {
-            const int plans = (1 << (int)Kind.Turtle) | (1 << (int)Kind.Crane) | (1 << (int)Kind.Lion);
+            const int plans = (1 << (int)Kind.Turtle) | (1 << (int)Kind.Crane) | (1 << (int)Kind.Lion) |
+                              (1 << (int)Kind.Frog) | (1 << (int)Kind.Helper);
             if (clearedBeforeLoss < 0 || clearedBeforeLoss > Last || (readPlans & ~plans) != 0) return false;
             if (!tabletop) return page != Page.Victory && space == 0 && travel == 0 && !braked && !tailwind;
             if (stage < 0 || stage > Last || travel < 0 || travel > 6) return false;

@@ -12,7 +12,7 @@ namespace Origami.Runtime.Dice
             Shadow=new Color32(27,24,39,74), Pale=new Color32(219,217,222,255);
         static readonly Color[] Dye={new Color32(33,88,74,255),new Color32(27,79,100,255),Plum,
             new Color32(142,71,26,255),Red,new Color32(102,45,91,255),new Color32(122,63,38,255),
-            new Color32(85,51,87,255),Ink,new Color32(75,55,115,255)};
+            new Color32(85,51,87,255),Ink,new Color32(75,55,115,255),new Color32(15,76,164,255)};
         readonly Comic.Hover hoverFX=new Comic.Hover();
         GUIStyle style;
         readonly GUIContent content=new GUIContent();
@@ -119,6 +119,7 @@ namespace Origami.Runtime.Dice
                 GUI.DrawTexture(area,custom,ScaleMode.ScaleToFit,true);
                 return;
             }
+            if(kind==Kind.Helper){Comic.Helper(area);return;}
             var r=Cuts[(int)kind];
             float k=Mathf.Min(area.width/r.width,area.height/r.height);
             GUI.DrawTextureWithTexCoords(new Rect(area.center.x-r.width*k/2,area.center.y-r.height*k/2,
@@ -148,6 +149,7 @@ namespace Origami.Runtime.Dice
             float s=r.width*.36f;
             switch (kind)
             {
+                case Kind.Helper: Comic.Helper(r);break;
                 case Kind.Frog:
                     Marker(p+new Vector2(-s*.6f,-s*.37f),s*.5f,color);
                     Marker(p+new Vector2(s*.6f,-s*.37f),s*.5f,color);

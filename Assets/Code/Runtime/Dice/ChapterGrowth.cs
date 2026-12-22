@@ -5,8 +5,8 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        readonly (int level,int xp,int hp,bool participant)[] beforeGain=new (int,int,int,bool)[4];
-        readonly (Figure actor,int level,Piece unlock)[] openings=new (Figure,int,Piece)[4*(Book.MaxLevel-1)];
+        readonly (int level,int xp,int hp,bool participant)[] beforeGain=new (int,int,int,bool)[Book.HeroCount];
+        readonly (Figure actor,int level,Piece unlock)[] openings=new (Figure,int,Piece)[Book.HeroCount*(Book.MaxLevel-1)];
         int openingCount,openingIndex;
         float openedAt;
         bool levelSound;

@@ -99,6 +99,7 @@ namespace Origami.Runtime.FirstPlayable
                 {
                     var sample=new Rect(point.x-19,point.y-18,38,36);
                     var tone=active.Kind==Kind.Crane?Berry:active.Kind==Kind.Lion?Gold:
+                        active.Kind==Kind.Helper?Comic.Accent(Kind.Helper):
                         FoldingTurtle?new Color32(62,126,180,255):new Color32(150,193,118,255);
                     Round(sample,i==0?tone:i==1?Cream:Gold,4);
                     for(int n=1;n<6;n++)

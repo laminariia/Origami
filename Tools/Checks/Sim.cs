@@ -26,7 +26,8 @@ static class Sim
     {
         public int win, turns, dice, spent, hits, hurt, heal, guard, idle, stuck, moves, focused, usefulMoves;
         public int[] by = new int[3];
-        public int[] equipped = new int[40], legal = new int[40], use = new int[40];
+        static readonly int ItemCount = Enum.GetValues<Item>().Length;
+        public int[] equipped = new int[ItemCount], legal = new int[ItemCount], use = new int[ItemCount];
         public override string ToString() => $"win={win} t={turns} dmg={hits} hpLost={hurt} used={spent}/{dice}";
     }
     public static string State(Battle b)

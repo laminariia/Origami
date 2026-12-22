@@ -25,7 +25,7 @@ namespace Origami.Runtime.Dice
         int selectedHero;
         Piece chosen;
         FrogWorkshop workshop;
-        Texture2D madeFrog, madeTurtle, madeCrane, madeLion;
+        Texture2D madeFrog, madeTurtle, madeCrane, madeLion, madeHelper;
         string notice;
         float noticeTime;
         readonly List<Spot> spots = new List<Spot>(80);
@@ -162,7 +162,7 @@ namespace Origami.Runtime.Dice
                 if (Film) workshop.ReplayMouse=filmMouse;
 #endif
                 if (inviting || run?.tabletop==true)
-                    workshop.BeginChapter(inviting ? new Journey(Environment.TickCount){tabletop=true} : run,
+                    workshop.BeginChapter(inviting ? Journey.StartTable(Environment.TickCount) : run,
                         AlbumFolder,direct,inviting?null:portraitPath,CommitAlbum);
                 if(collection)workshop.ShowCollection();
             }
@@ -226,6 +226,7 @@ namespace Origami.Runtime.Dice
                         case Kind.Turtle: madeTurtle=image;break;
                         case Kind.Crane: madeCrane=image;break;
                         case Kind.Lion: madeLion=image;break;
+                        case Kind.Helper: madeHelper=image;break;
                     }
                 }
                 catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException || e is FormatException)
@@ -239,7 +240,8 @@ namespace Origami.Runtime.Dice
             if(madeTurtle)Destroy(madeTurtle);
             if(madeCrane)Destroy(madeCrane);
             if(madeLion)Destroy(madeLion);
-            madeFrog=madeTurtle=madeCrane=madeLion=null;
+            if(madeHelper)Destroy(madeHelper);
+            madeFrog=madeTurtle=madeCrane=madeLion=madeHelper=null;
         }
 
         static Texture2D PortraitFromBytes(byte[] data)

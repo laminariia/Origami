@@ -30,8 +30,8 @@ namespace Origami.Runtime.Dice
 
             // Reuse a real work on a fresh route. Never write to the source fixtures.
             run=Copy("deferred");
-            var frog=run.party[0];
-            run.party[0]=new Figure(Kind.Frog){nickname=frog.nickname,work=frog.work,paper=frog.paper,stickers=frog.stickers};
+            var starter=run.party[0];
+            run.party[0]=new Figure(starter.kind){nickname=starter.nickname,work=starter.work,paper=starter.paper,stickers=starter.stickers};
             run.stage=run.space=run.lessons=run.coins=run.readPlans=0;
             run.report="";
             file=new ChapterSave(Path.Combine(ProofPath,"map-tour.json"));

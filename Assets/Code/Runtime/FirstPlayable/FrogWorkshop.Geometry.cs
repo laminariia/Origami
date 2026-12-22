@@ -217,7 +217,7 @@ namespace Origami.Runtime.FirstPlayable
             var mesh=new Mesh {name="Paper skin"};
             var p=new Vector3[n*8]; var uv=new Vector2[n*8];
             // Leave room for picking at the desk. In battle an open seam flickers as the stack turns.
-            float thickness=sequence is PaperSequence?PaperSequence.Ply:FrogPaper.LayerGap;
+            float thickness=sequence is PaperSequence paper?paper.Ply:FrogPaper.LayerGap;
             float halfThickness=thickness*(picking ? .475f : .5f);
             for(int i=0;i<n;i++)
             {

@@ -10,10 +10,12 @@ namespace Origami.Runtime.Dice
         int splitResult=-1;
         Spot suggested;
 
+        static bool StarterAttack(Item id)=>id==Item.Wrench || id==Item.Hop;
+
         void NoteLesson(Move move,Item item)
         {
             splitResult=-1;
-            if(item==Item.Hop)
+            if(StarterAttack(item))
             {
                 run.lessons|=TriedHop;
                 if(Battle.Valid(Field.foes,move.Target) && Field.foes[move.Target].crease>0) run.lessons|=TriedCrease;
@@ -46,8 +48,10 @@ namespace Origami.Runtime.Dice
             bool first=run.stage==0 && (AtLake || (run.lessons&TriedHop)==0);
             if(focus<0)
             {
-                if(first && b.heroes[0].kind==Kind.Frog && b.heroes[0].kit.Exists(p=>p.id==Item.Hop && p.slot>=0)) return Point(Cmd.Ally,0,
-                    string.IsNullOrEmpty(b.heroes[0].nickname)?"Выбери Лягушку":"Выбери фигурку «"+b.heroes[0].Name+"»");
+                var hero=b.heroes[0];
+                if(first && hero.kit.Exists(p=>StarterAttack(p.id) && p.slot>=0))
+                    return Point(Cmd.Ally,0,hero.kind==Kind.Frog && string.IsNullOrEmpty(hero.nickname)?
+                        "Выбери Лягушку":"Выбери фигурку «"+hero.Name+"»");
                 return null;
             }
             var actor=b.heroes[focus];
@@ -64,21 +68,21 @@ namespace Origami.Runtime.Dice
                                 return Point(Cmd.Die,i,"Возьми кубик "+b.dice[i]+" для «Ножниц»");
                 }
             }
-            if(actor.kind!=Kind.Frog) return null;
-            var hop=actor.kit.Find(p=>p.id==Item.Hop && p.slot>=0);
-            if(hop==null || hop.spent>=hop.Card.Uses) return null;
+            var attack=actor.kit.Find(p=>StarterAttack(p.id) && p.slot>=0);
+            if(attack==null || attack.spent>=attack.Card.Uses) return null;
+            string name=attack.id==Item.Hop?"«Пружинку»":"«Ключ»";
             bool fold=(run.lessons&TriedCrease)==0;
             int target=b.DefaultTarget;
             if(run.stage==0 && b.foes[target].crease>0)
             {
                 if(d<0) return Point(Cmd.Die,Array.FindIndex(b.dice,x=>x>0),"Сгиб даст +2 урона. Возьми ещё кубик");
-                return Point(Cmd.Card,hop.slot,"Примени «Пружинку» по сгибу. Урон +2");
+                return Point(Cmd.Card,attack.slot,"Примени "+name+" по сгибу. Урон +2");
             }
             if(!first && !fold) return null;
             if(d>=0)
             {
-                if(fold && b.dice[d]<=3) return Point(Cmd.Card,hop.slot,"Примени «Пружинку» для сгиба");
-                return first?Point(Cmd.Card,hop.slot,"Положи кубик в «Пружинку»"):null;
+                if(fold && b.dice[d]<=3) return Point(Cmd.Card,attack.slot,"Примени "+name+" для сгиба");
+                return first?Point(Cmd.Card,attack.slot,"Положи кубик в "+name):null;
             }
             int next=Array.FindIndex(b.dice,x=>x>0 && x<=3);
             if(next<0 && !first) return null;

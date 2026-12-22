@@ -46,7 +46,8 @@ namespace Origami.Runtime.FirstPlayable
             if(editing!=null){noteText=null;return;}
             if(firstOrigami&&Finished&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
             {
-                string note=FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":FoldingFrog?
+                string note=active==WorkshopTemplates.Helper?"Выбери очки справа. Дай миньону имя и возьми его в отряд.":
+                    FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":FoldingFrog?
                     "Дай лягушке имя и добавь её в отряд.":"Дай фигурке имя и добавь её в отряд.";
                 if(chapter!=null&&!NewMember)note="Дай имя и сохрани ещё одну работу в коллекцию.";
                 else if(chapter?.Active>=3)note="В отряде трое. Дай имя и отправь фигурку в резерв.";
@@ -96,7 +97,9 @@ namespace Origami.Runtime.FirstPlayable
             if(!started)
             {
                 if(menu!=Menu.Templates)return words.chooseTemplate;
-                target=Entry(0);return inventory.Available.Count>1?"Выбери схему для нового листа.":words.chooseFrog;
+                target=Entry(0);
+                if(inventory.Available.Count>1)return "Выбери схему для нового листа.";
+                return inventory.Owns(WorkshopTemplates.Helper)?"Выбери схему «Миньон».":words.chooseFrog;
             }
             if(paletteOpen)
             {

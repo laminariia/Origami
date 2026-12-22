@@ -1345,23 +1345,46 @@ namespace Origami.PlayTests
                 DeskClick(desk,w-100,230);
                 Assert.AreEqual(FrogWorkshop.Lesson.Fold,desk.Cue);
                 yield return new WaitForSecondsRealtime(.8f);
-                for (int i=0;i<FrogWorkshop.StepCount;i++) desk.CommitCurrentStepImmediately();
+                Vector2 ScreenPoint(Vector2 p)=>new Vector2(p.x,Screen.height-p.y);
+                for(int i=0;i<WorkshopTemplates.Helper.Folds.Count;i++)
+                {
+                    float deadline=Time.realtimeSinceStartup+3;
+                    while((desk.IsViewMoving || !desk.CanAdjustView) && Time.realtimeSinceStartup<deadline) yield return null;
+                    Assert.True(desk.TryGetFoldGuide(Screen.width,Screen.height,out var guide),$"Подсказка {i+1}");
+                    desk.HandlePointerFrame(ScreenPoint(guide.Start),true,true);
+                    Assert.True(desk.IsDragging,$"Захват {i+1}");
+                    desk.HandlePointerFrame(ScreenPoint(guide.Target),false,true);
+                    desk.HandlePointerFrame(ScreenPoint(guide.Target),false,false);
+                    while(desk.StepIndex==i && Time.realtimeSinceStartup<deadline) yield return null;
+                    Assert.AreEqual(i+1,desk.StepIndex);
+                }
                 yield return new WaitForSecondsRealtime(.8f);
                 Assert.IsTrue(desk.Finished);
+                Assert.AreEqual(2,desk.InkSurfaces.LensCount);
+                DeskClick(desk,192,92);
+                Assert.AreEqual(1,desk.InkSurfaces.LensCount);
+                DeskClick(desk,192,92);
+                Assert.Zero(desk.InkSurfaces.LensCount);
+                DeskClick(desk,75,92);
+                Assert.AreEqual(2,desk.InkSurfaces.LensCount);
+                DeskClick(desk,192,92);
                 DeskClick(desk,w/2,h-48);
                 Assert.IsTrue(desk.Naming);
                 desk.DraftName="<>";
                 DeskClick(desk,w/2+118,h/2+94);
                 Assert.IsTrue(desk.Naming);
                 Assert.IsFalse(File.Exists(path));
-                desk.DraftName="Квакша";
+                desk.DraftName="Винтик";
                 DeskClick(desk,w/2+118,h/2+94);
                 yield return WaitForTransition();
                 var table=Get<Journey>("run");
                 Assert.AreEqual(1,Directory.GetFiles(path+".journal","*.squad.fold").Length);
-                Assert.AreEqual("Квакша",table.party[0].Name);
+                Assert.AreEqual("Винтик",table.party[0].Name);
+                Assert.AreEqual(Kind.Helper,table.party[0].kind);
+                Assert.AreEqual(Item.Wrench,table.party[0].At(0).id);
+                Assert.IsFalse(table.HasPlan(Kind.Frog));
                 Assert.IsTrue(table.party[0].active);
-                Assert.IsTrue(Get<Texture2D>("madeFrog"));
+                Assert.IsTrue(Get<Texture2D>("madeHelper"));
                 Assert.IsTrue(table.tabletop);
                 Click("Title");
                 yield return null;
@@ -1370,13 +1393,14 @@ namespace Origami.PlayTests
                 Assert.AreSame(old,Get<Journey>("previousRun"));
                 Click("Title");
                 Assert.AreSame(table,Get<Journey>("run"));
-                Assert.IsTrue(Get<Texture2D>("madeFrog"));
+                Assert.IsTrue(Get<Texture2D>("madeHelper"));
                 Assert.AreEqual(Page.Battle,new ChapterSave(previous).Load().page);
                 var first=new ChapterSave(path).Load();
                 Assert.IsTrue(first.tabletop);
                 Assert.AreEqual(Page.Map,first.page);
                 Assert.Zero(first.coins);
-                Assert.AreEqual("Квакша",first.party[0].Name);
+                Assert.AreEqual("Винтик",first.party[0].Name);
+                Assert.AreEqual(Kind.Helper,first.works[0].kind);
                 Click("New");
                 Click("Yes");
                 Click("Desk");
@@ -1387,7 +1411,7 @@ namespace Origami.PlayTests
                 Click("Title");
                 Click("Load");
                 Assert.AreSame(table,Get<Journey>("run"));
-                Assert.AreEqual("Квакша",Get<ChapterSave>("file").Load().party[0].Name);
+                Assert.AreEqual("Винтик",Get<ChapterSave>("file").Load().party[0].Name);
             }
             finally
             {

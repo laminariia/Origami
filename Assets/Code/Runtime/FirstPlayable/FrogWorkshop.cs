@@ -304,7 +304,7 @@ namespace Origami.Runtime.FirstPlayable
 
         public void SetFinishedFace(bool eyes,bool mouth)
         {
-            if(!Finished||!FoldingFrog||dragging||drawing||orbiting||paletteOpen)return;
+            if(!ShowFaceButtons||dragging||drawing||orbiting||paletteOpen)return;
             bool oldEyes=ink.EyesEnabled,oldMouth=ink.MouthEnabled;
             if(oldEyes==eyes&&oldMouth==mouth)return;
             Remember(()=>ink.SetFace(oldEyes,oldMouth));

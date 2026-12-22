@@ -25,7 +25,7 @@ namespace Origami.Runtime.Dice
             "сгиб" or "Сгиб" or "сгибу" => Sign.Crease,
             "Клякса" or "кляксу" or "кляксы" => Sign.Blot,
             "Сила" or "сила" => Sign.Power,
-            "слабость" => Sign.Weak,
+            "слабость" or "Слабость" => Sign.Weak,
             "Лечение" => Sign.Heal,
             "□" => Sign.Die,
             _ => Sign.None

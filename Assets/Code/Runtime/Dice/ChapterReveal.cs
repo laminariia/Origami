@@ -46,10 +46,8 @@ namespace Origami.Runtime.Dice
                     Destroy(levelModel.gameObject);
                 }
                 levelHero=hero;
-                var prefab=Resources.Load<GameObject>("City/Cast/"+hero.kind);
-                var model=Instantiate(prefab,levelStage.transform);
-                ApplyCityPaper(model);
-                levelFolded=DressFolded(hero.kind,model)!=null;
+                var model=CastModel(hero.kind,levelStage.transform,out var folded);
+                levelFolded=folded!=null;
                 levelModel=model.transform;
                 var lit=new MaterialPropertyBlock();
                 lit.SetFloat("_Lift",.16f);
@@ -68,9 +66,10 @@ namespace Origami.Runtime.Dice
             lens.ResetProjectionMatrix();
             lens.orthographic=true;
             lens.orthographicSize=Screen.height/Scale/560f;
-            lens.transform.SetPositionAndRotation(new Vector3(0,levelFolded?.20f:.72f,0)-angle*Vector3.forward*8,angle);
+            float center=hero.kind==Kind.Helper?.57f:levelFolded?.20f:.72f;
+            lens.transform.SetPositionAndRotation(new Vector3(0,center,0)-angle*Vector3.forward*8,angle);
             levelModel.SetPositionAndRotation(new Vector3(-1.16f,spring*.14f,0),
-                Quaternion.Euler(0,Mathf.Lerp(119,158,turn)+Mathf.Sin(age*1.6f)*5,0));
+                Quaternion.Euler(0,Mathf.Lerp(119,158,turn)+(hero.kind==Kind.Helper?180:0)+Mathf.Sin(age*1.6f)*5,0));
             levelModel.localScale=Vector3.one*(.84f+.16f*turn+.082f*spring);
         }
 
