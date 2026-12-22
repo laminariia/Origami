@@ -139,7 +139,7 @@ namespace Origami.Runtime.Dice
                 Comic.Paint(tab,Comic.Mark.Cut,changed?Gold:Ink);
                 Label(tab,badge,WordWidth(badge,15)<=tab.width-4?15:13,changed?Ink:Cream,strong);
             }
-            else
+            else if (card.Owner!=Kind.Helper)
             {
                 Comic.Paint(new Rect(r.xMax-46,r.y+head/2-15,37,30),Comic.Mark.Badge,Ink);
                 Glyph(new Rect(r.xMax-40,r.y+head/2-12,24,24),card.Id);
@@ -148,6 +148,17 @@ namespace Origami.Runtime.Dice
             while (font>16 && WordWidth(card.Name,font)>title.width-4) font--;
             Label(title,card.Name,font,Ink,display);
             var socket=SocketRect(r,0,Mathf.Max(1,card.Cost));
+            if (card.Owner==Kind.Helper && card.Cost==1)
+            {
+                float side=Mathf.Min(socket.width*.88f,socket.x-r.x-22);
+                var tool=new Rect((r.x+socket.x-side)/2,socket.center.y-side/2,side,side);
+                Comic.Paint(Grow(tool,3),Comic.Mark.Badge,accent);
+                Comic.Paint(tool,Comic.Mark.Badge,Ink);
+                Glyph(Grow(tool,-side*.12f),card.Id);
+                var flash=new Rect(r.xMax-(tool.xMax-r.x),tool.y,side,side);
+                Comic.Paint(flash,Comic.Mark.Speed,Fade(accent,.24f));
+                Comic.Paint(Grow(flash,-side*.2f),Comic.Mark.Spark,accent);
+            }
             if (card.Cost==0) Glyph(Grow(socket,-4),card.Id);
             for (int i=0;i<card.Cost;i++)
             {

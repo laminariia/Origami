@@ -13,11 +13,12 @@ namespace Origami.Runtime
             Lime=new Color32(203,246,92,255), Steel=new Color32(90,86,106,255);
         internal static Color Accent(Kind kind) => kind switch
         {
-            Kind.Frog=>Lime, Kind.Turtle=>Mint, Kind.Crane=>Grape, Kind.Lion=>Sun, _=>Coral
+            Kind.Frog=>Lime, Kind.Turtle=>Mint, Kind.Crane=>Grape, Kind.Lion=>Sun,
+            Kind.Helper=>new Color32(255,222,22,255), _=>Coral
         };
         internal enum Mark { Cut, Banner, Badge, Arrow, Burst, Speed, Spark, Tail, Bolt, Slash, Heart, Halftone, Slot, Sheet, Socket, Warning,
-            Plane, Wing, Crane, Disk, Smoke, Blast, Fold }
-        const int Pitch=384, Border=4, Rows=6;
+            Plane, Wing, Crane, Disk, Smoke, Blast, Fold, Bib, Head, Crease, Smile }
+        const int Pitch=384, Border=4, Rows=7;
         static Texture2D atlas;
 
         // Coordinates are percentages from the top left. Rasterize the silhouettes once,
@@ -86,6 +87,10 @@ namespace Origami.Runtime
             Shape(Mark.Plane, 0,38, 100,0, 76,100, 50,73, 33,90, 29,53);
             Shape(Mark.Wing, 29,53, 92,9, 41,62, 33,90);
             Shape(Mark.Crane, 0,5, 48,48, 71,8, 64,49, 85,25, 100,43, 87,39, 68,80, 46,97, 34,75, 12,88, 27,61);
+            Shape(Mark.Head, 0,28, 19,0, 81,0, 100,28, 100,100, 0,100);
+            Shape(Mark.Bib, 0,0, 100,0, 98,50, 86,100, 65,100, 50,57, 35,100, 14,100, 2,50);
+            Shape(Mark.Crease, 0,0, 100,100, 0,100);
+            Shape(Mark.Smile, 0,20, 12,0, 32,40, 50,48, 68,40, 88,0, 100,20, 83,70, 65,95, 50,100, 35,95, 17,70);
             Shape(Mark.Fold, 4,10, 64,57, 47,94, 29,60);
             Shape(Mark.Smoke, 4,52, 0,42, 3,29, 11,22, 21,22, 25,12, 35,5, 45,4, 53,9,
                 64,0, 78,4, 86,16, 85,24, 96,33, 99,45, 93,57, 98,68, 96,78, 89,86,
@@ -174,6 +179,41 @@ namespace Origami.Runtime
             }
             GUI.matrix=old;
         }
+        internal static void Helper(Rect r)
+        {
+            var old=GUI.matrix;
+            float size=Mathf.Min(r.width,r.height);
+            bool stamp=size<=30;
+            GUI.matrix*=Matrix4x4.TRS(r.center,Quaternion.Euler(0,0,-5),Vector3.one*(size/(stamp?66:100)));
+            if(stamp)GUI.matrix*=Matrix4x4.Translate(new Vector3(0,24,0));
+            Color yellow=Accent(Kind.Helper), blue=new Color32(9,124,246,255);
+            if(!stamp)
+            {
+                for(int s=-1;s<=1;s+=2)
+                {
+                    Plate(new Rect(s*36-11,7,22,13),yellow,1.7f,Mark.Sheet);
+                    Paint(new Rect(s*44-3,7,6,13),Mark.Sheet,blue);
+                }
+                Plate(new Rect(-28,-7,56,51),blue,2,Mark.Bib);
+                Paint(new Rect(0,-6,27,25),Mark.Crease,Alpha(Ink,.12f));
+                Paint(new Rect(-27,18,54,1.4f),Mark.Sheet,Alpha(Ink,.32f));
+            }
+            var head=new Rect(-28,-44,56,38);
+            Paint(Pad(head,1.8f),Mark.Head,Ink);
+            Paint(head,Mark.Head,yellow);
+            Paint(new Rect(-29,-29,58,6),Mark.Sheet,Ink);
+            for(int s=-1;s<=1;s+=2)
+            {
+                var rim=new Rect(s*8.6f-10,-36,20,20);
+                Paint(rim,Mark.Disk,Ink);
+                Paint(Pad(rim,-2.8f),Mark.Disk,Snow);
+                Paint(Pad(rim,-6.8f),Mark.Disk,Ink);
+                if(size>60)Paint(new Rect(rim.center.x-2,-28,2,2),Mark.Disk,Snow);
+            }
+            Paint(new Rect(-7,-14,14,5.5f),Mark.Smile,Ink);
+            GUI.matrix=old;
+        }
+
         internal static void Journal(Rect r)
         {
             var old=GUI.matrix;

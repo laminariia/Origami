@@ -334,7 +334,7 @@ namespace Origami.Runtime.Dice
             Pivot(card.center,1.5f);
             Comic.Plate(new Rect(card.x+13,card.yMax-18,98,52),Cream,4,Comic.Mark.Tail);
             Comic.Plate(card,Cream,4,Comic.Mark.Sheet);
-            Label(new Rect(527,390,602,59),"Сложим Лягушку!",43,Red,strong,TextAnchor.MiddleLeft);
+            Label(new Rect(527,390,602,59),"Сложим Миньона!",43,Red,strong,TextAnchor.MiddleLeft);
             Label(new Rect(527,451,604,96),"Покажем ей, на что способны\n«бесполезные бумажки»!",34,Ink,strong,TextAnchor.MiddleLeft);
             GUI.matrix=matrix;
 

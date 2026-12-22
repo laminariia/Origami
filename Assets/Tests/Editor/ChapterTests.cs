@@ -12,6 +12,22 @@ namespace Origami.Tests
     public sealed class ChapterTests
     {
         [Test]
+        public void FiveDifferentHeroesSurviveReloadWithTwoInReserve()
+        {
+            var j=Journey.StartTable(154);
+            j.crowns=1;
+            foreach(var kind in new[]{Kind.Turtle,Kind.Frog,Kind.Crane,Kind.Lion})
+                Assert.True(j.Recruit(kind,Book.Names[(int)kind]));
+            j.party[0].Gain(16);
+            var saved=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(5,saved.party.Count);
+            Assert.AreEqual(3,saved.Active);
+            Assert.AreEqual(Item.Flywheel,saved.party[0].kit.Last().id);
+            Assert.AreEqual(Item.Hop,saved.party[2].At(0).id);
+            Assert.True(saved.Toggle(0)&&saved.Toggle(4));
+        }
+
+        [Test]
         public void OriginalDeferredSaveAndOldRosterUnlockOnlyTheirOwnPlans()
         {
             var j=ChapterSave.Decode(File.ReadAllText("Docs/Dice/Workshop/Deferred-v2.json"));

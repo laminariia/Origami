@@ -48,6 +48,7 @@ namespace Origami.Core.Dice
 
         public Figure(Kind kind, int extraHealth = 0)
         {
+            if (!Book.IsFighter(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
             this.kind = kind;
             max = hp = Book.Health[(int)kind] + extraHealth;
             var lessons = Book.Lessons[(int)kind];
@@ -55,7 +56,7 @@ namespace Origami.Core.Dice
             if (!IsHero(kind)) Learn(lessons[1]);
         }
         public static bool IsHero(Kind k) =>
-            k == Kind.Frog || k == Kind.Crane || k == Kind.Turtle || k == Kind.Lion;
+            k == Kind.Helper || k == Kind.Frog || k == Kind.Crane || k == Kind.Turtle || k == Kind.Lion;
 
         public static bool ValidName(string value)
         {

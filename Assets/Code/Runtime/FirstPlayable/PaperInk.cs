@@ -48,6 +48,8 @@ namespace Origami.Runtime.FirstPlayable
         Color32[][] eyeDecals,mouthDecals;
         public bool EyesEnabled { get; private set; }
         public bool MouthEnabled { get; private set; }
+        readonly bool minion;
+        public int LensCount=>!minion?0:EyesEnabled?1:MouthEnabled?2:0;
         public bool HasInk { get; private set; }
 
         // Capture each affected texel once per gesture, including both layers under the eraser.
@@ -116,6 +118,7 @@ namespace Origami.Runtime.FirstPlayable
                 {
                     float v=(Noise(x,y)-.5f)*8f+(Mathf.PerlinNoise(x*.064f,y*.19f)-.5f)*10f;
                     var c=kind switch {
+                        Kind.Helper=>MinionPrint.Paper[side][y*Size+x],
                         Kind.Crane=>side==0?new Color32(199,55,65,255):new Color32(245,127,98,255),
                         Kind.Lion=>side==0?new Color32(247,173,60,255):new Color32(255,244,215,255),
                         _=>side==0 ? new Color32(164,217,88,255) : new Color32(158,220,53,255)
@@ -124,6 +127,9 @@ namespace Origami.Runtime.FirstPlayable
                 }
                 dirty[side]=true;
             }
+            // Minions use the two existing face slots for mutually exclusive glasses.
+            minion=kind==Kind.Helper;
+            if(minion){eyeDecals=MinionPrint.Single;mouthDecals=MinionPrint.Pair;}
             if(kind==Kind.Turtle)PrintTurtle();
             else Apply();
         }

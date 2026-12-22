@@ -12,6 +12,47 @@ namespace Origami.PlayTests
     public sealed partial class ChapterPlayTests
     {
         [UnityTest]
+        public IEnumerator HelperTeachesTheWrenchAndFrogLetterStartsFolding()
+        {
+            var j=Journey.StartTable(79);
+            j.space=1;
+            Assert.True(j.Enter());
+            j.battle.dice=new[]{2,6,0,0,0,0};
+            Reset(j);
+            yield return new WaitForSecondsRealtime(1.3f);
+            Assert.IsNotEmpty(Get<Transform[]>("actors")[0].GetComponentsInChildren<MeshRenderer>());
+            StringAssert.Contains("Миньон",(string)Call("LessonText"));
+            Click("Ally");
+            Click("Die");
+            StringAssert.Contains("Ключ",(string)Call("LessonText"));
+            Click("Card");
+            Call("TickBattle",1f);
+            StringAssert.Contains("+2",(string)Call("LessonText"));
+
+            var second=Journey.StartTable(80);
+            second.stage=2;
+            second.space=7;
+            second.page=Page.Victory;
+            Reset(second);
+            yield return null;
+            Click("ReturnBoard");
+            yield return new WaitForSecondsRealtime(1.3f);
+            Assert.IsTrue(second.Unread(Kind.Frog));
+            Click("Inbox");
+            Click("OpenPlan",(int)Kind.Frog);
+            yield return WaitForTransition();
+            var desk=Get<FrogWorkshop>("workshop");
+            Assert.True(desk.Ready);
+            Assert.False(Get<ChapterSave>("file").Load().Unread(Kind.Frog));
+            for(int i=1;i<FrogWorkshop.StepCount;i++)desk.CommitCurrentStepImmediately();
+            Assert.False(desk.Finished);
+            desk.CommitCurrentStepImmediately();
+            Assert.True(desk.Finished);
+            game.StartCoroutine((IEnumerator)Call("LeaveDesk"));
+            yield return WaitForTransition();
+        }
+
+        [UnityTest]
         public IEnumerator LosingOnBridgeRestoresHomeAndDeferredMail()
         {
             var j=new Journey(21){tabletop=true,stage=3,space=16,coins=5,braked=true};

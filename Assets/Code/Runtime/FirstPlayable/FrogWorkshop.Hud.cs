@@ -52,7 +52,7 @@ namespace Origami.Runtime.FirstPlayable
             helpOpen||confirmRestart||paletteOpen||Templates.Contains(p)||Supplies.Contains(p)||
             (menu!=Menu.None&&Page.Contains(p))||Turn.Contains(p)||(ShowFaceButtons&&(Choice(0).Contains(p)||Choice(1).Contains(p)))||
             (tool!=Tool.Fold&&Brush.Contains(p));
-        bool ShowFaceButtons=>Finished&&FoldingFrog;
+        bool ShowFaceButtons=>Finished&&(FoldingFrog||active==WorkshopTemplates.Helper);
 
         void HandlePalette(Vector2 p,bool press,bool down)
         {
@@ -148,6 +148,12 @@ namespace Origami.Runtime.FirstPlayable
             }
             if(Turn.Contains(p)){Flip();return true;}
             if(ShowFaceButtons){
+                if(active==WorkshopTemplates.Helper)
+                {
+                    if(Choice(0).Contains(p)){SetFinishedFace(ink.LensCount!=1,false);return true;}
+                    if(Choice(1).Contains(p)){SetFinishedFace(false,ink.LensCount!=2);return true;}
+                    return InHud(p);
+                }
                 if(Choice(0).Contains(p)){if(Cue==Lesson.Eyes)Cue=Lesson.Mouth;SetFinishedFace(!ink.EyesEnabled,ink.MouthEnabled);return true;}
                 if(Choice(1).Contains(p)){if(Cue==Lesson.Mouth)Cue=Lesson.Paper;SetFinishedFace(ink.EyesEnabled,!ink.MouthEnabled);return true;}
             }
@@ -315,7 +321,11 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if(!TurtleLesson)Toolbar(Supplies,decorationsIcon,"Украшения",menu==Menu.Supplies);
                 Toolbar(Turn,flipIcon,"Оборот",reversed);
-                if(ShowFaceButtons){Button(Choice(0),"Глаза",ink.EyesEnabled,CanAdjustView);Button(Choice(1),"Рот",ink.MouthEnabled,CanAdjustView);}
+                if(ShowFaceButtons)
+                {
+                    Button(Choice(0),FoldingFrog?"Глаза":"Один глаз",FoldingFrog?ink.EyesEnabled:ink.LensCount==1,CanAdjustView);
+                    Button(Choice(1),FoldingFrog?"Рот":"Два глаза",FoldingFrog?ink.MouthEnabled:ink.LensCount==2,CanAdjustView);
+                }
                 if(tool!=Tool.Fold)DrawBrush();
             }
 
@@ -405,6 +415,8 @@ namespace Origami.Runtime.FirstPlayable
                         var model=new Rect(p.x-27,p.y-27,54,54);
                         Comic.Cutout(Pad(model,hot?6:1),portrait);
                     }
+                    else if(item==WorkshopTemplates.Helper)
+                        Comic.Helper(new Rect(p.x-23,p.y-23,46,46));
                     else if(item==WorkshopTemplates.Frog)
                     {
                         Dot(p,16,new Color32(167,213,108,255));

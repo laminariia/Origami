@@ -252,6 +252,7 @@ namespace Origami.Core.Dice
                 case Item.Pencil: dice[m.Die] = a + 1; return true;
                 case Item.Tailwind: dice[m.Die] = 7 - a; Boost(f, 1); return true;
                 case Item.Spring: dice[m.Die] = a + 1; Boost(f, piece.plus ? 3 : 2); return true;
+                case Item.WindUp: dice[m.Die] = a + 2; Guard(f, piece.plus ? 3 : 2); return true;
                 case Item.Scissors:
                 case Item.Stamp:
                     dice[m.Die] = card.Id == Item.Stamp ? a : (a + 1) / 2;
@@ -282,7 +283,11 @@ namespace Origami.Core.Dice
             int ink = 0;
             switch (c.Id)
             {
+                case Item.Wrench:
                 case Item.Hop: hit = a + (c.Plus ? 1 : 0); mark = a <= 3; break;
+                case Item.Bolt: hit = c.Plus ? 6 : 5; break;
+                case Item.SpareParts: Heal(t, 3); Guard(t, 3); return;
+                case Item.Flywheel: hit = 6; mark = true; break;
                 case Item.Tongue: hit = t.crease > 0 ? 7 : 4; break;
                 case Item.Splash: hit = 3; mark = true; break;
                 case Item.Leap: hit = 15; break;
@@ -319,6 +324,7 @@ namespace Origami.Core.Dice
             }
             int bonus = c.Aim == Aim.AllEnemies || c.Aim == Aim.Adjacent || c.Aim == Aim.WeakestPair
                 ? Math.Min(1, f.power) : f.power;
+            bool weaken = c.Id == Item.Dust || c.Id == Item.Bolt && t.crease > 0;
             int damage = Math.Max(0, hit + t.crease + bonus - f.weak);
             int blocked = Math.Min(t.shield, damage);
             t.shield -= blocked;
@@ -355,7 +361,7 @@ namespace Origami.Core.Dice
                 t.creaseOwner = enemy ? 0 : actor + 1;
             }
             if (ink > 0) t.blot = Math.Min(4, t.blot + ink);
-            if (c.Id == Item.Dust) t.weak = 2;
+            if (weaken) t.weak = 2;
         }
 
         // Equal faces are interchangeable. Only enumerate the first copy of each legal pair.

@@ -10,7 +10,7 @@ namespace Origami.Runtime.Dice
     {
         const int SheetBytes = PaperInk.Size*PaperInk.Size*4;
         readonly Material[] frogPaper = new Material[2], turtlePaper = new Material[2];
-        readonly Material[] cranePaper=new Material[2],lionPaper=new Material[2];
+        readonly Material[] cranePaper=new Material[2],lionPaper=new Material[2],helperPaper=new Material[2];
         Material cutEdge;
         Action<float> pressFrog;
         string FoldPath => portraitPath+".sheet";
@@ -62,6 +62,7 @@ namespace Origami.Runtime.Dice
             ClearPaper(turtlePaper);
             ClearPaper(cranePaper);
             ClearPaper(lionPaper);
+            ClearPaper(helperPaper);
         }
 
         static void ClearPaper(Material[] paper)
@@ -76,14 +77,16 @@ namespace Origami.Runtime.Dice
         }
 
         Texture2D Artwork(Kind kind) => kind switch {
-            Kind.Frog=>madeFrog,Kind.Turtle=>madeTurtle,Kind.Crane=>madeCrane,Kind.Lion=>madeLion,_=>null
+            Kind.Frog=>madeFrog,Kind.Turtle=>madeTurtle,Kind.Crane=>madeCrane,Kind.Lion=>madeLion,
+            Kind.Helper=>madeHelper,_=>null
         };
 
         Action<float> DressFolded(Kind kind, GameObject model)
         {
-            if(!Artwork(kind)) return null;
-            var paper=kind switch {Kind.Turtle=>turtlePaper,Kind.Crane=>cranePaper,Kind.Lion=>lionPaper,_=>frogPaper};
-            if(!paper[0])
+            if(!Artwork(kind)&&kind!=Kind.Helper) return null;
+            var paper=kind switch {Kind.Turtle=>turtlePaper,Kind.Crane=>cranePaper,Kind.Lion=>lionPaper,
+                Kind.Helper=>helperPaper,_=>frogPaper};
+            if(!paper[0]&&Artwork(kind))
             {
                 try
                 {
@@ -117,8 +120,17 @@ namespace Origami.Runtime.Dice
                 {
                     ClearPaper(paper);
                     Say("Рисунок не открылся. Портрет остался в мастерской.");
-                    return null;
+                    if(kind!=Kind.Helper)return null;
                 }
+            }
+            // The helper has no prefab to fall back to when its saved drawing is missing.
+            if(!paper[0])
+            {
+                using var blank=new PaperInk(Kind.Helper);
+                blank.SetFace(false,true);
+                blank.Apply();
+                for(int i=0;i<2;i++)
+                    paper[i]=new Material(paperShader){mainTexture=Instantiate(blank.Texture(i==0)),color=Color.white};
             }
             foreach(var mesh in model.GetComponentsInChildren<MeshRenderer>()) mesh.enabled=false;
             if(!cutEdge) cutEdge=new Material(paperShader) {color=new Color32(217,215,155,255)};

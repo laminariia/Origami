@@ -9,7 +9,7 @@ namespace Origami.Runtime.FirstPlayable
     // A vertex created by a late crease inherits the full motion of its parent panel.
     public abstract class PaperSequence : IFoldSequence
     {
-        internal const float Ply=.000003f;
+        internal virtual float Ply=>.000003f;
 
         protected sealed class Panel
         {

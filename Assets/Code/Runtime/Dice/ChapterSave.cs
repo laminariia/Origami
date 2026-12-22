@@ -16,7 +16,7 @@ namespace Origami.Runtime.Dice
 
         static bool Valid(Figure f, bool legacy)
         {
-            if (f == null || (uint)f.kind >= Book.Health.Length || f.kit == null ||
+            if (f == null || !Book.IsFighter(f.kind) || f.kit == null ||
                 !Figure.ValidName(f.nickname) || (!f.CanName && !string.IsNullOrEmpty(f.nickname)) ||
                 !PaperRules.Valid(f.paper,f.stickers) || f.work < 0 || f.creaseOwner < 0 ||
                 (f.crease == 0 && f.creaseOwner != 0) ||
@@ -90,7 +90,7 @@ namespace Origami.Runtime.Dice
                 r.stage < 0 || r.stage > Journey.Last || !Enum.IsDefined(typeof(Page),r.page) || !r.ValidTable() ||
                 r.coins < 0 || r.crowns < 0 || r.folds < 0 || r.folds > 3 ||
                 (r.page == Page.Crown && r.folds == 3) || r.report == null ||
-                r.party.Count < 1 || r.party.Count > 4 || r.party.Exists(f => !Valid(f,legacy) || !Figure.IsHero(f.kind)) ||
+                r.party.Count < 1 || r.party.Count > Book.HeroCount || r.party.Exists(f => !Valid(f,legacy) || !Figure.IsHero(f.kind)) ||
                 r.Active < 1 || r.Active > 3 || !r.ValidWorks() ||
                 r.box.Exists(p => p == null || !Enum.IsDefined(typeof(Item),p.id) || p.slot != -1 || p.Card.Owner != Kind.Any))
                 throw new InvalidDataException("Некорректный лист пути");

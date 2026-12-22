@@ -48,6 +48,7 @@ namespace Origami.Runtime.FirstPlayable
                 lookFrom=deskCamera.transform.rotation;
                 Zoom=requestedZoom=1;ApplyLens();
                 if(FoldingFrog)ink.SetFace(true,false);
+                else if(active==WorkshopTemplates.Helper)ink.SetFace(false,true);
             }
             Sound(Finished?Fx.Finish:Fx.Fold);
         }
@@ -93,12 +94,14 @@ namespace Origami.Runtime.FirstPlayable
 
         // Keep the near foot above the save tab at the default detail zoom.
         Vector3 DetailPosition=>sequence switch {
+            HelperSequence _=>new Vector3(-.026f,.082f,-.235f),
             TurtleSequence _=>new Vector3(-.112f,.135f,-.151f),
             CraneSequence _=>new Vector3(-.163f,.193f,-.182f),
             LionSequence _=>new Vector3(.097f,.089f,-.218f),
             _=>new Vector3(-.022f,.1804f,-.0418f)
         };
         Vector3 DetailCenter=>sequence switch {
+            HelperSequence _=>new Vector3(0,.050f,0),
             TurtleSequence _=>new Vector3(0,.022f,-.009f),
             CraneSequence _=>new Vector3(0,.043f,0),
             LionSequence _=>new Vector3(0,.04f,0),

@@ -121,11 +121,13 @@ namespace Origami.Runtime.Dice
 
         void HeroTabs(float y,bool toggle)
         {
+            float pitch=Mathf.Min(220,880f/run.party.Count);
+            float width=pitch-12;
             for (int i=0;i<run.party.Count;i++)
             {
-                float x=47+(4-run.party.Count)*110+i*220;
+                float x=487+(i-run.party.Count*.5f)*pitch;
                 var f=run.party[i];
-                var tile=new Rect(x,y,208,65);
+                var tile=new Rect(x,y,width,65);
                 bool selected=i==selectedHero&&(wardrobe||!pressBag);
                 bool hot=tile.Contains(pointer);
                 float age=hoverFX.Age(tile,hot);
@@ -140,11 +142,11 @@ namespace Origami.Runtime.Dice
                 if(selected||hot)Comic.Turn(badge.center,-3,1.08f*Comic.Pop(Mathf.Min(ViewTime-focusAt,age)+.055f));
                 Avatar(badge,f.kind,selected||hot);
                 GUI.matrix=matrix;
-                Label(new Rect(x+69,y,130,26),f.Name+"   "+f.level,16,Ink,strong);
-                Health(f,new Rect(x+75,y+27,121,21));
-                Comic.Gauge(new Rect(x+75,y+52,121,8),f.Next==0?1:(float)f.xp/f.Next,Comic.Grape);
+                Label(new Rect(x+69,y,width-78,26),f.Name+"   "+f.level,16,Ink,strong);
+                Health(f,new Rect(x+75,y+27,width-87,21));
+                Comic.Gauge(new Rect(x+75,y+52,width-87,8),f.Next==0?1:(float)f.xp/f.Next,Comic.Grape);
                 Add(tile,Cmd.Hero,i);
-                if (toggle) Button(new Rect(x,y+69,208,33),!f.Alive?"До отдыха":f.active?"В отряде":"Резерв",
+                if (toggle) Button(new Rect(x,y+69,width,33),!f.Alive?"До отдыха":f.active?"В отряде":"Резерв",
                     Cmd.Toggle,i,f.Alive,size:16);
             }
         }

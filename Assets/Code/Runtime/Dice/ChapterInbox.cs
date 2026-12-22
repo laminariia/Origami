@@ -5,8 +5,8 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        static readonly Kind[] Letters={Kind.Lion,Kind.Crane,Kind.Turtle};
-        static string PlanName(Kind kind)=>kind==Kind.Lion?"Лев":kind==Kind.Crane?"Журавль":"Черепаха";
+        static readonly Kind[] Letters={Kind.Lion,Kind.Crane,Kind.Frog,Kind.Helper,Kind.Turtle};
+        static string PlanName(Kind kind)=>Book.Names[(int)kind];
         bool mailOpen;
         float mailAge,announcing;
         Rect mailPanel;
@@ -39,6 +39,7 @@ namespace Origami.Runtime.Dice
             int all=0,unread=0;
             foreach(var kind in Letters)
             {
+                if(kind==run.party[0].kind)continue;
                 if(run.HasPlan(kind))all++;
                 if(run.Unread(kind))unread++;
             }
@@ -85,7 +86,7 @@ namespace Origami.Runtime.Dice
             int index=0;
             foreach(var kind in Letters)
             {
-                if(!run.HasPlan(kind))continue;
+                if(kind==run.party[0].kind || !run.HasPlan(kind))continue;
                 var row=new Rect(panel.x+16,panel.y+72+90*index++,401,79);
                 var arrow=new Rect(row.xMax-78,row.y+10,65,57);
                 bool selected=row.Contains(pointer);

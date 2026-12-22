@@ -12,6 +12,21 @@ namespace Origami.Tests.FirstPlayable
         [Test] public void CraneKeepsOnePrintedSheet() => VerifySheet(new CraneSequence());
         [Test] public void LionKeepsOnePrintedSheet() => VerifySheet(new LionSequence());
 
+        [Test] public void HelperStandsOnTwoFeetWithSleevesSpread()
+        {
+            var helper=new HelperSequence();
+            VerifySheet(helper);
+            var stand=At(helper,helper.Count-1);
+            var points=stand.Parts.SelectMany(p=>p.Start.Vertices.Select(v=>p.FrameAt(1).Point(v.Point))).ToArray();
+            Assert.That(points.Min(v=>v.y),Is.EqualTo(0).Within(.00001f));
+            foreach(int s in new[]{-1,1})
+            {
+                Assert.IsTrue(points.Any(v=>v.x*s>.64f&&v.y>.45f));
+                Assert.IsTrue(points.Any(v=>v.x*s>.20f&&v.y<.00001f&&v.z<-.10f));
+            }
+            Assert.IsFalse(points.Any(v=>Mathf.Abs(v.x)<.10f&&v.y<.05f));
+        }
+
         static void VerifySheet(PaperSequence sequence)
         {
             var paper=sequence.Begin();

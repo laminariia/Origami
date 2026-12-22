@@ -416,7 +416,8 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE press equipped/bag/preview/exit/confirm/save OK");
 
             run=new Journey(164) {page=Page.Upgrade};
-            foreach (var k in new[]{Kind.Turtle,Kind.Crane,Kind.Lion}) run.party.Add(new Figure(k));
+            foreach (var k in new[]{Kind.Turtle,Kind.Crane,Kind.Lion,Kind.Helper})
+                run.party.Add(new Figure(k){active=run.Active<3});
             foreach (var f in run.party)
             {
                 f.Gain(16);
@@ -434,9 +435,14 @@ namespace Origami.Runtime.Dice
                     throw new InvalidOperationException("Press preview "+p.id);
                 if (p.id==Item.Compass) yield return Shot("press-pair");
                 if (p.id==Item.Pinwheel) yield return Shot("press-uses");
+                if (p.Card.Owner==Kind.Helper)
+                {
+                    yield return Shot("press-"+p.id);
+                    yield return new WaitForSecondsRealtime(1.6f);
+                }
                 previews++;
             }
-            if (previews!=32 || bagPage<1) throw new InvalidOperationException("Press coverage");
+            if (previews!=Book.HeroCount*Book.MaxLevel+Book.Loot.Length || bagPage<1) throw new InvalidOperationException("Press coverage");
             Debug.Log("PROBE press comparisons "+previews+" across "+bagPages+" pages OK");
         }
 
@@ -595,7 +601,7 @@ namespace Origami.Runtime.Dice
                     throw new InvalidOperationException("Card render "+c.Name);
                 cards++;
             }
-            if (cards!=72) throw new InvalidOperationException("Card count "+cards);
+            if (cards!=82) throw new InvalidOperationException("Card count "+cards);
             Debug.Log("PROBE card faces "+cards+" and effect hover OK");
         }
 

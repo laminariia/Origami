@@ -51,8 +51,10 @@ namespace Origami.Runtime.FirstPlayable
         internal void Use(Journey journey)
         {
             available.Clear();
+            var first=WorkshopTemplates.For(journey.party[0].kind);
+            available.Add(first);
             foreach(var item in WorkshopTemplates.All)
-                if(journey.HasPlan(item.Kind))available.Add(item);
+                if(item!=first && journey.HasPlan(item.Kind))available.Add(item);
         }
 
         public void Grant(string id)
@@ -68,7 +70,8 @@ namespace Origami.Runtime.FirstPlayable
         public static readonly WorkshopTemplate Turtle = new WorkshopTemplate("turtle","Черепаха",new TurtleSequence(),Kind.Turtle);
         public static readonly WorkshopTemplate Crane = new WorkshopTemplate("crane","Журавль",new CraneSequence(),Kind.Crane);
         public static readonly WorkshopTemplate Lion = new WorkshopTemplate("lion","Лев",new LionSequence(),Kind.Lion);
-        public static readonly IReadOnlyList<WorkshopTemplate> All = new [] { Frog,Turtle,Crane,Lion };
+        public static readonly WorkshopTemplate Helper = new WorkshopTemplate("helper","Миньон",new HelperSequence(),Kind.Helper);
+        public static readonly IReadOnlyList<WorkshopTemplate> All = new [] { Turtle,Frog,Helper,Crane,Lion };
         public static WorkshopTemplate For(Kind kind)
         {
             foreach(var item in All)if(item.Kind==kind)return item;

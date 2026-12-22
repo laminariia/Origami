@@ -98,6 +98,24 @@ namespace Origami.Runtime.Dice
             if (piazza) piazza.SetActive(enabled && InFight);
         }
 
+        GameObject CastModel(Kind kind,Transform parent,out Action<float> folded)
+        {
+            GameObject model;
+            if(kind==Kind.Helper)
+            {
+                model=new GameObject(Book.Names[(int)kind]);
+                model.transform.SetParent(parent,false);
+            }
+            else
+            {
+                string asset=kind==Kind.Pin?"Clip":kind.ToString();
+                model=Instantiate(Resources.Load<GameObject>("City/Cast/"+asset),parent);
+                ApplyCityPaper(model);
+            }
+            folded=DressFolded(kind,model);
+            return model;
+        }
+
         void SetCast()
         {
             if (!piazza)
@@ -141,11 +159,7 @@ namespace Origami.Runtime.Dice
                 int j=i%3;
                 if (j>=row.Length) continue;
                 var kind=row[j].kind;
-                string asset=kind==Kind.Pin?"Clip":kind.ToString();
-                var prefab=Resources.Load<GameObject>("City/Cast/"+asset);
-                var model=Instantiate(prefab,piazza.transform);
-                ApplyCityPaper(model);
-                var folded=DressFolded(kind,model);
+                var model=CastModel(kind,piazza.transform,out var folded);
                 if (kind==Kind.Frog) pressFrog=folded;
                 actors[i]=model.transform;
                 BindMotion(i,model);
