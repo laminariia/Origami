@@ -156,10 +156,29 @@ namespace Origami.Runtime.Dice
             Button(new Rect(end-101,y,63,38),"›",Cmd.Next,1,bagPage<bagPages-1,size:17);
         }
 
+        void WorkshopLink(Rect r,Cmd cmd,string text)
+        {
+            bool over=Hovered(r);
+            Add(r,cmd);
+            var box=hoverFX.Button(r,true,cmd==Cmd.Desk,over,over&&pressed.cmd==cmd,ornament:false);
+            var badge=new Rect(box.x+22,box.center.y-22,46,43);
+            if(cmd==Cmd.Collection)Comic.Journal(badge);
+            else
+            {
+                Comic.Paint(Grow(badge,3),Comic.Mark.Crane,Ink);
+                Comic.Paint(badge,Comic.Mark.Crane,Comic.Pink);
+                Comic.Paint(badge,Comic.Mark.Fold,Ink);
+                Comic.Paint(Grow(badge,-4),Comic.Mark.Fold,Cream);
+            }
+            Label(new Rect(box.x+76,box.y,box.width-135,box.height),text,23,Ink,display,TextAnchor.MiddleLeft);
+            Comic.Arrow(new Rect(box.xMax-(over?54:60),box.center.y-14,38,28),-6,over?Comic.Mint:Gold);
+        }
+
         void DrawPack()
         {
-            Top("Мастерская");
-            if (run.HasTurtlePlan) Button(new Rect(315,38,241,48),"Схема черепахи",Cmd.Plan,size:18);
+            Wallet(1400,31);
+            Comic.Plate(new Rect(978,31,264,57),Ink);
+            Label(new Rect(980,31,255,57),"В отряде   "+run.Active+" / 3",21,Cream,strong);
             Panel(new Rect(33,122,896,544),Ink,21);
             Label(new Rect(56,129,310,55),"Рюкзак",34,Cream,display,TextAnchor.MiddleLeft);
             if (bagPages>1) BagArrows(BagArea.xMax,135);
@@ -216,8 +235,8 @@ namespace Origami.Runtime.Dice
                 Panel(new Rect(971,210,405,132),Cream);
                 Label(new Rect(986,219,375,114),"Здесь будут снятые вещи, находки и покупки.",22,Ink,strong);
             }
-            var footer=new Rect(33,818,1018,57);
-            Panel(footer,Cream);
+            var footer=new Rect(33,31,896,57);
+            Panel(footer,Ink);
             string hint=chosen==null?"Нажми на вещь для осмотра. Перетащи в пустую ячейку или на другую вещь.":
                 chosen.slot<0 && chosen.Card.Owner!=Kind.Any && chosen.Card.Owner!=hero.kind?
                 "Выбери героя «"+Owner(chosen.Card)+"», чтобы надеть эту вещь.":
@@ -234,7 +253,14 @@ namespace Origami.Runtime.Dice
                 hint=f.Name+"   ·   "+(f.Next==0?"Все приёмы открыты":"Опыт "+f.xp+" / "+f.Next+
                     (f.pendingXp>0?" (+"+f.pendingXp+")":"")+"   ·   Дальше откроется «"+Book.Get(Book.Lessons[(int)f.kind][f.level]).Name+"»");
             }
-            Label(Grow(footer,-5),hint,18,Ink,strong);
+            Label(Grow(footer,-7),hint,18,Cream,strong);
+            if(run.CanFold)
+            {
+                WorkshopLink(new Rect(35,816,435,61),Cmd.Collection,"Все оригами");
+                WorkshopLink(new Rect(493,816,435,61),Cmd.Desk,"Режим сборки");
+            }
+            else if(!run.tabletop&&run.page==Page.Map)
+                WorkshopLink(new Rect(36,816,434,61),Cmd.Desk,"Режим сборки");
             Button(new Rect(1074,816,327,61),"Готово",Cmd.Back,size:23);
             if (MovingGear)
             {

@@ -275,8 +275,33 @@ static class Rules
         }
     }
 
+    static void RewindAndMail()
+    {
+        var j=new Journey(165){tabletop=true,stage=3,space=16,braked=true,coins=6};
+        Assert(!j.RestartRoute() && j.space==16 && j.Unread(Kind.Turtle) && j.Unread(Kind.Crane),"mail on the bridge");
+        Assert(!j.ReadPlan(Kind.Lion) && !j.ReadPlan(Kind.Frog) && j.ReadPlan(Kind.Turtle) &&
+            !j.ReadPlan(Kind.Turtle) && !j.Unread(Kind.Turtle) && j.Unread(Kind.Crane),"read only the selected blueprint");
+        j.party[0].Gain(2);
+        var hero=j.party[0];
+        Assert(j.Enter(),"enter before defeat");
+        j.battle.heroes[0].hp=0;
+        Assert(j.Finish() && j.page==Page.Lost && j.RestartRoute() && !j.RestartRoute(),"one return per defeat");
+        Assert(j.ValidTable() && j.battle==null && j.space==0 && j.stage==0 && j.Gate==1 &&
+            !j.braked && !j.tailwind && j.travel==0 && j.coins==6 && j.party[0]==hero && hero.level==2,"return to first space, keep collection");
+        Assert(j.HasTurtlePlan && !j.Unread(Kind.Turtle) && j.Unread(Kind.Crane) && !j.HasPlan(Kind.Lion),
+            "keep unread and read blueprints");
+        Assert(j.RollTravel(5) && j.Land(1) && j.Enter(),"move from start after defeat");
+        j.battle.foes[0].hp=0;
+        Assert(j.Finish() && j.RewardPlan==Kind.Any && j.ReturnToBoard() && j.Unread(Kind.Crane),"repeat without a duplicate");
+        var fresh=new Journey(165){tabletop=true,space=1};
+        Assert(!fresh.HasTurtlePlan && !fresh.Unread(Kind.Turtle) && fresh.Enter(),"new game has empty inbox");
+        fresh.battle.foes[0].hp=0;
+        Assert(fresh.Finish() && fresh.RewardPlan==Kind.Turtle && fresh.Unread(Kind.Turtle),"first plan from real victory");
+    }
+
     public static void Run()
     {
+        RewindAndMail();
         TableRoute();
         DeferredTurtle();
         AlbumAndSupply();

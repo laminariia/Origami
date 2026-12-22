@@ -102,6 +102,7 @@ namespace Origami.Runtime.Dice
             checkout=0;
             selectedHero = 0;
             chosen = null;
+            BeginBoard();
             if (run.tabletop) SitDown();
             if (InFight) StartView();
             if (run?.page==Page.Upgrade) OpenPress();
@@ -142,7 +143,7 @@ namespace Origami.Runtime.Dice
             return true;
         }
 
-        System.Collections.IEnumerator VisitDesk(WorkshopTemplate direct=null)
+        System.Collections.IEnumerator VisitDesk(WorkshopTemplate direct=null,bool collection=false)
         {
             loading = true;
             ShowRoom(false);
@@ -163,6 +164,7 @@ namespace Origami.Runtime.Dice
                 if (inviting || run?.tabletop==true)
                     workshop.BeginChapter(inviting ? new Journey(Environment.TickCount){tabletop=true} : run,
                         AlbumFolder,direct,inviting?null:portraitPath,CommitAlbum);
+                if(collection)workshop.ShowCollection();
             }
             else { lens.gameObject.SetActive(true); Say("Не удалось открыть стол"); }
             loading = false;
@@ -298,16 +300,28 @@ namespace Origami.Runtime.Dice
             if (playing && InFight && !TableMoving) TickBattle(FrameStep);
             if (playing || resized) UpdateStage();
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
-            if (Probe) return;
+            if (Probe)
+            {
+                if(Film&&filmMouse!=null)
+                {
+                    WheelZoom(filmMouse.scroll.ReadValue().y);
+                    if(photoCamera)PhotoPointer(MousePoint(filmMouse.position.ReadValue()),false,false);
+                }
+                return;
+            }
 #endif
             if (TableMoving) return;
             var mouse = Mouse.current;
-            if (mouse != null && (padSpot < 0 || mouse.delta.ReadValue() != Vector2.zero || mouse.leftButton.isPressed || mouse.rightButton.isPressed))
+            if (mouse != null && (padSpot < 0 || mouse.delta.ReadValue() != Vector2.zero || mouse.scroll.ReadValue().y!=0 || mouse.leftButton.isPressed || mouse.rightButton.isPressed))
             {
                 padSpot = -1;
                 Pointer(MousePoint(mouse.position.ReadValue()),false,false,mouse.rightButton.wasPressedThisFrame);
-                if (!pause && !manual && !settings && mouse.scroll.ReadValue().y != 0 && (wardrobe || (!title && run?.page == Page.Upgrade)))
-                    Scroll(mouse.scroll.ReadValue().y > 0 ? -1 : 1);
+                float wheel=mouse.scroll.ReadValue().y;
+                if(wheel!=0 && !pause && !manual && !settings)
+                {
+                    if(wardrobe || (!title && run?.page==Page.Upgrade)) Scroll(wheel>0?-1:1);
+                    else WheelZoom(wheel);
+                }
             }
             ReadTouch(Touchscreen.current);
             Keys(Keyboard.current,Gamepad.current);
@@ -366,7 +380,7 @@ namespace Origami.Runtime.Dice
             // Scripted input belongs to the probe even when another window takes focus.
             if (Probe) return;
 #endif
-            if (!focused) { pressed = default; CancelAim(); file?.Flush(); }
+            if (!focused) { pressed = default; photoDragging=false; CancelAim(); file?.Flush(); }
         }
 
         void OnGUI()
@@ -391,6 +405,7 @@ namespace Origami.Runtime.Dice
             {
                 if (settings) DrawSettings();
                 else if (title) DrawTitle();
+                else if (photoCamera) DrawPhoto();
                 else if (ShowingLevel) DrawLevel();
                 else if (planOpen) DrawPlan();
                 else if (Awarded) DrawVictory();
@@ -399,9 +414,10 @@ namespace Origami.Runtime.Dice
                 else DrawJourney();
                 if (!settings && (pause || confirm || manual)) DrawOverlay();
             }
-            if (!workshop && !string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
+            if (!photoCamera && !mailOpen && !workshop && !string.IsNullOrEmpty(notice) && Time.unscaledTime < noticeTime)
             {
-                var r = InFight && !pause && !manual ? new Rect(25,82,700,70) : new Rect(340,101,760,31);
+                var r = InFight && !pause && !manual ? new Rect(25,82,700,70) :
+                    ChoosingStop ? new Rect(570,Viewport.yMax-116,510,75) : new Rect(340,101,760,31);
                 Comic.Plate(r,Ink,2,Comic.Mark.Banner);
                 Label(r,notice,19,Cream,strong);
             }

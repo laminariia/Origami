@@ -93,8 +93,8 @@ namespace Origami.Runtime.Dice
             bool hover=active && Hovered(r);
             bool down=hover && pressed.cmd==cmd && pressed.id==id;
             bool primary=active && (cmd==Cmd.Throw || cmd==Cmd.Land || cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
-                cmd==Cmd.Turtle || (cmd==Cmd.ReturnBoard && !FirstPlan) || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
-                cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
+                cmd==Cmd.Turtle || cmd==Cmd.ReturnBoard || cmd==Cmd.More || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
+                cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold);
             bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;
             var box=hoverFX.Button(r,active,primary||inParty,hover,down);
             if(text=="‹"||text=="›")

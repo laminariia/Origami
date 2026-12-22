@@ -205,6 +205,7 @@ namespace Origami.Runtime.Dice
         void UpdateStage()
         {
             if (!lens || !lens.isActiveAndEnabled) return;
+            if(photoCamera){TickPhoto();return;}
             if (madeFrog && !portrait) RefreshFrog();
             bool atTable=AtLake || title && tray;
             artCamera.renderPostProcessing=atTable || InFight || ShowingShop || ShowingLevel;
@@ -231,7 +232,8 @@ namespace Origami.Runtime.Dice
             {
                 if (landmarks) landmarks.gameObject.SetActive(true);
                 SetStage(false);
-                lean=Mathf.MoveTowards(lean,closeView?1:0,FrameStep*3.1f);
+                if(AtLake&&run.page==Page.Map)TickBoard();
+                lean=Mathf.MoveTowards(lean,BoardZoom,FrameStep*3.1f);
                 FrameBoard();
                 return;
             }
@@ -281,6 +283,7 @@ namespace Origami.Runtime.Dice
 
         void OnDestroy()
         {
+            EndPhoto();
             ClearSheet();
             if (pagePaper) Destroy(pagePaper);
             foreach(var sprite in sprites) if(sprite) Destroy(sprite);

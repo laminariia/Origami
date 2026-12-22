@@ -30,10 +30,9 @@ namespace Origami.Runtime.Dice
             Comic.Plate(new Rect(32,24,1376,76),Ink,4,Comic.Mark.Sheet);
             Label(new Rect(56,24,564,76),name,30,Gold,display,TextAnchor.MiddleLeft);
             bool fork=!wardrobe && run.page==Page.Fork;
-            string detail=wardrobe?"В отряде  "+run.Active+" из 3":
-                fork || run.page==Page.Map?"Бой "+(run.stage+1)+" из "+(Journey.Last+1):null;
+            string detail=fork || run.page==Page.Map?"Бой "+(run.stage+1)+" из "+(Journey.Last+1):null;
             Label(new Rect(624,24,240,76),detail,20,Cream,strong,TextAnchor.MiddleLeft);
-            Label(new Rect(fork?872:1072,24,152,76),"Монеты  "+run.coins,20,Comic.Mint,strong,TextAnchor.MiddleRight);
+            Wallet(fork?1020:1212,32);
             if (fork) Button(new Rect(1052,38,184,48),"Мастерская",Cmd.Team,size:18);
             Button(new Rect(1248,38,144,48),"Пауза",Cmd.Pause,size:18);
         }
@@ -84,6 +83,8 @@ namespace Origami.Runtime.Dice
 
         void DrawJourney()
         {
+            if (run.tabletop && run.page==Page.Won) { DrawVictory();return; }
+            if (run.page==Page.Lost) { DrawDefeat(); return; }
             if (ShowingShop) { DrawShop();return; }
             if (run.page==Page.Upgrade) { DrawPress();return; }
             if (run.tabletop && run.page==Page.Map) { DrawTable(); return; }
@@ -143,8 +144,7 @@ namespace Origami.Runtime.Dice
                         Health(f,new Rect(x,624,128,26));
                         if (!f.active && f.Alive) Label(new Rect(x,650,128,29),"Резерв",15,Slate,strong);
                     }
-                    Button(new Rect(120,696,284,64),"Сложить оригами",Cmd.Desk);
-                    Button(new Rect(420,696,284,64),"Мастерская",Cmd.Team);
+                    Button(new Rect(120,696,584,64),"Мастерская",Cmd.Team);
                     Button(new Rect(736,696,584,64),"В бой",Cmd.Enter,size:24);
                     if (run.report.Length>0 && !run.report.Contains("\n"))
                     {
@@ -164,12 +164,6 @@ namespace Origami.Runtime.Dice
                     Button(new Rect(275,591,433,68),"+5 всем и вернуть смятых",Cmd.Letter,0);
                     Button(new Rect(726,591,433,68),"Забрать ножницы",Cmd.Letter,1);
                     break;
-                case Page.Lost:
-                    Portrait(Kind.Queen,new Rect(580,207,280,244));
-                    Headline(new Rect(424,449,592,68),"Отряд смят",39,Comic.Coral);
-                    Label(new Rect(270,525,900,53),"На карте остались прежние здоровье и вещи. Броски повторятся.",20,Ink);
-                    Button(new Rect(331,614,372,60),"Изменить отряд",Cmd.Retry);
-                    Button(new Rect(737,614,372,60),"В меню",Cmd.Title);break;
                 case Page.Crown:
                     if (run.folds==0) Portrait(Kind.Queen,new Rect(580,206,275,235));
                     else
@@ -191,16 +185,6 @@ namespace Origami.Runtime.Dice
                     Portrait(Kind.Lion,new Rect(275,216,282,238));
                     Headline(new Rect(555,222,623,66),"Город останется!",36,Gold);
                     Label(new Rect(563,305,612,160),run.report.TrimEnd(),19,Ink,strong);
-                    if(run.tabletop)
-                    {
-                        string message=run.party.Exists(f=>f.kind==Kind.Lion)?"Схема Льва останется в мастерской.":
-                            "Открыта схема Льва. Её можно сложить и на следующем круге.";
-                        Label(new Rect(253,499,910,72),message,22,Ink);
-                        Button(new Rect(272,611,278,62),"Новый круг",Cmd.More,size:21);
-                        Button(new Rect(566,611,326,62),"Сложить льва",Cmd.Scheme,(int)Kind.Lion,size:21);
-                        Button(new Rect(908,611,248,62),"В меню",Cmd.Title,size:21);
-                        break;
-                    }
                     Label(new Rect(275,520,890,61),"Лев ждёт в резерве нового круга.",22,Ink);
                     Button(new Rect(285,611,393,62),"Новый круг",Cmd.More);
                     Button(new Rect(721,611,422,62),"В меню",Cmd.Title);break;
@@ -248,7 +232,9 @@ namespace Origami.Runtime.Dice
             else
             {
                 Button(new Rect(516,336,408,60),"Продолжить",Cmd.Close);
-                Button(new Rect(516,417,408,60),"Как играть",Cmd.Manual);
+                if(InFight || BeforeFirstThrow)
+                    Button(new Rect(516,417,408,60),"Подсказки заново",Cmd.ReplayTips);
+                else Label(new Rect(516,417,408,60),"F1   ·   Управление",18,Slate,strong);
                 Button(new Rect(516,498,408,60),"Настройки",Cmd.Settings);
                 Button(new Rect(516,579,408,60),"В меню",Cmd.Title);
             }

@@ -35,7 +35,10 @@ namespace Origami.Runtime.Dice
             if(!run.HasPlan(Kind.Crane)||run.party.Count!=2)throw new InvalidOperationException("Lost crane plan");
             Resume();
             yield return FilmWait(25);
-            yield return ClickAt(Cmd.Scheme,(int)Kind.Crane);
+            yield return ClickAt(Cmd.Inbox);
+            yield return FilmWait(9);
+            yield return Shot("crane-mail");
+            yield return ClickAt(Cmd.OpenPlan,(int)Kind.Crane);
             yield return new WaitUntil(()=>!loading);
             yield return FoldAndName("Ветер",Kind.Crane);
             if(!madeCrane||run.Active!=3)throw new InvalidOperationException("Crane missing");
@@ -57,6 +60,7 @@ namespace Origami.Runtime.Dice
             yield return new WaitUntil(()=>!TableMoving);
             yield return FilmWait(30);
             yield return Shot("all-map");
+            yield return ClickAt(Cmd.Team);
             yield return ClickAt(Cmd.Desk);
             yield return new WaitUntil(()=>!loading);
             yield return FilmWait(20);
@@ -115,7 +119,8 @@ namespace Origami.Runtime.Dice
             yield return new WaitUntil(()=>!TableMoving);
             yield return FilmWait(17);
             yield return Shot("ink-map");
-            yield return ClickAt(Cmd.Desk);
+            yield return ClickAt(Cmd.Team);
+            yield return ClickAt(Cmd.Collection);
             yield return new WaitUntil(()=>!loading);
             yield return FilmWait(15);
             var area=Screen.safeArea;
@@ -127,7 +132,6 @@ namespace Origami.Runtime.Dice
                 yield return Glide(point,9);yield return Glide(point,2,true);yield return Glide(point,2);
                 yield return FilmWait(11);
             }
-            yield return Tap(110,104);
             for(int i=0;i<4;i++)
             {
                 if(i!=0)yield return Tap(w*.5f-104,h*.5f+263);
@@ -208,6 +212,7 @@ namespace Origami.Runtime.Dice
             yield return FilmWait(24);
             if(!pair)
             {
+                yield return ClickAt(Cmd.Team);
                 yield return ClickAt(Cmd.Desk);
                 yield return new WaitUntil(()=>!loading);
                 yield return FilmWait(18);

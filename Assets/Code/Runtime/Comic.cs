@@ -15,18 +15,19 @@ namespace Origami.Runtime
         {
             Kind.Frog=>Lime, Kind.Turtle=>Mint, Kind.Crane=>Grape, Kind.Lion=>Sun, _=>Coral
         };
-        internal enum Mark { Cut, Banner, Badge, Arrow, Burst, Speed, Spark, Tail, Bolt, Slash, Heart, Halftone, Slot, Sheet, Socket, Warning }
-        const int Pitch=384, Border=4;
+        internal enum Mark { Cut, Banner, Badge, Arrow, Burst, Speed, Spark, Tail, Bolt, Slash, Heart, Halftone, Slot, Sheet, Socket, Warning,
+            Plane, Wing, Crane, Disk, Loop, Smoke, Blast, Fold }
+        const int Pitch=384, Border=4, Rows=6;
         static Texture2D atlas;
 
         // Coordinates are percentages from the top left. Rasterize the silhouettes once,
         // with transparent gutters so mip levels cannot bleed into a neighbouring icon.
         static Texture2D MakeAtlas()
         {
-            const int size=Pitch*4, span=Pitch-Border*2;
-            var data=new Color32[size*size];
+            const int size=Pitch*4, height=Pitch*Rows, span=Pitch-Border*2;
+            var data=new Color32[size*height];
             System.Array.Fill(data,new Color32(255,255,255,0));
-            int Start(Mark mark,int y)=>(size-1-((int)mark/4*Pitch+Border+y))*size+(int)mark%4*Pitch+Border;
+            int Start(Mark mark,int y)=>(height-1-((int)mark/4*Pitch+Border+y))*size+(int)mark%4*Pitch+Border;
             void Shape(Mark mark,params int[] xy)
             {
                 var crossings=new float[xy.Length/2];
@@ -82,18 +83,33 @@ namespace Origami.Runtime
             Perforate(Mark.Slot,12,4);
             Perforate(Mark.Socket,7,11);
             Shape(Mark.Warning, 0,12, 100,0, 59,67, 25,70);
+            Shape(Mark.Plane, 0,38, 100,0, 76,100, 50,73, 33,90, 29,53);
+            Shape(Mark.Wing, 29,53, 92,9, 41,62, 33,90);
+            Shape(Mark.Crane, 0,5, 48,48, 71,8, 64,49, 85,25, 100,43, 87,39, 68,80, 46,97, 34,75, 12,88, 27,61);
+            Shape(Mark.Fold, 4,10, 64,57, 47,94, 29,60);
+            Shape(Mark.Smoke, 4,52, 0,42, 3,29, 11,22, 21,22, 25,12, 35,5, 45,4, 53,9,
+                64,0, 78,4, 86,16, 85,24, 96,33, 99,45, 93,57, 98,68, 96,78, 89,86,
+                78,87, 71,96, 59,100, 48,94, 44,87, 35,93, 24,94, 17,86, 15,79, 6,76, 1,62);
+            Shape(Mark.Blast, 0,41, 12,38, 5,22, 17,28, 15,7, 28,21, 29,2, 38,17, 47,0, 51,17,
+                61,4, 63,21, 74,2, 75,24, 91,12, 87,32, 99,30, 93,49, 100,59, 87,64, 94,82,
+                82,76, 83,94, 71,81, 65,99, 56,84, 51,100, 43,84, 33,95, 31,81, 19,100,
+                19,79, 4,87, 11,68, 0,66, 9,55);
             for(int y=0;y<span;y++)
             {
                 int fade=Start(Mark.Halftone,y);
                 for(int x=0;x<span;x++)
                 {
+                    float dx=(x+.5f)*2/span-1,dy=(y+.5f)*2/span-1;
+                    float dist=dx*dx+dy*dy;
+                    if(dist<=1)data[Start(Mark.Disk,y)+x].a=255;
+                    if(dist<=1&&dist>=.50f)data[Start(Mark.Loop,y)+x].a=255;
                     float u=(x+y)/(float)span*10,v=(y-x)/(float)span*10;
                     float a=u-Mathf.Round(u),b=v-Mathf.Round(v);
                     float radius=Mathf.Sqrt(a*a+b*b);
                     data[fade+x].a=(byte)(255*Mathf.Clamp01((.52f*(1-(x+y)/(span*1.25f))-radius)*24));
                 }
             }
-            var image=new Texture2D(size,size,TextureFormat.RGBA32,true){name="Origami / silhouettes",wrapMode=TextureWrapMode.Clamp};
+            var image=new Texture2D(size,height,TextureFormat.RGBA32,true){name="Origami / silhouettes",wrapMode=TextureWrapMode.Clamp};
             image.SetPixels32(data);
             image.Apply(true,true);
             return image;
@@ -111,8 +127,8 @@ namespace Origami.Runtime
         {
             if(r.width<=0 || r.height<=0 || color.a<=0)return;
             if(!atlas)atlas=MakeAtlas();
-            const float edge=Border/(4f*Pitch), side=.25f-2*edge;
-            var uv=new Rect(((int)mark%4)*.25f+edge,.75f-((int)mark/4)*.25f+edge,side,side);
+            const float xEdge=Border/(4f*Pitch), yEdge=Border/(Rows*(float)Pitch);
+            var uv=new Rect(((int)mark%4)*.25f+xEdge,1f-((int)mark/4+1f)/Rows+yEdge,.25f-2*xEdge,1f/Rows-2*yEdge);
             var prior=GUI.color;
             GUI.color=prior*color;
             GUI.DrawTextureWithTexCoords(r,atlas,uv);
@@ -159,6 +175,68 @@ namespace Origami.Runtime
             }
             GUI.matrix=old;
         }
+        internal static void Journal(Rect r)
+        {
+            var old=GUI.matrix;
+            Turn(r.center,-9);
+            Plate(r,Grape,2,Mark.Badge);
+            Paint(Pad(r,-r.width*.11f),Mark.Burst,Ink);
+            Paint(Pad(r,-r.width*.22f),Mark.Spark,Snow);
+            GUI.matrix=old;
+        }
+
+        static void Disk(float r,Color color,float y=0)=>Paint(new Rect(-r,y-r,r*2,r*2),Mark.Disk,color);
+
+        internal static void Coin(Vector2 point,float radius)
+        {
+            var old=GUI.matrix;
+            GUI.matrix*=Matrix4x4.TRS(point,Quaternion.identity,Vector3.one*(radius/50));
+            Color bronze=new Color32(131,61,24,255),amber=new Color32(244,145,27,255);
+            Disk(49,Ink,1);
+            Disk(44,bronze,2);
+            Disk(44,Sun,-2);
+            Disk(35,bronze,-2);
+            Disk(31,amber,-2);
+            Disk(27,Sun);
+            Turn(Vector2.zero,45);
+            Paint(new Rect(-14,-14,28,28),Mark.Sheet,bronze);
+            Paint(new Rect(-5,-5,10,10),Mark.Sheet,Snow);
+            Paint(new Rect(-52,-16,27,33),Mark.Spark,Snow);
+            GUI.matrix=old;
+        }
+
+        internal static void StickerBadge(Vector2 point,Sticker type,float radius=21)
+        {
+            Color dye=type==Sticker.Carbon?new Color32(30,75,93,255):
+                type==Sticker.Thread?new Color32(172,36,64,255):new Color32(204,104,19,255);
+            var old=GUI.matrix;
+            Turn(point,0,radius/21f);
+            GUI.matrix*=Matrix4x4.Translate(point);
+            Disk(21,Ink);
+            Disk(19,Snow);
+            Disk(16,dye);
+            if(type==Sticker.Carbon)
+            {
+                Turn(Vector2.zero,45);
+                Paint(new Rect(-5,-11,10,10),Mark.Sheet,Snow);
+                Paint(new Rect(-5,1,10,10),Mark.Sheet,Snow);
+            }
+            else if(type==Sticker.Thread)
+            {
+                Paint(new Rect(-13,-6,14,12),Mark.Loop,Snow);
+                Paint(new Rect(-1,-6,14,12),Mark.Loop,Snow);
+            }
+            else
+            {
+                Disk(12,Snow);
+                Disk(10,dye);
+                Paint(new Rect(-1.5f,-8,3,16),Mark.Sheet,Snow);
+                Paint(new Rect(-8,-1.5f,16,3),Mark.Sheet,Snow);
+                Disk(4,Snow);
+            }
+            GUI.matrix=old;
+        }
+
         internal static void Cutout(Rect r,Texture2D image)
         {
             var color=GUI.color;

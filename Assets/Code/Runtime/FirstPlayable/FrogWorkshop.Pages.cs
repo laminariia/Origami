@@ -28,7 +28,7 @@ namespace Origami.Runtime.FirstPlayable
                 Card(r);
                 Comic.Paint(new Rect(r.xMax-82,r.y-24,98,68),Comic.Mark.Burst,Ink);
                 Comic.Paint(new Rect(r.xMax-75,r.y-18,83,56),Comic.Mark.Burst,Gold);
-                JournalGlyph(new Rect(r.x+28,r.y+20,36,36));
+                Comic.Journal(new Rect(r.x+28,r.y+20,36,36));
                 Write(new Rect(r.x+76,r.y+14,390,48),firstOrigami?"Новая фигурка":"Сохранить оригами",27,Pen,fontDisplay);
                 Write(new Rect(r.x+30,r.y+62,450,33),firstOrigami?active.Title+"   ·   Как зовут фигурку?":"Название фигурки",17,Pen,fontStrong);
                 Comic.Paint(Pad(NameBox,Focused(NameBox)?4:2),Comic.Mark.Sheet,Focused(NameBox)?Ink:Gray);

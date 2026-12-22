@@ -226,10 +226,11 @@ namespace Origami.Runtime.Dice
                 yield return new WaitUntil(()=>!loading);
                 yield return FilmWait(30);
                 yield return Shot("lake-seated");
-                yield return ClickAt(Cmd.Rules);
-                yield return FilmWait(54);
-                yield return Shot("lake-rules");
-                yield return ClickAt(Cmd.Rules);
+                yield return ClickAt(Cmd.Look);
+                yield return FilmWait(21);
+                yield return Shot("lake-zoom");
+                yield return ClickAt(Cmd.Look);
+                yield return FilmWait(19);
                 for (int step=0;run.space<run.Gate && step<3;step++)
                 {
                     yield return ClickAt(Cmd.Throw);
@@ -730,6 +731,7 @@ namespace Origami.Runtime.Dice
                 throw new InvalidOperationException("Named frog not saved");
             yield return FilmWait(36);
             yield return Shot("lake-first-turn");
+            if(Hit(TableDie().center).cmd!=Cmd.Throw)throw new InvalidOperationException("The die itself must be clickable");
             yield return ClickAt(Cmd.Throw);
             yield return new WaitUntil(()=>!TableMoving);
             yield return FilmWait(30);
@@ -827,6 +829,7 @@ namespace Origami.Runtime.Dice
             }
             else Resume();
             yield return FilmWait(21);
+            yield return ClickAt(Cmd.Team);
             yield return ClickAt(Cmd.Desk);
             yield return new WaitUntil(()=>!loading);
             yield return FilmWait(32);
@@ -851,6 +854,7 @@ namespace Origami.Runtime.Dice
                 throw new InvalidOperationException("Named turtle not saved");
             yield return FilmWait(40);
             yield return Shot("turtle-table");
+            yield return ClickAt(Cmd.Team);
             yield return ClickAt(Cmd.Desk);
             yield return new WaitUntil(()=>!loading);
             yield return FilmWait(18);
@@ -942,16 +946,18 @@ namespace Origami.Runtime.Dice
             bool folds=Array.IndexOf(args,"-lakeFolds")>=0;
             bool bridge=Array.IndexOf(args,"-lakeBridge")>=0;
             bool tour=Array.IndexOf(args,"-inkTour")>=0;
-            if(opening||album||folds||bridge||tour)
+            bool board=Array.IndexOf(args,"-boardTour")>=0;
+            if(opening||album||folds||bridge||tour||board)
             {
                 firstJournal=Path.Combine(ProofPath,"Album");
                 yield return LoadRoom();
             }
             recording=Array.IndexOf(args,"-stills")<0;
-            samplesPerTick=recording&&tour?2:1;
+            samplesPerTick=recording&&(tour||board)?2:1;
             var capture=recording?StartCoroutine(WriteFrames()):null;
             if(!recording) Time.captureFramerate=30;
-            if(tour)yield return InkTour();
+            if(board)yield return BoardTour();
+            else if(tour)yield return InkTour();
             else if(opening) yield return OpeningGame();
             else if(album) yield return DeferredAlbum();
             else if(folds) yield return LateSchemes();

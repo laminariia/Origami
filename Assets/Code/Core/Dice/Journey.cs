@@ -17,6 +17,8 @@ namespace Origami.Core.Dice
         public int version = Format;
         public int seed, stage, coins, crowns, folds;
         public int lessons;
+        // A blueprint can still be waiting for its first fold when the pawn returns to start.
+        public int clearedBeforeLoss, readPlans;
         public bool tabletop, braked, tailwind;
         public int space, travel;
         public Page page;
@@ -37,7 +39,36 @@ namespace Origami.Core.Dice
         static readonly int[] Gates = { 1, 7, 11, 16, 20, 25, 29, 34 };
         public bool HasPlan(Kind kind) => kind == Kind.Frog || tabletop && Figure.IsHero(kind) &&
             (party.Exists(f => f.kind == kind) || crowns > 0 ||
-             kind == Kind.Turtle && stage >= 1 || kind == Kind.Crane && stage >= 3);
+             kind == Kind.Turtle && Math.Max(stage,clearedBeforeLoss) >= 1 ||
+             kind == Kind.Crane && Math.Max(stage,clearedBeforeLoss) >= 3);
+
+        public Kind RewardPlan => tabletop && page == Page.Victory && crowns == 0 && stage > clearedBeforeLoss ?
+            stage == 1 ? Kind.Turtle : stage == 3 ? Kind.Crane : Kind.Any : Kind.Any;
+
+        public bool Unread(Kind kind) => kind != Kind.Frog && HasPlan(kind) &&
+            (readPlans & (1 << (int)kind)) == 0 && !party.Exists(f => f.kind == kind);
+
+        public bool ReadPlan(Kind kind)
+        {
+            if (!Unread(kind)) return false;
+            readPlans |= 1 << (int)kind;
+            return true;
+        }
+
+        public bool RestartRoute()
+        {
+            if (page != Page.Lost) return false;
+            if (tabletop)
+            {
+                clearedBeforeLoss = Math.Max(clearedBeforeLoss,stage);
+                stage = space = travel = folds = 0;
+                braked = tailwind = false;
+                report = "";
+            }
+            battle = null;
+            page = Page.Map;
+            return true;
+        }
         public bool HasTurtlePlan => HasPlan(Kind.Turtle);
         public bool HasTurtle => party.Exists(f => f.kind == Kind.Turtle);
         public bool CanFold => tabletop && (page == Page.Map || page == Page.Victory || page == Page.Won);
@@ -61,6 +92,8 @@ namespace Origami.Core.Dice
 
         public bool ValidTable()
         {
+            const int plans = (1 << (int)Kind.Turtle) | (1 << (int)Kind.Crane) | (1 << (int)Kind.Lion);
+            if (clearedBeforeLoss < 0 || clearedBeforeLoss > Last || (readPlans & ~plans) != 0) return false;
             if (!tabletop) return page != Page.Victory && space == 0 && travel == 0 && !braked && !tailwind;
             if (stage < 0 || stage > Last || travel < 0 || travel > 6) return false;
             if (stage == 0 && (travel > 1 || braked)) return false;

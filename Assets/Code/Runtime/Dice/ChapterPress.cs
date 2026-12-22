@@ -127,7 +127,7 @@ namespace Origami.Runtime.Dice
             Button(new Rect(1073,684,336,64),pressBag?"Оснащение":"Рюкзак",Cmd.PressView,size:23);
             Panel(new Rect(32,775,1376,99),Cream,18);
             HeroTabs(792,false);
-            Label(new Rect(935,792,164,64),"Монеты   "+run.coins,18,Ink,strong);
+            Wallet(1080,795);
             Button(new Rect(1108,796,113,55),"Пауза",Cmd.Pause,size:17);
             Button(new Rect(1236,796,151,55),"Выйти",Cmd.Pack,size:19);
         }

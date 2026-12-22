@@ -259,7 +259,7 @@ namespace Origami.Runtime.Dice
                 while(ShowingLevel)
                 {
                     var reveal=openings[openingIndex];
-                    Debug.Log($"CITY level {stage} {reveal.actor.kind} {reveal.level} {reveal.unlock.id} slot={reveal.unlock.slot}");
+                    Debug.Log($"CITY level {stage} {reveal.actor.kind} {reveal.level} {reveal.unlock?.id} slot={reveal.unlock?.slot}");
                     yield return new WaitForSecondsRealtime(.9f);
                     yield return Shot("level-"+stage+"-"+openingIndex);
                     yield return Send(Cmd.Level);
@@ -751,8 +751,8 @@ namespace Origami.Runtime.Dice
                 yield break;
             }
             run=Full(); Resume();
-            yield return Send(Cmd.Manual);
-            yield return Shot("manual");
+            yield return Send(Cmd.Pause);
+            yield return Shot("pause");
             yield return Send(Cmd.Close);
             yield return new WaitForSecondsRealtime(.55f);
             yield return Shot("overview");

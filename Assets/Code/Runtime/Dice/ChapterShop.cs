@@ -115,22 +115,51 @@ namespace Origami.Runtime.Dice
             return new Rect(52 + slot * 432, 549 - height, 394, height);
         }
 
-        static void ShopCoin(float x, float y)
+        void DrawStickerShelf(bool enough)
         {
-            var p = new Vector2(x, y);
-            Marker(p + Vector2.up * 2, 17, Ink);
-            Marker(p, 16, Gold);
-            Marker(p, 12, new Color32(193, 113, 41, 255));
-            Marker(p, 10, Gold);
-            Line(p + new Vector2(-4, 3), p + new Vector2(4, -4), 4, Cream);
+            var shelfBox=new Rect(945,488,446,277);
+            Comic.Paint(Offset(shelfBox,8,7),Comic.Mark.Sheet,Comic.Pink);
+            Panel(shelfBox,Cream);
+            Headline(new Rect(964,468,386,64),"Наклейки",30,Gold);
+            for(int i=0;i<3;i++)
+            {
+                var item=(Sticker)(1<<i);
+                bool owned=(run.collected&item)!=0;
+                var r=new Rect(962+140*i,547,130,193);
+                bool hot=r.Contains(pointer);
+                bool buy=enough&&!owned;
+                if(buy)Add(r,Cmd.BuySticker,(int)item);
+                float age=hoverFX.Age(r,hot);
+                var matrix=GUI.matrix;
+                if(hot)Comic.Turn(r.center,-2,Comic.Pop(age+.058f)*1.045f);
+                Comic.Plate(r,hot?Gold:owned?Pale:Ink,2);
+                Comic.Paint(Grow(r,-4),Comic.Mark.Halftone,Fade(hot?Ink:Cream,.19f));
+                var center=new Vector2(r.center.x,r.y+69);
+                if(hot)Comic.Paint(new Rect(r.x+1,r.y+9,128,119),Comic.Mark.Burst,Comic.Pink);
+                Comic.StickerBadge(center,item,hot?56:49);
+                var price=new Rect(r.x+12,r.yMax-61,106,49);
+                Comic.Plate(price,owned?Comic.Mint:buy?Cream:Pale,2);
+                if(owned)
+                {
+                    var p=price.center;
+                    Line(p+new Vector2(-14,0),p+new Vector2(-5,9),6,Ink);
+                    Line(p+new Vector2(-5,9),p+new Vector2(15,-9),6,Ink);
+                }
+                else Money(new Rect(price.x+15,price.y,74,price.height),Journey.ShopPrice,enough?Ink:Red);
+                GUI.matrix=matrix;
+                if(!hot)continue;
+                Comic.Plate(new Rect(929,297,472,153),Ink,3,Comic.Mark.Sheet);
+                Label(new Rect(945,307,440,40),PaperRules.Name(item),24,Gold,display);
+                Label(new Rect(947,347,436,62),PaperRules.Description(item),18,Cream,strong);
+                Label(new Rect(947,410,436,30),owned?"Уже в коллекции":"Место на бумаге   "+PaperRules.Cost(item)+" / "+PaperRules.Capacity,17,Comic.Mint,strong);
+            }
         }
 
         void DrawShop()
         {
             bool bought = checkout > 0, enough = run.coins >= Journey.ShopPrice;
             string hello = bought ? "Уложила в рюкзак. В добрый путь!" :
-                enough ? run.tabletop?"Выбирай вещь или наклейку. За визит одна покупка.":"Выбирай одну вещь. Наденешь её в мастерской." :
-                "Пока приглядись. Монеты дают за победы.";
+                enough ? "Одна покупка за визит. Что возьмёшь?" : "Пока можешь приглядеться.";
             var speech = new Rect(52, 40, 826, 126);
             Panel(speech, Ink);
             var speechMatrix=GUI.matrix;
@@ -167,42 +196,26 @@ namespace Origami.Runtime.Dice
                 if (available) Add(buy, Cmd.Pick, i);
                 buy=hoverFX.Button(buy,available,true,hover,down);
                 Label(new Rect(buy.x + 59, buy.y, 160, buy.height), "Купить", 27, available?Ink:Slate, strong);
-                ShopCoin(buy.x + 245, buy.center.y);
-                Label(new Rect(buy.x + 269, buy.y, 46, buy.height), Journey.ShopPrice.ToString(), 27, available?Ink:Slate, strong);
+                Money(new Rect(buy.x+230,buy.y,88,buy.height),Journey.ShopPrice,available?Ink:Slate,26);
             }
-            if(run.tabletop&&!bought)
+            if(run.tabletop&&!bought) DrawStickerShelf(enough);
+            if(bought || !enough)
             {
-                Panel(new Rect(938,462,450,310),Cream);
-                Label(new Rect(958,474,410,44),"Наклейки   ·   по 3 монеты",24,Ink,display);
-                for(int i=0;i<3;i++)
+                var balance = new Rect(52, 720, 826, 52);
+                Panel(balance, Ink, 8);
+                if(bought)Label(balance,"В рюкзаке  ·  "+shelf[purchase].Name,23,Cream,strong);
+                else
                 {
-                    var item=(Sticker)(1<<i);
-                    bool owned=(run.collected&item)!=0;
-                    var row=new Rect(958,529+i*68,410,56);
-                    string suffix=owned?"есть":PaperRules.Cost(item)+" / "+PaperRules.Capacity;
-                    Button(row,PaperRules.Name(item)+"     ·     "+suffix,Cmd.BuySticker,(int)item,
-                        active:enough&&!owned,size:19);
-                    if(row.Contains(pointer))
-                    {
-                        Comic.Plate(new Rect(938,350,450,105),Ink);
-                        Label(new Rect(954,356,418,93),PaperRules.Description(item),18,Cream,strong);
-                    }
+                    Label(new Rect(306,720,192,52),"Не хватает",22,Cream,strong);
+                    Money(new Rect(511,720,78,52),Journey.ShopPrice-run.coins,Gold);
                 }
-                Label(new Rect(958,729,410,30),"Одна покупка за визит",16,Slate,strong);
             }
-            var balance = new Rect(52, 720, 826, 52);
-            Panel(balance, Ink, 8);
-            Label(balance, bought ? "В рюкзаке  ·  " + shelf[purchase].Name :
-                (enough ? "Монет после покупки   " + (run.coins - Journey.ShopPrice) :
-                    "Не хватает монет   " + (Journey.ShopPrice - run.coins)), 23, Cream, strong);
 
             float left = -Margin.x / Scale;
             Box(new Rect(left, 798, Screen.width / Scale, Screen.height / Scale), Ink);
             Box(new Rect(left, 798, Screen.width / Scale, 4), Gold);
-            ShopCoin(80, 851);
-            Label(new Rect(113, 819, 215, 64), "Монеты   " + run.coins, 24, Cream, strong, TextAnchor.MiddleLeft);
-            Label(new Rect(310, 819, 464, 64), "Бой " + (run.stage + 1) + " из " + (Journey.Last + 1) +
-                "   ·   " + Journey.Places[run.stage], 22, Cream, strong);
+            Wallet(179,821);
+            Label(new Rect(310, 819, 464, 64), "Бой " + (run.stage + 1) + " из " + (Journey.Last + 1), 22, Cream, strong);
             var pack = new Rect(785, 819, 220, 64);
             float arrived = Mathf.Clamp01((CheckoutTime - checkout) / .86f);
             float bounce = bought && arrived >= 1 ? Mathf.Sin(Mathf.PI * checkout / (CheckoutTime - .86f)) : 0;

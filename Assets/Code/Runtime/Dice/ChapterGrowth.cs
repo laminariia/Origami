@@ -5,7 +5,7 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        readonly int[] previousLevels=new int[4];
+        readonly (int level,int xp,int hp,bool participant)[] beforeGain=new (int,int,int,bool)[4];
         readonly (Figure actor,int level,Piece unlock)[] openings=new (Figure,int,Piece)[4*(Book.MaxLevel-1)];
         int openingCount,openingIndex;
         float openedAt;
@@ -15,8 +15,12 @@ namespace Origami.Runtime.Dice
         void RememberLevels()
         {
             openingIndex=openingCount=0;
-            for(int i=0;i<previousLevels.Length;i++)
-                previousLevels[i]=i<run.party.Count?run.party[i].level:0;
+            for(int i=0;i<beforeGain.Length;i++)
+            {
+                if(i>=run.party.Count){beforeGain[i]=default;continue;}
+                var hero=run.party[i];
+                beforeGain[i]=(hero.level,hero.xp,hero.hp,AtLake&&InFight&&Field.Won&&hero.active&&hero.Alive);
+            }
         }
 
         // Experience is already settled by Journey. The reveal never grants a second item.
@@ -25,8 +29,10 @@ namespace Origami.Runtime.Dice
             for(int i=0;i<run.party.Count;i++)
             {
                 var actor=run.party[i];
-                int was=previousLevels[i];
-                if(was==0 || was>=actor.level) continue;
+                int was=beforeGain[i].level;
+                if(was==0)continue;
+                if(was==actor.level && beforeGain[i].participant)
+                    openings[openingCount++]=(actor,was,null);
                 int first=actor.kit.Count-(actor.level-was);
                 for(int n=0;n<actor.level-was;n++)
                     openings[openingCount++]=(actor,was+1+n,actor.kit[first+n]);
@@ -38,7 +44,7 @@ namespace Origami.Runtime.Dice
         {
             notice=null;
             openedAt=ViewTime;
-            levelSound=true;
+            levelSound=openings[openingIndex].unlock!=null;
             pressed=default;
             padSpot=-1;
             spots.Clear();

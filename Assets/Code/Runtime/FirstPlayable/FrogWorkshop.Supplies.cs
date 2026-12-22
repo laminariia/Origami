@@ -74,35 +74,7 @@ namespace Origami.Runtime.FirstPlayable
             Sound(Fx.Clear);
         }
 
-        void Badge(Vector2 p,Sticker type)
-        {
-            Dot(p,21,Pen);Dot(p,19,Cream);
-            Dot(p,16,type==Sticker.Carbon?BlueInk:type==Sticker.Thread?Berry:new Color32(204,104,19,255));
-            if(type==Sticker.Carbon)
-            {
-                for(int s=-1;s<=1;s+=2)
-                {
-                    var center=p+new Vector2(4*s,-4*s);
-                    for(int y=-7;y<=7;y++)Line(center+new Vector2(-7+Mathf.Abs(y),y),center+new Vector2(7-Mathf.Abs(y),y),1.2f,Cream);
-                }
-            }
-            else if(type==Sticker.Thread)
-            {
-                for(int s=-1;s<=1;s+=2)
-                {
-                    Line(p+Vector2.left*11,p+new Vector2(-6,6*s),2,Cream);
-                    Line(p+new Vector2(-6,6*s),p+new Vector2(6,-6*s),2,Cream);
-                    Line(p+new Vector2(6,-6*s),p+Vector2.right*11,2,Cream);
-                }
-            }
-            else
-            {
-                Dot(p,12,Cream);Dot(p,10,new Color32(204,104,19,255));
-                Line(p-Vector2.up*8,p+Vector2.up*8,3,Cream);
-                Line(p-Vector2.right*8,p+Vector2.right*8,3,Cream);
-                Dot(p,5,Cream);
-            }
-        }
+        static void Badge(Vector2 p,Sticker type)=>Comic.StickerBadge(p,type);
 
         GUIStyle supplyText;
         void DrawSupplies()

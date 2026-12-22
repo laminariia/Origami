@@ -57,6 +57,8 @@ namespace Origami.Runtime.FirstPlayable
         KeyCode pendingOverlayKey;
         bool pendingShift;
 
+        internal void ShowCollection()=>OpenNotebook(false);
+
         void OpenNotebook(bool save)
         {
             if(ClaimOpen||naming||journal||(save&&!CanSave))return;

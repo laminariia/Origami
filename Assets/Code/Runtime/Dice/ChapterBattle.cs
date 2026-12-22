@@ -279,7 +279,7 @@ namespace Origami.Runtime.Dice
         {
             bool hero=!b.enemy && focus>=0 && inspecting<0;
             bool arrows=hero && b.Living(b.heroes)>1;
-            Panel(new Rect(22,16,703,57),Ink,9);
+            Panel(new Rect(22,16,591,57),Ink,9);
             Comic.Paint(new Rect(26,17,295,54),Comic.Mark.Banner,b.enemy?Comic.Coral:hero?Comic.Accent(b.heroes[focus].kind):Comic.Mint);
             if(arrows)
             {
@@ -290,8 +290,7 @@ namespace Origami.Runtime.Dice
             Label(new Rect(arrows?70:38,18,arrows?204:275,52),titleText,24,Ink,display);
             Comic.Paint(new Rect(324,28,5,34),Comic.Mark.Slash,Gold);
             Label(new Rect(332,18,138,52),"Раунд "+b.round,19,Cream,strong);
-            BattleLink(new Rect(472,18,142,52),"Правила",Cmd.Manual);
-            BattleLink(new Rect(615,18,106,52),"Пауза",Cmd.Pause);
+            BattleLink(new Rect(472,18,136,52),"Пауза",Cmd.Pause);
             if (b.enemy)
                 Button(new Rect(1180,811,221,59),fast?"Скорость ×3":"Скорость ×1",Cmd.Speed);
             if (b.round>=6)

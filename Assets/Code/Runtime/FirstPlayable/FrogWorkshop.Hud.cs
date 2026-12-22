@@ -222,22 +222,12 @@ namespace Origami.Runtime.FirstPlayable
             Round(new Rect(a.x,a.y-width*.5f,delta.magnitude,width),color,width*.5f);
             GUI.matrix=old;
         }
-        static void JournalGlyph(Rect badge)
-        {
-            var m=GUI.matrix;
-            Comic.Turn(badge.center,-9);
-            Comic.Plate(badge,Comic.Grape,2,Comic.Mark.Badge);
-            Comic.Paint(Pad(badge,-4),Comic.Mark.Burst,Ink);
-            Comic.Paint(Pad(badge,-8),Comic.Mark.Spark,Cream);
-            GUI.matrix=m;
-        }
-
         void Toolbar(Rect r,Texture2D icon,string text,bool selected)
         {
             bool enabled=!started||CanAdjustView;
             Button(r,"",selected,enabled);
             var badge=new Rect(r.x+10,r.y+5,37,36);
-            if(r==NotebookButton)JournalGlyph(badge);
+            if(r==NotebookButton)Comic.Journal(badge);
             else if(icon)
             {
                 Comic.Paint(Pad(badge,2),Comic.Mark.Badge,selected?Comic.Coral:Comic.Mint);
