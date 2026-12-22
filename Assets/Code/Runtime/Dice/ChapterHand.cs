@@ -92,9 +92,14 @@ namespace Origami.Runtime.Dice
             }
         }
 
+        int HoveredDie()=>!InFight||Field.enemy||Field.Done||Dragging||inspecting>=0||
+            pause||manual||confirm||settings?-1:UnderDie(-1,pointer);
+        bool Hovered(Rect r)=>r.Contains(pointer)&&HoveredDie()<0;
+
         void DrawHand()
         {
             var b=Field;
+            int top=HoveredDie();
             for(int k=0;k<layers.Length;k++)
             {
                 int i=layers[k];
@@ -112,14 +117,20 @@ namespace Origami.Runtime.Dice
                     float t=Mathf.Clamp01((.969f-birth[i])/(landing[i]-.031f));
                     if (t<=0) continue;
                     r.center=Vector2.Lerp(bornAt[i],places[i],1-(1-t)*(1-t))-Vector2.up*(30*Mathf.Sin(t*Mathf.PI));
-                    Box(Grow(r,6),Fade(Gold,Mathf.Min(1,birth[i]*4)),18);
+                    Comic.Paint(Grow(r,13),Comic.Mark.Burst,Fade(Gold,Mathf.Min(1,birth[i]*4)));
                 }
                 if(roll>0 && !chosen) r.y-=Mathf.Abs(Mathf.Sin(roll*20+i))*roll*94;
                 if (!b.enemy && !b.Done && inspecting<0) Add(r,Cmd.Die,i);
-                bool hover=r.Contains(pointer) && !b.enemy && !Dragging && inspecting<0;
+                bool hover=i==top&&r.Contains(pointer);
                 var prev=GUI.matrix;
                 if(roll>0 && !chosen && !hover) Pivot(r.center,(i%2==0?1:-1)*roll*380);
-                if(hover && !chosen) Box(Grow(r,3),Ink,15);
+                float age=hoverFX.Age(DieRect(i),hover&&!chosen);
+                if(hover&&!chosen)
+                {
+                    Comic.Turn(r.center,-4,1.054f+(Comic.Pop(age+.038f)-1)*.52f);
+                    Comic.Paint(Offset(Grow(r,6),-4,2),Comic.Mark.Badge,Comic.Mint);
+                    Comic.Paint(Offset(Grow(r,5),4,-2),Comic.Mark.Badge,Comic.Pink);
+                }
                 PipDie(r,roll>.11f && !chosen && !hover?(int)(roll*30+i)%6+1:b.dice[i],true,chosen);
                 GUI.matrix=prev;
             }

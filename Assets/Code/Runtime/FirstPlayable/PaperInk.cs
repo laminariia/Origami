@@ -1,4 +1,5 @@
 using System;
+using Origami.Core.Dice;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,11 +16,31 @@ namespace Origami.Runtime.FirstPlayable
         readonly byte[][] pencil={new byte[Count],new byte[Count]}, marker={new byte[Count],new byte[Count]};
         readonly bool[] dirty=new bool[2];
         readonly Color32[][] pencilHue={new Color32[Count],new Color32[Count]};
-        public bool Lined {get; private set;}
-        public void SetLined(bool value)
+        public PaperStock Stock {get;private set;}
+        public bool Lined=>Stock==PaperStock.Lined;
+        public void SetLined(bool value)=>SetStock(value?PaperStock.Lined:PaperStock.Plain);
+        public void SetStock(PaperStock stock)
         {
-            if(value==Lined)return;
-            Lined=value;
+            if(stock==Stock)return;
+            Stock=stock;
+            dirty[0]=dirty[1]=true;
+        }
+
+        // Original sheet coordinates and side survive every fold and camera turn.
+        internal static readonly Sticker[] Types={Sticker.Carbon,Sticker.Thread,Sticker.Seal};
+        readonly Vector3[] badges=new Vector3[3];
+        public Sticker Stickers {get;private set;}
+        internal Vector3 Position(Sticker type)=>badges[Array.IndexOf(Types,type)];
+        internal void Place(Sticker type,Vector3 position)
+        {
+            int i=Array.IndexOf(Types,type);
+            bool remove=position==Vector3.zero;
+            Sticker next=remove?Stickers&~type:Stickers|type;
+            if(i<0||!PaperRules.Valid(Stock,next)||!remove&&
+                (!(position.x>=0&&position.x<=1&&position.y>=0&&position.y<=1)||Mathf.Abs(position.z)!=1))
+                throw new System.IO.InvalidDataException("Проверь место для наклейки.");
+            badges[i]=position;
+            Stickers=next;
             dirty[0]=dirty[1]=true;
         }
 
@@ -27,6 +48,8 @@ namespace Origami.Runtime.FirstPlayable
         Color32[][] eyeDecals,mouthDecals;
         public bool EyesEnabled { get; private set; }
         public bool MouthEnabled { get; private set; }
+        readonly bool minion;
+        public int LensCount=>!minion?0:EyesEnabled?1:MouthEnabled?2:0;
         public bool HasInk { get; private set; }
 
         // Capture each affected texel once per gesture, including both layers under the eraser.
@@ -82,7 +105,9 @@ namespace Origami.Runtime.FirstPlayable
             };
         }
 
-        public PaperInk()
+        public PaperInk():this(Kind.Frog){}
+
+        internal PaperInk(Kind kind)
         {
             for(int side=0;side<2;side++)
             {
@@ -92,12 +117,21 @@ namespace Origami.Runtime.FirstPlayable
                 for(int y=0;y<Size;y++) for(int x=0;x<Size;x++)
                 {
                     float v=(Noise(x,y)-.5f)*8f+(Mathf.PerlinNoise(x*.064f,y*.19f)-.5f)*10f;
-                    var c=side==0 ? new Color32(164,217,88,255) : new Color32(158,220,53,255);
+                    var c=kind switch {
+                        Kind.Helper=>MinionPrint.Paper[side][y*Size+x],
+                        Kind.Crane=>side==0?new Color32(199,55,65,255):new Color32(245,127,98,255),
+                        Kind.Lion=>side==0?new Color32(247,173,60,255):new Color32(255,244,215,255),
+                        _=>side==0 ? new Color32(164,217,88,255) : new Color32(158,220,53,255)
+                    };
                     baseColors[side][y*Size+x]=new Color32(C(c.r+v),C(c.g+v),C(c.b+v),255);
                 }
                 dirty[side]=true;
             }
-            Apply();
+            // Minions use the two existing face slots for mutually exclusive glasses.
+            minion=kind==Kind.Helper;
+            if(minion){eyeDecals=MinionPrint.Single;mouthDecals=MinionPrint.Pair;}
+            if(kind==Kind.Turtle)PrintTurtle();
+            else Apply();
         }
 
         internal void PrintTurtle()
@@ -231,10 +265,52 @@ namespace Origami.Runtime.FirstPlayable
                     if(pc[i]>0) c=Color32.Lerp(c,pencilHue[s][i],pc[i]/255f);
                     colors[i]=c;
                 }
+                for(int k=0;k<Types.Length;k++)
+                    if(badges[k].z==(s==0?1:-1))PaintBadge(colors,badges[k],Types[k]);
                 maps[s].SetPixels32(colors);
                 maps[s].Apply(false,false);
                 dirty[s]=false;
             }
+        }
+
+        static void PaintBadge(Color32[] colors,Vector2 uv,Sticker type)
+        {
+            int cx=Mathf.RoundToInt(uv.x*(Size-1)),cy=Mathf.RoundToInt(uv.y*(Size-1));
+            var image=Comic.StickerImage(type);
+            // Use the 32px mip so fine lines stay legible on the sheet.
+            const int size=32;
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                int px=cx+x-size/2,py=cy+y-size/2;
+                if(px<0||py<0||px>=Size||py>=Size)continue;
+                Color32 ink=image.GetPixel(x,y,3);
+                if(ink.a==0)continue;
+                int i=py*Size+px;
+                byte alpha=ink.a;
+                ink.a=255;
+                colors[i]=Color32.Lerp(colors[i],ink,alpha/255f);
+            }
+        }
+
+        internal void ImportFlat(byte[] rgba)
+        {
+            if(rgba.Length!=2*Count*4)throw new System.IO.InvalidDataException();
+            int ruled=0;
+            for(int i=0;i<Count;i+=19*Size)
+                if(rgba[4*i]==142&&rgba[4*i+1]==175&&rgba[4*i+2]==195)ruled++;
+            SetLined(ruled>10);
+            Apply();
+            for(int s=0;s<2;s++)
+            for(int i=0;i<Count;i++)
+            {
+                int j=4*(s*Count+i);
+                var color=new Color32(rgba[j],rgba[j+1],rgba[j+2],255);
+                if(color.Equals(pixels[s][i]))continue;
+                markerHue[s][i]=color;
+                marker[s][i]=255;
+                HasInk=dirty[s]=true;
+            }
+            Apply();
         }
 
         static int Index(Vector2 at)
@@ -245,8 +321,15 @@ namespace Origami.Runtime.FirstPlayable
         public Color32 Pixel(bool front,Vector2 at) => pixels[front?0:1][Index(at)];
         Color32 Background(int side,int i)
         {
-            if(!Lined)return baseColors[side][i];
             int x=i%Size,y=i/Size;
+            if(Stock==PaperStock.Corrugated)
+            {
+                var baseColor=baseColors[side][i];
+                int band=(x+y/5)%12;
+                float light=band<3?-42:band<6?23:0;
+                return new Color32(C(baseColor.r*.7f+67+light),C(baseColor.g*.7f+42+light),C(baseColor.b*.7f+18+light),255);
+            }
+            if(!Lined)return baseColors[side][i];
             if(x==42)return new Color32(209,116,111,255);
             if(y%19==0)return new Color32(142,175,195,255);
             byte n=(byte)(Noise(x,y)*8);

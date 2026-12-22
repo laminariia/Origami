@@ -8,7 +8,7 @@ namespace Origami.Runtime.FirstPlayable
     public sealed partial class FrogWorkshop
     {
         WorkshopText words;
-        Texture2D sheetArt,pinArt,pointArt,medalArt,certificateArt,ticketArt;
+        Texture2D medalArt;
         GUIStyle noteType;
         readonly GUIContent measure=new GUIContent();
         readonly List<string> noteLines=new();
@@ -23,12 +23,7 @@ namespace Origami.Runtime.FirstPlayable
         void PrepareNotes()
         {
             words=WorkshopText.Load();
-            sheetArt=Resources.Load<Texture2D>("WorkshopNote");
-            pinArt=Resources.Load<Texture2D>("WorkshopPin");
-            pointArt=Resources.Load<Texture2D>("WorkshopPointer");
             medalArt=Resources.Load<Texture2D>("WorkshopRosette");
-            certificateArt=Resources.Load<Texture2D>("WorkshopCertificate");
-            ticketArt=Resources.Load<Texture2D>("WorkshopTicket");
         }
 
         // Resolve once per frame after input. Layout and time never participate in picking.
@@ -43,14 +38,20 @@ namespace Origami.Runtime.FirstPlayable
                 SetNote(pull,default,hintUntil,true);
                 return;
             }
-            if(firstPiece!=null)
+            if(RetryPiece)
             {
                 SetNote("Нажми «Повторить», чтобы вернуться в игру.",SaveButton,float.PositiveInfinity,false);
                 return;
             }
+            if(editing!=null){noteText=null;return;}
             if(firstOrigami&&Finished&&menu==Menu.None&&tool==Tool.Fold&&!stickerDrag)
             {
-                SetNote(FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":"Дай лягушке имя и добавь её в отряд.",
+                string note=active==WorkshopTemplates.Helper?"Выбери очки справа. Дай миньону имя и возьми его в отряд.":
+                    FoldingTurtle?"Дай черепахе имя и добавь её в отряд.":FoldingFrog?
+                    "Дай лягушке имя и добавь её в отряд.":"Дай фигурке имя и добавь её в отряд.";
+                if(chapter!=null&&!NewMember)note="Дай имя и сохрани ещё одну работу в коллекцию.";
+                else if(chapter?.Active>=3)note="В отряде трое. Дай имя и отправь фигурку в резерв.";
+                SetNote(note,
                     SaveButton,float.PositiveInfinity,false);
                 return;
             }
@@ -84,19 +85,22 @@ namespace Origami.Runtime.FirstPlayable
             noteEnd=until;
             noteHeading=brief?null:!started?words.workshop:
                 tool!=Tool.Fold?Tools[(int)tool]:menu!=Menu.None?words.workshop:
-                Finished?words.finished.Replace("{title}",active.Title):
-                (FoldingTurtle?active.Title+"   ":"")+(step+1)+" / "+sequence.Count+"   "+partition.Step.Name;
+                Finished?sequence is PaperSequence?active.Title+" готов!":words.finished.Replace("{title}",active.Title):
+                (!FoldingFrog?active.Title+"   ":"")+(step+1)+" / "+sequence.Count+"   "+partition.Step.Name;
             noteLines.Clear();
         }
 
         // Resolve the target from the live controls so closing a menu never strands a lesson.
         string Hint(out Rect target)
         {
+            if(stickerDrag){target=default;return words.dropSticker;}
             target=Templates;
             if(!started)
             {
                 if(menu!=Menu.Templates)return words.chooseTemplate;
-                target=Entry(0);return words.chooseFrog;
+                target=Entry(0);
+                if(inventory.Available.Count>1)return "Выбери схему для нового листа.";
+                return inventory.Owns(WorkshopTemplates.Helper)?"Выбери схему «Миньон».":words.chooseFrog;
             }
             if(paletteOpen)
             {
@@ -135,18 +139,18 @@ namespace Origami.Runtime.FirstPlayable
             }
             if(Cue==Lesson.Eyes){target=Choice(0);return words.eyes;}
             if(Cue==Lesson.Mouth){target=Choice(1);return words.mouth;}
-            if(decorating&&!stickerDrag)
+            if(decorating)
             {
                 target=Supplies;
                 if(menu!=Menu.Supplies)return words.openSupplies;
                 if(Cue==Lesson.Paper)
                 {
                     if(stickers){target=Tab(0);return words.openPaper;}
-                    target=Tile(0);return words.paper;
+                    target=AlbumSupplies?SupplyRow(0):Tile(0);return words.paper;
                 }
                 if(!stickers){target=Tab(1);return words.openStickers;}
                 if(listOffset>68){target=ListArea;return words.scrollSticker;}
-                target=Tile(0);return words.placeSticker;
+                target=AlbumSupplies?SupplyRow(0):Tile(0);return words.placeSticker;
             }
             target=default;
             if(!Finished)
@@ -154,7 +158,6 @@ namespace Origami.Runtime.FirstPlayable
                 return wrongWay?words.wrongWay:partition.Step.Instruction;
             }
             return Cue switch {
-                Lesson.Sticker=>words.dropSticker,
                 Lesson.Marker=>words.drawMarker,
                 Lesson.Pencil=>words.drawPencil,
                 Lesson.Eraser=>words.rub,
@@ -231,28 +234,16 @@ namespace Origami.Runtime.FirstPlayable
             GUI.Label(r,measure,noteType);
         }
 
-        // Nine slices retain the torn ends, fold and shadow at every note height.
         void PaperNote(Rect r,bool ruled=true)
         {
-            var outer=Pad(r,10);
-            float cap=Mathf.Min(42,outer.height*.43f);
-            for(int j=0;j<3;j++)
-            for(int i=0;i<3;i++)
-            {
-                float x=i==0?0:i==1?56:outer.width-56;
-                float y=j==0?0:j==1?cap:outer.height-cap;
-                var area=new Rect(outer.x+x,outer.y+y,i==1?outer.width-112:56,j==1?outer.height-2*cap:cap);
-                float u=i==0?0:i==1?56:464;
-                float v=j==0?82:j==1?42:0;
-                // IMGUI snaps individual draws independently at fractional scales.
-                if(i==1){area.x-=1/Scale;area.width+=2/Scale;}
-                if(j==1){area.y-=1/Scale;area.height+=2/Scale;}
-                GUI.DrawTextureWithTexCoords(area,sheetArt,new Rect(u/520,v/124,(i==1?408f:56f)/520,(j==1?40f:42f)/124));
-            }
-            if(ruled)
-                for(float y=r.y+40;y<r.yMax-10;y+=25)
-                    Round(new Rect(r.x+9,y,r.width-44,1),new Color(.19f,.44f,.56f,.16f),0);
-            GUI.DrawTexture(new Rect(r.x+8,r.y-17,41,49),pinArt);
+            Comic.Paint(Comic.Move(Pad(r,3),-5,3),Comic.Mark.Sheet,Comic.Pink);
+            Comic.Panel(r,Cream,3);
+            var flash=new Rect(r.x-12,r.y-4,56,52);
+            Comic.Plate(flash,Gold,2,Comic.Mark.Burst);
+            Comic.Paint(new Rect(flash.x+23,flash.y+7,15,32),Comic.Mark.Warning,Ink);
+            Dot(flash.center+new Vector2(1,11),3,Ink);
+            if(ruled&&started&&!Finished&&menu==Menu.None&&tool==Tool.Fold)
+                Comic.Gauge(new Rect(r.x+19,r.yMax-9,r.width-38,8),(step+progress)/sequence.Count,Comic.Mint);
         }
 
         static float Ease(float t)=>1-Mathf.Pow(1-Mathf.Clamp01(t),3);
@@ -319,10 +310,10 @@ namespace Origami.Runtime.FirstPlayable
                 new Vector2(left?target.xMax+20:target.xMin-20,target.center.y);
             center.x=Mathf.Clamp(center.x,20,W-20);
             center.y=Mathf.Clamp(center.y,20,H-20);
-            var old=GUI.matrix;
-            RotateUI(fromBottom?-90:fromTop?90:left?180:0,center);
-            GUI.DrawTexture(new Rect(center.x-18,center.y-14,36,28),pointArt);
-            GUI.matrix=old;
+            float bounce=reduceJournalMotion?0:Mathf.Sin(Time.unscaledTime*6)*2.5f;
+            float angle=fromBottom?-90:fromTop?90:left?180:0;
+            center+=new Vector2(Mathf.Cos(angle*Mathf.Deg2Rad),Mathf.Sin(angle*Mathf.Deg2Rad))*bounce;
+            Comic.Arrow(new Rect(center.x-17,center.y-12,34,24),angle,Comic.Mint);
         }
 
         void DrawHelpNote()
@@ -330,7 +321,7 @@ namespace Origami.Runtime.FirstPlayable
             var r=new Rect((W-642)/2,(H-392)/2,642,392);
             PaperNote(r,false);
             Write(new Rect(r.x+55,r.y+17,540,42),words.helpTitle,25,Pen,fontDisplay);
-            var help=FoldingTurtle?WorkshopText.TurtleHelp:words.help;
+            var help=!FoldingFrog||editing!=null?WorkshopText.TurtleHelp:words.help;
             for(int i=0;i<help.Length;i++)
             {
                 float y=r.y+62+i*30;

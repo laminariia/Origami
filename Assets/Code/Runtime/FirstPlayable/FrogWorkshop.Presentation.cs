@@ -47,13 +47,14 @@ namespace Origami.Runtime.FirstPlayable
                 cameraFrom=deskCamera.transform.position;
                 lookFrom=deskCamera.transform.rotation;
                 Zoom=requestedZoom=1;ApplyLens();
-                if(!(sequence is TurtleSequence))ink.SetFace(true,false);
+                if(FoldingFrog)ink.SetFace(true,false);
+                else if(active==WorkshopTemplates.Helper)ink.SetFace(false,true);
             }
             Sound(Finished?Fx.Finish:Fx.Fold);
         }
         public void UndoStep()
         {
-            if(!CanAdjustView||step<1||tool!=PaperInk.Tool.Fold)return;
+            if(editing!=null||!CanAdjustView||step<1||tool!=PaperInk.Tool.Fold)return;
             StopMotion();tool=PaperInk.Tool.Fold;
             if(Finished){
                 if(Cue!=Lesson.None&&Cue!=Lesson.Done)Cue=Lesson.Fold;
@@ -66,24 +67,47 @@ namespace Origami.Runtime.FirstPlayable
             deskCamera.transform.SetPositionAndRotation(WorkingCamera(),seatedRotation);
             Sound(Fx.Unfold);
         }
+        Bounds stepBounds;
+
         Vector3 WorkingCamera()
         {
             float ratio=sequence.CameraScale(step);
-            return Vector3.Lerp(new Vector3(0,.004f,-.006f),seatedCamera,ratio);
+            var centre=Vector3.zero;
+            if(sequence is PaperSequence)
+            {
+                // Both the starting sheet and the destination must fit before the hand moves.
+                centre=stepBounds.center;
+                centre.y=0;
+                var extent=stepBounds.extents;
+                float fit=Mathf.Max(extent.x*.78f,extent.z)/FrogPaper.Radius;
+                ratio=Mathf.Clamp(fit,.49f,ratio);
+            }
+            return centre+Vector3.Lerp(new Vector3(0,.004f,-.006f),seatedCamera,ratio);
         }
 
         public void Jump()
         {
-            if(!Finished||!CanAdjustView||sequence is TurtleSequence)return;
+            if(!Finished||!CanAdjustView||!FoldingFrog)return;
             CompleteVisit();
             StopMotion();hop=0;launchPoint=transform.localPosition;Sound(Fx.Jump);
         }
 
         // Keep the near foot above the save tab at the default detail zoom.
-        Vector3 DetailPosition=>sequence is TurtleSequence
-            ?new Vector3(-.112f,.135f,-.151f):new Vector3(-.022f,.1804f,-.0418f);
-        Quaternion DetailRotation=>Quaternion.LookRotation(
-            (sequence is TurtleSequence?new Vector3(0,.022f,-.009f):new Vector3(0,.011f,0))-DetailPosition);
+        Vector3 DetailPosition=>sequence switch {
+            HelperSequence _=>new Vector3(-.026f,.082f,-.235f),
+            TurtleSequence _=>new Vector3(-.112f,.135f,-.151f),
+            CraneSequence _=>new Vector3(-.163f,.193f,-.182f),
+            LionSequence _=>new Vector3(.097f,.089f,-.218f),
+            _=>new Vector3(-.022f,.1804f,-.0418f)
+        };
+        Vector3 DetailCenter=>sequence switch {
+            HelperSequence _=>new Vector3(0,.050f,0),
+            TurtleSequence _=>new Vector3(0,.022f,-.009f),
+            CraneSequence _=>new Vector3(0,.043f,0),
+            LionSequence _=>new Vector3(0,.04f,0),
+            _=>new Vector3(0,.011f,0)
+        };
+        Quaternion DetailRotation=>Quaternion.LookRotation(DetailCenter-DetailPosition);
 
         void UpdatePresentation()
         {

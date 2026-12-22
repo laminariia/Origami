@@ -8,6 +8,19 @@ namespace Origami.Tests.FirstPlayable
 {
     public sealed class FirstPlayableEditTests
     {
+        [TestCase("ShineCarbon")]
+        [TestCase("ShineThread")]
+        [TestCase("ShineSeal")]
+        public void StickerHasReadablePrintWithTransparentCorners(string resource)
+        {
+            var image=Resources.Load<Texture2D>(resource);
+            Assert.IsNotNull(image);
+            var print=image.GetPixels32(3);
+            Assert.AreEqual(32*32,print.Length);
+            Assert.Zero(print[0].a);
+            Assert.Greater(print[16*32+16].a,200);
+        }
+
         [Test] public void SavedSceneIsSeparateFromWorkshop()
         {
             Assert.NotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(FirstPlayableScene.ScenePath));

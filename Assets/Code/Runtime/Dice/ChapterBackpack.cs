@@ -76,7 +76,11 @@ namespace Origami.Runtime.Dice
             }
             var c=p.Card;
             bool fits=run.page==Page.Upgrade || c.Owner==Kind.Any || c.Owner==run.party[selectedHero].kind;
-            if (hot || selected) Box(Grow(r,4),selected?Gold:Cream,14);
+            if(hot||selected)
+            {
+                Comic.Paint(Grow(r,5),Comic.Mark.Sheet,selected?Gold:Comic.Mint);
+                Comic.Paint(Offset(Grow(r,2),-4,0),Comic.Mark.Banner,Comic.Pink);
+            }
             bool done=run.page==Page.Upgrade && p.plus;
             var color=done?Slate:Dye[(int)c.Owner];
             Panel(r,fits?color:Color.Lerp(color,Slate,.48f),11);
@@ -87,14 +91,17 @@ namespace Origami.Runtime.Dice
 
             float edge=c.Size==2?64:40;
             float mid=r.center.y-4;
+            var matrix=GUI.matrix;
+            if(hot||selected)Comic.Turn(new Vector2(r.center.x,mid),-6,hot?1.18f:1.09f);
             Glyph(new Rect(r.center.x-edge/2,mid-edge/2,edge,edge),c.Id);
+            GUI.matrix=matrix;
             var title=new Rect(r.x+6,mid+edge/2,r.width-12,28);
             int size=19;
             while (size>14 && WordWidth(c.Name,size)>title.width-4) size--;
             Label(title,c.Name,size,Cream,strong);
         }
 
-        void GearGrid(bool bag)
+        void GearGrid(bool bag,bool empty=false)
         {
             int first=bag?bagPage*Journey.PageSize:0;
             var moving=MovingGear?pressed.piece:chosen;
@@ -102,7 +109,7 @@ namespace Origami.Runtime.Dice
             {
                 var p=bag?pockets[cell]:run.party[selectedHero].At(cell);
                 Add(Grow(GearCell(bag,cell,1),Gap/2),bag?Cmd.Pocket:Cmd.Slot,first+cell,p);
-                if (p!=null && (bag?p.pocket:p.slot)!=cell+first) continue;
+                if (empty || p!=null && (bag?p.pocket:p.slot)!=cell+first) continue;
                 var rect=GearCell(bag,cell,p?.Card.Size??1);
                 bool hot=Grow(rect,Gap/2).Contains(pointer) && (p!=null || moving!=null);
                 if (moving?.Card.Size==2)
@@ -114,36 +121,66 @@ namespace Origami.Runtime.Dice
 
         void HeroTabs(float y,bool toggle)
         {
+            float pitch=Mathf.Min(220,880f/run.party.Count);
+            float width=pitch-12;
             for (int i=0;i<run.party.Count;i++)
             {
-                float x=47+(4-run.party.Count)*110+i*220;
+                float x=487+(i-run.party.Count*.5f)*pitch;
                 var f=run.party[i];
-                var tile=new Rect(x,y,208,65);
-                if (i==selectedHero && (wardrobe || !pressBag)) Box(tile,Gold,12);
-                else if (tile.Contains(pointer)) Box(tile,Paper,12);
-                Portrait(f.kind,new Rect(x+3,y+4,68,57));
-                Label(new Rect(x+69,y,137,28),f.Name+"   "+f.level,16,Ink,strong);
-                Health(f,new Rect(x+75,y+29,122,21));
-                var xp=new Rect(x+76,y+54,120,6);
-                Box(xp,Fade(Ink,.19f),3);
-                Box(new Rect(xp.x,xp.y,f.Next==0?xp.width:xp.width*f.xp/f.Next,xp.height),Plum,3);
+                var tile=new Rect(x,y,width,65);
+                bool selected=i==selectedHero&&(wardrobe||!pressBag);
+                bool hot=tile.Contains(pointer);
+                float age=hoverFX.Age(tile,hot);
+                if(selected||hot)
+                {
+                    if(hot)Comic.Paint(Offset(tile,3,2),Comic.Mark.Banner,Comic.Pink);
+                    Comic.Plate(tile,hot?Gold:Comic.Accent(f.kind),2);
+                    Comic.Paint(new Rect(x+3,y+1,74,59),Comic.Mark.Halftone,Fade(Ink,.52f));
+                }
+                var badge=new Rect(x+4,y+6,63,51);
+                var matrix=GUI.matrix;
+                if(selected||hot)Comic.Turn(badge.center,-3,1.08f*Comic.Pop(Mathf.Min(ViewTime-focusAt,age)+.055f));
+                Avatar(badge,f.kind,selected||hot);
+                GUI.matrix=matrix;
+                Label(new Rect(x+69,y,width-78,26),f.Name+"   "+f.level,16,Ink,strong);
+                Health(f,new Rect(x+75,y+27,width-87,21));
+                Comic.Gauge(new Rect(x+75,y+52,width-87,8),f.Next==0?1:(float)f.xp/f.Next,Comic.Grape);
                 Add(tile,Cmd.Hero,i);
-                if (toggle) Button(new Rect(x,y+69,208,33),!f.Alive?"До отдыха":f.active?"В отряде":"Резерв",
+                if (toggle) Button(new Rect(x,y+69,width,33),!f.Alive?"До отдыха":f.active?"В отряде":"Резерв",
                     Cmd.Toggle,i,f.Alive,size:16);
             }
         }
 
         void BagArrows(float end,float y)
         {
-            Button(new Rect(end-352,y,105,38),"Назад",Cmd.Next,-1,bagPage>0,size:17);
+            Button(new Rect(end-314,y,63,38),"‹",Cmd.Next,-1,bagPage>0,size:17);
             Label(new Rect(end-242,y,130,38),(bagPage+1)+" / "+bagPages,19,Cream,strong);
-            Button(new Rect(end-105,y,105,38),"Далее",Cmd.Next,1,bagPage<bagPages-1,size:17);
+            Button(new Rect(end-101,y,63,38),"›",Cmd.Next,1,bagPage<bagPages-1,size:17);
+        }
+
+        void WorkshopLink(Rect r,Cmd cmd,string text)
+        {
+            bool over=Hovered(r);
+            Add(r,cmd);
+            var box=hoverFX.Button(r,true,cmd==Cmd.Desk,over,over&&pressed.cmd==cmd,ornament:false);
+            var badge=new Rect(box.x+22,box.center.y-22,46,43);
+            if(cmd==Cmd.Collection)Comic.Journal(badge);
+            else
+            {
+                Comic.Paint(Grow(badge,3),Comic.Mark.Crane,Ink);
+                Comic.Paint(badge,Comic.Mark.Crane,Comic.Pink);
+                Comic.Paint(badge,Comic.Mark.Fold,Ink);
+                Comic.Paint(Grow(badge,-4),Comic.Mark.Fold,Cream);
+            }
+            Label(new Rect(box.x+76,box.y,box.width-135,box.height),text,23,Ink,display,TextAnchor.MiddleLeft);
+            Comic.Arrow(new Rect(box.xMax-(over?54:60),box.center.y-14,38,28),-6,over?Comic.Mint:Gold);
         }
 
         void DrawPack()
         {
-            Top("Мастерская");
-            if (run.HasTurtlePlan) Button(new Rect(315,38,241,48),"Чертёж черепахи",Cmd.Plan,size:18);
+            Wallet(1400,31);
+            Comic.Plate(new Rect(978,31,264,57),Ink);
+            Label(new Rect(980,31,255,57),"В отряде   "+run.Active+" / 3",21,Cream,strong);
             Panel(new Rect(33,122,896,544),Ink,21);
             Label(new Rect(56,129,310,55),"Рюкзак",34,Cream,display,TextAnchor.MiddleLeft);
             if (bagPages>1) BagArrows(BagArea.xMax,135);
@@ -152,10 +189,25 @@ namespace Origami.Runtime.Dice
                 Stamp(new Rect(702,144,24,24),Kind.Any,Paper);
                 Label(new Rect(734,136,172,40),"Для всех героев",19,Paper,strong,TextAnchor.MiddleLeft);
             }
-            GearGrid(true);
+            var hero=run.party[selectedHero];
+            bool empty=bagPages==1&&Array.TrueForAll(pockets,p=>p==null)&&!MovingGear&&chosen==null;
+            GearGrid(true,empty);
+            if(empty)
+            {
+                var accent=Comic.Accent(hero.kind);
+                Comic.Paint(new Rect(130,219,708,393),Comic.Mark.Speed,Fade(accent,.24f));
+                Comic.Paint(new Rect(297,201,363,308),Comic.Mark.Burst,Ink);
+                Comic.Paint(new Rect(310,213,335,283),Comic.Mark.Burst,accent);
+                var matrix=GUI.matrix;
+                Comic.Turn(new Vector2(477,350),-5,Comic.Pop(ViewTime-focusAt+.03f));
+                Avatar(new Rect(391,272,171,150),hero.kind,true);
+                GUI.matrix=matrix;
+                Comic.Plate(new Rect(202,473,555,102),Ink,3,Comic.Mark.Banner);
+                Label(new Rect(213,481,531,40),"Рюкзак пуст",26,accent,display);
+                Label(new Rect(213,520,531,38),"Сюда попадут снятые вещи, находки и покупки",18,Cream,strong);
+            }
             Panel(new Rect(33,678,896,119),Cream,18);
             HeroTabs(686,true);
-            var hero=run.party[selectedHero];
             Panel(new Rect(947,482,454,315),Ink,18);
             string state=hero.Alive?(hero.active?"В отряде":"Резерв"):"Смята";
             Label(new Rect(968,489,287,49),hero.Name+"  ·  "+state,23,Cream,display,TextAnchor.MiddleLeft);
@@ -185,8 +237,8 @@ namespace Origami.Runtime.Dice
                 Panel(new Rect(971,210,405,132),Cream);
                 Label(new Rect(986,219,375,114),"Здесь будут снятые вещи, находки и покупки.",22,Ink,strong);
             }
-            var footer=new Rect(33,818,1018,57);
-            Box(footer,Cream,14);
+            var footer=new Rect(33,31,896,57);
+            Panel(footer,Ink);
             string hint=chosen==null?"Нажми на вещь для осмотра. Перетащи в пустую ячейку или на другую вещь.":
                 chosen.slot<0 && chosen.Card.Owner!=Kind.Any && chosen.Card.Owner!=hero.kind?
                 "Выбери героя «"+Owner(chosen.Card)+"», чтобы надеть эту вещь.":
@@ -203,7 +255,14 @@ namespace Origami.Runtime.Dice
                 hint=f.Name+"   ·   "+(f.Next==0?"Все приёмы открыты":"Опыт "+f.xp+" / "+f.Next+
                     (f.pendingXp>0?" (+"+f.pendingXp+")":"")+"   ·   Дальше откроется «"+Book.Get(Book.Lessons[(int)f.kind][f.level]).Name+"»");
             }
-            Label(Grow(footer,-5),hint,18,Ink,strong);
+            Label(Grow(footer,-7),hint,18,Cream,strong);
+            if(run.CanFold)
+            {
+                WorkshopLink(new Rect(35,816,435,61),Cmd.Collection,"Все оригами");
+                WorkshopLink(new Rect(493,816,435,61),Cmd.Desk,"Режим сборки");
+            }
+            else if(!run.tabletop&&run.page==Page.Map)
+                WorkshopLink(new Rect(36,816,434,61),Cmd.Desk,"Режим сборки");
             Button(new Rect(1074,816,327,61),"Готово",Cmd.Back,size:23);
             if (MovingGear)
             {
@@ -212,7 +271,7 @@ namespace Origami.Runtime.Dice
                 var r=GearCell(bag,bag?p.pocket%Journey.PageSize:p.slot,p.Card.Size);
                 r.position+=pointer-origin;
                 if (canDrop) r=GearCell(hot.cmd==Cmd.Pocket,drop%Journey.PageSize,p.Card.Size);
-                if (overSlot && !canDrop) Box(Grow(r,5),Red,14);
+                if (overSlot && !canDrop) Comic.Paint(Grow(r,5),Comic.Mark.Sheet,Red);
                 GearTile(r,p,!overSlot || canDrop,false);
             }
         }

@@ -1,3 +1,4 @@
+using Origami.Core.Dice;
 using Fx = Origami.Runtime.Cue;
 using UnityEngine;
 using Tool=Origami.Runtime.FirstPlayable.PaperInk.Tool;
@@ -47,8 +48,6 @@ namespace Origami.Runtime.FirstPlayable
             PrepareNotes();
             RestoreAward();
             PrepareWindow();
-            bookArt=Resources.Load<Texture2D>("WorkshopJournal");
-            labelsArt=Resources.Load<Texture2D>("WorkshopLabels");
             templatesIcon=Resources.Load<Texture2D>("DeskTemplates");
             decorationsIcon=Resources.Load<Texture2D>("DeskDecorations");
             flipIcon=Resources.Load<Texture2D>("DeskFlip");
@@ -84,13 +83,26 @@ namespace Origami.Runtime.FirstPlayable
             sheet.gameObject.SetActive(false);
         }
 
+        Journey chapter;
+        internal void BeginChapter(Journey journey,string folder,WorkshopTemplate direct,string legacy,System.Func<Journey,bool> commit)
+        {
+            chapter=journey;
+            legacyPortrait=legacy;
+            saveChapter=commit;
+            inventory.Use(journey);
+            BeginFirstOrigami(folder);
+            if(direct!=null)Choose(direct);
+        }
+
+        bool FoldingFrog=>active==WorkshopTemplates.Frog;
+        bool TurtleLesson=>FoldingTurtle&&chapter==null;
         bool FoldingTurtle=>active==WorkshopTemplates.Turtle;
 
         public void BeginTurtleOrigami(string testJournal=null)
         {
             if(started||firstOrigami)return;
             BeginFirstOrigami(testJournal);
-            inventory.TurtlePlan=true;
+            inventory.Grant(WorkshopTemplates.Turtle.Id);
             Choose(WorkshopTemplates.Turtle);
         }
 
@@ -113,7 +125,7 @@ namespace Origami.Runtime.FirstPlayable
 
         void Folded()
         {
-            if(Cue==Lesson.Fold&&!FoldingTurtle)Cue=Lesson.Flip;
+            if(Cue==Lesson.Fold&&FoldingFrog)Cue=Lesson.Flip;
         }
 
         float nextStrokeSound;
@@ -215,6 +227,15 @@ namespace Origami.Runtime.FirstPlayable
         {
             stickerDrag=false;
             if(InHud(ToGui(screen))||!Hit(screen,out var hit,out var panel)||hit.Edge){Sound(Fx.Reject);return;}
+            if(draggedSticker!=Sticker.None)
+            {
+                var type=draggedSticker;
+                var before=ink.Position(type);
+                Remember(()=>ink.Place(type,before));
+                ink.Place(type,new Vector3(hit.UV.x,hit.UV.y,hit.Front?1:-1));
+                Sound(Fx.Sticker);
+                return;
+            }
             var v=panel.Points;
             var uv=panel.UV;
             var u=(uv[1]-uv[0]).normalized;
@@ -248,7 +269,7 @@ namespace Origami.Runtime.FirstPlayable
             float width=Finished?.148f:.29f;
             material.SetTexture("_Foil",foil);
             material.SetVector("_Axes",new Vector4(right.x,right.y,up.x,up.y));
-            material.SetVector("_Stamp",new Vector4(hit.UV.x,hit.UV.y,width,width*.32f));
+            material.SetVector("_Stamp",new Vector4(hit.UV.x,hit.UV.y,width,width));
             stickerPlaced=true;
             if(Cue==Lesson.Sticker){Cue=Lesson.Marker;ShowLessonTools();}
             Sound(Fx.Sticker);

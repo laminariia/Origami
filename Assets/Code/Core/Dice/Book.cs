@@ -3,7 +3,7 @@ using System;
 namespace Origami.Core.Dice
 {
     // Numeric ordering is part of save format 1 and the paper portrait atlas.
-    public enum Kind { Frog, Turtle, Crane, Broom, Pin, Eraser, Lion, Queen, Paper, Any }
+    public enum Kind { Frog, Turtle, Crane, Broom, Pin, Eraser, Lion, Queen, Paper, Any, Helper }
     public enum Item
     {
         Hop, Tongue, Spring, Splash, Leap,
@@ -11,7 +11,8 @@ namespace Origami.Core.Dice
         Fan, Tailwind, Beak, PaperCut, Flight,
         Roar, Pride, Claw, Mane, Dawn,
         Pinwheel, Stitch, Pencil, Scissors, Compass, Bandage, Ink, Foil, Stamp, Ribbon, Star, Kite,
-        Sweep, Dust, Bite, Clamp, Rub, Tape, Order, Decree
+        Sweep, Dust, Bite, Clamp, Rub, Tape, Order, Decree,
+        Wrench, Bolt, WindUp, SpareParts, Flywheel
     }
     public enum Need { Any, Low, High, Even, Odd, Three, Twins, Different, Pair, Passive, MaxFive, MinTwo }
     public enum Aim { Enemy, AllEnemies, Adjacent, WeakestPair, Random, Self, Friend, Everyone, Dice }
@@ -62,10 +63,12 @@ namespace Origami.Core.Dice
     public static class Book
     {
         public static readonly string[] Names =
-            { "Лягушка", "Черепаха", "Журавль", "Метёлка", "Прищепка", "Ластик", "Лев", "Королева", "Paper", "Общее" };
-        public static readonly int[] Health = { 19, 24, 17, 13, 16, 15, 22, 30 };
+            { "Лягушка", "Черепаха", "Журавль", "Метёлка", "Прищепка", "Ластик", "Лев", "Королева", "Paper", "Общее", "Миньон" };
+        public static readonly int[] Health = { 19, 24, 17, 13, 16, 15, 22, 30, 0, 0, 19 };
+        public static bool IsFighter(Kind kind) => (uint)kind < Health.Length && Health[(int)kind] > 0;
         public static readonly int[] Next = { 2, 4, 5, 5, 0 };
         public const int MaxLevel = 5;
+        public const int HeroCount = 5;
         public static readonly Item[][] Lessons = {
             new[] { Item.Hop, Item.Tongue, Item.Spring, Item.Splash, Item.Leap },
             new[] { Item.Shell, Item.Patch, Item.Bash, Item.Canopy, Item.Current },
@@ -73,7 +76,9 @@ namespace Origami.Core.Dice
             new[] { Item.Sweep, Item.Dust }, new[] { Item.Bite, Item.Clamp },
             new[] { Item.Rub, Item.Tape },
             new[] { Item.Roar, Item.Pride, Item.Claw, Item.Mane, Item.Dawn },
-            new[] { Item.Order, Item.Decree }
+            new[] { Item.Order, Item.Decree },
+            Array.Empty<Item>(), Array.Empty<Item>(),
+            new[] { Item.Wrench, Item.Bolt, Item.WindUp, Item.SpareParts, Item.Flywheel }
         };
         public static readonly Item[] Loot = { Item.Pinwheel, Item.Stitch, Item.Pencil, Item.Scissors,
             Item.Compass, Item.Bandage, Item.Ink, Item.Foil, Item.Stamp, Item.Ribbon, Item.Star, Item.Kite };
@@ -91,11 +96,19 @@ namespace Origami.Core.Dice
                 {
                     Catalog[(int)id, i] = new Card(id, k, name, aim, text, p, rule, size, uses, charge);
                 }
-                Add(Item.Hop, "Пружинка", Aim.Enemy, p ? "Нанести □ + 1 урона\nСгиб на 1, 2 или 3" : "Нанести □ урона\nСгиб на 1, 2 или 3", uses:2);
+                string starter = p ? "Нанести □ + 1 урона\nСгиб на 1, 2 или 3" : "Нанести □ урона\nСгиб на 1, 2 или 3";
+                Add(Item.Hop, "Пружинка", Aim.Enemy, starter, uses:2);
                 Add(Item.Tongue, "Язычок", Aim.Enemy, "Нанести 4 урона\n+3 по сгибу", p ? Need.Any : Need.Low);
                 Add(Item.Spring, "Разгон", Aim.Self, p ? "Вернуть □ + 1\nСила +3 себе" : "Вернуть □ + 1\nСила +2 себе", Need.Odd);
                 Add(Item.Splash, "Брызги", Aim.WeakestPair, "Двум слабейшим врагам\nпо 3 урона и сгиб", Need.Even, p ? 1 : 2);
                 Add(Item.Leap, "В высоту", Aim.Enemy, "Нанести 15 урона", size:2, uses:3, charge:p ? 8 : 10);
+
+                k = Kind.Helper;
+                Add(Item.Wrench, "Ключ", Aim.Enemy, starter, uses:2);
+                Add(Item.Bolt, "Болтик", Aim.Enemy, p ? "Нанести 6 урона\nСлабость по сгибу" : "Нанести 5 урона\nСлабость по сгибу", Need.Even);
+                Add(Item.WindUp, "Завод", Aim.Self, p ? "Вернуть □ + 2\nЩит 3 себе" : "Вернуть □ + 2\nЩит 2 себе", Need.Low);
+                Add(Item.SpareParts, "Запас деталей", Aim.Friend, "Лечение 3\nЩит 3 союзнику", p ? Need.Any : Need.High);
+                Add(Item.Flywheel, "Маховик", Aim.AllEnemies, "Всем врагам по 6 урона\nНаложить сгиб", size:2, uses:3, charge:p ? 9 : 11);
 
                 k = Kind.Turtle;
                 Add(Item.Shell, "Створки", Aim.Friend, p ? "Щит □ + 2 союзнику\nСила +1" : "Щит □ + 1 союзнику\nСила +1");

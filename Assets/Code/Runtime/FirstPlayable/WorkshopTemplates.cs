@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using UnityEngine;
+using Origami.Core.Dice;
 
 namespace Origami.Runtime.FirstPlayable
 {
@@ -26,33 +26,56 @@ namespace Origami.Runtime.FirstPlayable
     {
         public readonly string Id, Title;
         public readonly IFoldSequence Folds;
-        public readonly bool Starter;
-        public WorkshopTemplate(string id,string title,IFoldSequence folds,bool starter=false)
+        public readonly Kind Kind;
+        public string StepCount
         {
-            Id=id; Title=title; Folds=folds; Starter=starter;
+            get
+            {
+                int n=Folds.Count;
+                string unit=n%100>=11&&n%100<=14?"шагов":n%10==1?"шаг":n%10>=2&&n%10<=4?"шага":"шагов";
+                return n+" "+unit;
+            }
+        }
+        public WorkshopTemplate(string id,string title,IFoldSequence folds,Kind kind)
+        {
+            Id=id; Title=title; Folds=folds; Kind=kind;
         }
     }
 
     public sealed class TemplateInventory
     {
-        const string Prefix="Origami.Template.";
-        // The blueprint belongs to one journey, never to the local player profile.
-        internal bool TurtlePlan;
-        public bool Owns(WorkshopTemplate item) => TurtlePlan ? item==WorkshopTemplates.Turtle :
-            item!=WorkshopTemplates.Turtle && (item.Starter || PlayerPrefs.GetInt(Prefix+item.Id)==1);
+        readonly List<WorkshopTemplate> available=new List<WorkshopTemplate>{WorkshopTemplates.Frog};
+        public IReadOnlyList<WorkshopTemplate> Available=>available;
+        public bool Owns(WorkshopTemplate item)=>available.Contains(item);
+
+        internal void Use(Journey journey)
+        {
+            available.Clear();
+            var first=WorkshopTemplates.For(journey.party[0].kind);
+            available.Add(first);
+            foreach(var item in WorkshopTemplates.All)
+                if(item!=first && journey.HasPlan(item.Kind))available.Add(item);
+        }
+
         public void Grant(string id)
         {
-            if(id==WorkshopTemplates.Turtle.Id)return;
-            PlayerPrefs.SetInt(Prefix+id,1);
-            PlayerPrefs.Save();
+            foreach(var item in WorkshopTemplates.All)
+                if(item.Id==id&&!Owns(item))available.Add(item);
         }
     }
 
     public static class WorkshopTemplates
     {
-        public static readonly WorkshopTemplate Frog = new WorkshopTemplate("frog","Лягушка",new FrogSequence(),true);
-        public static readonly WorkshopTemplate Turtle = new WorkshopTemplate("turtle","Черепаха",new TurtleSequence());
-        public static readonly IReadOnlyList<WorkshopTemplate> All = new [] { Frog,Turtle };
-        internal static readonly IReadOnlyList<WorkshopTemplate> FreePlay = new [] { Frog };
+        public static readonly WorkshopTemplate Frog = new WorkshopTemplate("frog","Лягушка",new FrogSequence(),Kind.Frog);
+        public static readonly WorkshopTemplate Turtle = new WorkshopTemplate("turtle","Черепаха",new TurtleSequence(),Kind.Turtle);
+        public static readonly WorkshopTemplate Crane = new WorkshopTemplate("crane","Журавль",new CraneSequence(),Kind.Crane);
+        public static readonly WorkshopTemplate Lion = new WorkshopTemplate("lion","Лев",new LionSequence(),Kind.Lion);
+        public static readonly WorkshopTemplate Helper = new WorkshopTemplate("helper","Миньон",new HelperSequence(),Kind.Helper);
+        public static readonly IReadOnlyList<WorkshopTemplate> All = new [] { Turtle,Frog,Helper,Crane,Lion };
+        public static WorkshopTemplate For(Kind kind)
+        {
+            foreach(var item in All)if(item.Kind==kind)return item;
+            return null;
+        }
     }
 }

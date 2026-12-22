@@ -192,7 +192,7 @@ namespace Origami.Runtime.Dice
         IEnumerator RouteProbe(bool lake=false)
         {
             fast=true;
-            run=new Journey(9001){tabletop=lake};
+            run=lake?Journey.StartTable(9001):new Journey(9001);
             Resume();Save();
             if(lake)
             {
@@ -203,6 +203,20 @@ namespace Origami.Runtime.Dice
             for(int stage=0;stage<=Journey.Last;stage++)
             {
                 if(lake) yield return LakeWalk();
+                if(lake && stage==Journey.Last)
+                {
+                    // Equip the Crane's newly unlocked attack before facing the Queen's guards.
+                    yield return Send(Cmd.Team);
+                    int crane=run.party.FindIndex(f=>f.kind==Kind.Crane);
+                    yield return Send(Cmd.Hero,crane);
+                    var cut=run.Backpack().Single(p=>p.id==Item.PaperCut);
+                    for(int page=0;page<cut.pocket/Journey.PageSize;page++) yield return Send(Cmd.Next,1);
+                    yield return Send(Cmd.Pocket,cut.pocket);
+                    yield return Send(Cmd.Slot,0);
+                    yield return Send(Cmd.Back);
+                    if(run.party[crane].At(0)!=cut) throw new InvalidOperationException("Crane loadout");
+                    LakeCheckpoint("loadout");
+                }
                 yield return Send(Cmd.Enter);
                 if(lake)
                 {
@@ -259,7 +273,7 @@ namespace Origami.Runtime.Dice
                 while(ShowingLevel)
                 {
                     var reveal=openings[openingIndex];
-                    Debug.Log($"CITY level {stage} {reveal.actor.kind} {reveal.level} {reveal.unlock.id} slot={reveal.unlock.slot}");
+                    Debug.Log($"CITY level {stage} {reveal.actor.kind} {reveal.level} {reveal.unlock?.id} slot={reveal.unlock?.slot}");
                     yield return new WaitForSecondsRealtime(.9f);
                     yield return Shot("level-"+stage+"-"+openingIndex);
                     yield return Send(Cmd.Level);
@@ -272,7 +286,8 @@ namespace Origami.Runtime.Dice
                         throw new InvalidOperationException("Lake victory "+stage);
                     if(stage==0)
                     {
-                        if(run.coins!=2 || run.party[0].level!=2 || !run.CanAssembleTurtle || run.party.Count!=1)
+                        if(run.coins!=2 || run.party.Count!=1 || run.party[0].kind!=Kind.Helper ||
+                            run.party[0].level!=2 || !run.CanAssembleTurtle || run.HasPlan(Kind.Frog))
                             throw new InvalidOperationException("First reward");
                         yield return Shot("lake-victory");
                         yield return Send(Cmd.Plan);
@@ -288,6 +303,14 @@ namespace Origami.Runtime.Dice
                         if(!run.RecruitTurtle("Капля")) throw new InvalidOperationException("Second hero");
                         Save();
                         LakeCheckpoint("squad");
+                    }
+                    if(stage==1 && !run.HasPlan(Kind.Frog)) throw new InvalidOperationException("Missing frog plan");
+                    if(stage==2)
+                    {
+                        if(run.party.Count!=2||!run.HasPlan(Kind.Crane)||!run.Recruit(Kind.Crane,"Ветер"))
+                            throw new InvalidOperationException("Crane must wait for assembly");
+                        Save();
+                        LakeCheckpoint("crane");
                     }
                     yield return new WaitUntil(()=>!loading && !TableMoving);
                     continue;
@@ -329,10 +352,11 @@ namespace Origami.Runtime.Dice
             {
                 yield return new WaitUntil(()=>!loading && !TableMoving);
                 if(run.stage!=3 || run.space!=11 || run.page!=Page.Map || run.crowns!=1 ||
-                    !run.party.Any(f=>f.kind==Kind.Lion)) throw new InvalidOperationException("Lake new lap");
+                    !run.HasPlan(Kind.Lion)||run.party.Any(f=>f.kind==Kind.Lion))
+                    throw new InvalidOperationException("Lake new lap");
                 LakeCheckpoint("new lap");
                 yield return Shot("lake-next-lap");
-                Debug.Log($"PROBE lake route complete with Lion decisions={commands} coins={run.coins}");
+                Debug.Log($"PROBE lake route complete with Lion plan, decisions={commands} coins={run.coins}");
                 yield break;
             }
             yield return Send(Cmd.Team);
@@ -408,7 +432,8 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE press equipped/bag/preview/exit/confirm/save OK");
 
             run=new Journey(164) {page=Page.Upgrade};
-            foreach (var k in new[]{Kind.Turtle,Kind.Crane,Kind.Lion}) run.party.Add(new Figure(k));
+            foreach (var k in new[]{Kind.Turtle,Kind.Crane,Kind.Lion,Kind.Helper})
+                run.party.Add(new Figure(k){active=run.Active<3});
             foreach (var f in run.party)
             {
                 f.Gain(16);
@@ -426,9 +451,14 @@ namespace Origami.Runtime.Dice
                     throw new InvalidOperationException("Press preview "+p.id);
                 if (p.id==Item.Compass) yield return Shot("press-pair");
                 if (p.id==Item.Pinwheel) yield return Shot("press-uses");
+                if (p.Card.Owner==Kind.Helper)
+                {
+                    yield return Shot("press-"+p.id);
+                    yield return new WaitForSecondsRealtime(1.6f);
+                }
                 previews++;
             }
-            if (previews!=32 || bagPage<1) throw new InvalidOperationException("Press coverage");
+            if (previews!=Book.HeroCount*Book.MaxLevel+Book.Loot.Length || bagPage<1) throw new InvalidOperationException("Press coverage");
             Debug.Log("PROBE press comparisons "+previews+" across "+bagPages+" pages OK");
         }
 
@@ -587,7 +617,7 @@ namespace Origami.Runtime.Dice
                     throw new InvalidOperationException("Card render "+c.Name);
                 cards++;
             }
-            if (cards!=72) throw new InvalidOperationException("Card count "+cards);
+            if (cards!=82) throw new InvalidOperationException("Card count "+cards);
             Debug.Log("PROBE card faces "+cards+" and effect hover OK");
         }
 
@@ -647,6 +677,51 @@ namespace Origami.Runtime.Dice
             if (focus!=0 || pause) throw new InvalidOperationException("Resume after resize");
         }
 
+        // Exercise the standalone decoder and the actual button without touching a player's campaign.
+        IEnumerator OpeningProbe(string[] args)
+        {
+            quiet=Array.IndexOf(args,"-silentIntro")>=0;
+            AudioListener.volume=0;
+            music.mute=quiet;
+            gentle=Array.IndexOf(args,"-gentleIntro")>=0;
+            Application.targetFrameRate=Array.IndexOf(args,"-intro30")>=0?30:60;
+            introMarker=Path.Combine(ProofPath,Guid.NewGuid().ToString("N")+".seen");
+            int skip=Array.IndexOf(args,"-skipAt");
+            float skipAt=skip<0?float.PositiveInfinity:int.Parse(args[skip+1]);
+            yield return OpenRoom();
+            if (!introActive) throw new InvalidOperationException("Missing first visit");
+            float[] times={1.5f,6.6f,11.3f,14.2f,20.97f,25,27,31.63f,33.52f,34.4f,35.65f,38.17f,38.9f,41.4f,42.84f,44.5f,46.6f,47.23f,47.63f};
+            int shot=0;
+            var end=new WaitForEndOfFrame();
+            float limit=Time.realtimeSinceStartup+80;
+            while (introActive && Time.realtimeSinceStartup<limit)
+            {
+                yield return end;
+                if (!introActive || !introStarted) continue;
+                if (shot<times.Length && introTime>=times[shot])
+                {
+                    Debug.Log($"PROBE intro t={introTime:F3} frame={introPlayer.frame} video={introPlayer.time:F3} dsp={AudioSettings.dspTime-introStart:F3}");
+                    CaptureShot("intro-"+(shot++).ToString("D2"));
+                }
+                if (introTime>=skipAt) Pointer(SkipRect.center,true,false,false);
+            }
+            if (introFailed || !inviting || !introDesk || !introDesk.activeSelf || !File.Exists(introMarker) ||
+                introPlayer || introTracks!=null || !music.isPlaying || (skip<0 && (shot!=times.Length || introTime<IntroEnd)))
+                throw new InvalidOperationException("Opening hand-off failed at "+introTime);
+            Debug.Log($"PROBE opening handed over t={introTime:F3}, silent={quiet}, gentle={gentle}");
+            File.Delete(introMarker);
+            yield return new WaitForSecondsRealtime(.32f);
+            yield return Shot("intro-arrow");
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("intro-invite");
+            if (!Tap(Cmd.Desk)) throw new InvalidOperationException("Missing workshop");
+            yield return new WaitWhile(()=>loading);
+            yield return new WaitForSecondsRealtime(.5f);
+            if (!workshop || workshop.Cue!=FirstPlayable.FrogWorkshop.Lesson.Fold || run!=null)
+                throw new InvalidOperationException("First fold");
+            yield return Shot("intro-fold");
+        }
+
         IEnumerator Start()
         {
             if (!Probe) yield break;
@@ -659,6 +734,13 @@ namespace Origami.Runtime.Dice
             Debug.Log("PROBE hardware "+SystemInfo.graphicsDeviceName+" "+SystemInfo.processorType+" "+Screen.width+"x"+Screen.height);
             yield return new WaitForSecondsRealtime(.6f);
             var args=Environment.GetCommandLineArgs();
+            if (!Film && Array.IndexOf(args,"-introProof")>=0)
+            {
+                yield return OpeningProbe(args);
+                Debug.Log("PROBE completed");
+                Application.Quit();
+                yield break;
+            }
             if(!Film && Array.IndexOf(args,"-lakeRoute")>=0)
             {
                 yield return RouteProbe(true);
@@ -703,11 +785,49 @@ namespace Origami.Runtime.Dice
                 Application.Quit();
                 yield break;
             }
+            bool menuProbe=Array.IndexOf(args,"-menuProbe")>=0;
+            if (menuProbe) yield return LoadRoom();
             yield return Shot("title");
-            yield return Send(Cmd.Manual);
-            yield return Shot("manual");
-            yield return Send(Cmd.Close);
+            if (spots.Count!=3 || spots[0].cmd!=Cmd.New || spots[1].cmd!=Cmd.Settings || spots[2].cmd!=Cmd.Quit)
+                throw new InvalidOperationException("Expected Start, Settings and Quit on the title screen");
+            pointer=spots[0].rect.center;
+            yield return new WaitForSecondsRealtime(.32f);
+            yield return Shot("start-hover");
+            yield return Send(Cmd.Settings);
+            yield return Shot("settings");
+            yield return Send(Cmd.Music);
+            Back();
+            yield return Shot("discard");
+            yield return Send(Cmd.Discard);
+            if (menuProbe)
+            {
+                yield return Send(Cmd.New);
+                yield return Shot("first-fold");
+                yield return Send(Cmd.Title);
+                run=Full();
+                yield return Shot("continue");
+                if (spots.Count!=4 || spots[0].cmd!=Cmd.Load || spots[1].cmd!=Cmd.New || spots[2].cmd!=Cmd.Settings ||
+                    spots[3].cmd!=Cmd.Quit || spots.Any(s=>s.rect.x!=spots[0].rect.x))
+                    throw new InvalidOperationException("Expected left-aligned Continue, New, Settings and Quit");
+                yield return Send(Cmd.New);
+                if (!confirm) throw new InvalidOperationException("Missing overwrite confirmation");
+                yield return Send(Cmd.Close);
+                yield return Send(Cmd.Load);
+                if (title || !InFight) throw new InvalidOperationException("Resume from cover");
+                Back();
+                yield return Send(Cmd.Title);
+                yield return new WaitForEndOfFrame();
+                pointer=spots.Single(s=>s.cmd==Cmd.Quit).rect.center;
+                yield return new WaitForSecondsRealtime(.32f);
+                yield return Shot("quit-hover");
+                Debug.Log("PROBE completed");
+                yield return Send(Cmd.Quit);
+                yield break;
+            }
             run=Full(); Resume();
+            yield return Send(Cmd.Pause);
+            yield return Shot("pause");
+            yield return Send(Cmd.Close);
             yield return new WaitForSecondsRealtime(.55f);
             yield return Shot("overview");
             yield return Send(Cmd.Foe,1);

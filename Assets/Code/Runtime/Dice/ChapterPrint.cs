@@ -5,12 +5,13 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        Texture2D glyphs, grain, foldCorner;
+        Texture2D glyphs, grain;
+        static readonly int GlyphRows=(System.Enum.GetValues(typeof(Item)).Length+7)/8;
 
         void MakePlates()
         {
             const int scale = 4, pitch = 24 * scale;
-            glyphs = new Texture2D(pitch * 8, pitch * 5, TextureFormat.RGBA32, true);
+            glyphs = new Texture2D(pitch * 8, pitch * GlyphRows, TextureFormat.RGBA32, true);
             var pixels = new Color32[glyphs.width * glyphs.height];
             System.Array.Fill(pixels, (Color32)Fade(Cream,0));
 
@@ -143,6 +144,23 @@ namespace Origami.Runtime.Dice
             CutMark(Item.Decree,    8,7, 16,7, 16,9, 8,9);
             CutMark(Item.Decree,    8,11, 14,11, 14,13, 8,13);
             CutMark(Item.Decree,    5,17, 15,17, 16,19, 6,19);
+
+            CutMark(Item.Wrench,    2,17, 11,8, 11,5, 14,2, 19,2, 15,6, 18,9, 22,5, 22,10, 19,13, 16,13, 7,22, 4,22, 2,20);
+            CutMark(Item.Wrench,    4,18, 6,16, 8,18, 6,20);
+            CutMark(Item.Bolt,      4,7, 4,4, 7,2, 17,2, 20,4, 20,7);
+            CutMark(Item.Bolt,      8,9, 16,9, 16,19, 13,22, 11,22, 8,19);
+            CutMark(Item.Bolt,      8,13, 16,10, 16,12, 8,15);
+            CutMark(Item.Bolt,      8,17, 16,14, 16,16, 8,19);
+            CutMark(Item.WindUp,    2,6, 5,3, 9,3, 12,6, 15,3, 19,3, 22,6, 22,10, 19,13, 14,13, 14,18, 17,18, 17,21, 7,21, 7,18, 10,18, 10,13, 5,13, 2,10);
+            CutMark(Item.WindUp,    5,7, 7,5, 10,8, 8,10, 5,10);
+            CutMark(Item.WindUp,    19,7, 17,5, 14,8, 16,10, 19,10);
+            CutMark(Item.SpareParts,2,9, 4,6, 7,6, 7,3, 17,3, 17,6, 20,6, 22,9, 22,12, 14,12, 14,10, 10,10, 10,12, 2,12);
+            CutMark(Item.SpareParts,10,5, 14,5, 14,7, 10,7);
+            CutMark(Item.SpareParts,3,14, 10,14, 10,16, 14,16, 14,14, 21,14, 21,21, 3,21);
+            CutMark(Item.Flywheel,  2,8, 8,2, 16,2, 22,8, 22,16, 16,22, 8,22, 2,16);
+            CutMark(Item.Flywheel,  6,8, 9,5, 15,5, 18,8, 14,10, 10,10);
+            CutMark(Item.Flywheel,  5,11, 9,13, 11,16, 11,19, 9,19, 5,15);
+            CutMark(Item.Flywheel,  19,11, 15,13, 13,16, 13,19, 15,19, 19,15);
             glyphs.filterMode = FilterMode.Trilinear;
             glyphs.SetPixels32(pixels);
             glyphs.Apply(true, true);
@@ -159,24 +177,12 @@ namespace Origami.Runtime.Dice
             grain.SetPixels32(pulp);
             grain.Apply(true, true);
 
-            // The four-unit overlap covers the rounded ends of the two paper strips.
-            foldCorner = new Texture2D(40,40,TextureFormat.RGBA32,false) { wrapMode=TextureWrapMode.Clamp };
-            var corner = new Color32[40*40];
-            var crease = Color.Lerp(Red,Ink,.38f);
-            for (int y=0;y<40;y++)
-                for (int x=0;x<40;x++)
-                {
-                    if (x>y+8) continue;
-                    corner[y*40+x] = x>=8 && y<32 ? Paper : x>=4 && y<36 ? crease : Red;
-                }
-            foldCorner.SetPixels32(corner);
-            foldCorner.Apply(false,true);
         }
 
         void Glyph(Rect r, Item id)
         {
             GUI.DrawTextureWithTexCoords(r, glyphs,
-                new Rect((int)id%8/8f,(int)id/8/5f,1f/8,1f/5));
+                new Rect((int)id%8/8f,(int)id/8/(float)GlyphRows,1f/8,1f/GlyphRows));
         }
 
         void Fibres(Rect r)

@@ -25,7 +25,7 @@ namespace Origami.Runtime.Dice
             "сгиб" or "Сгиб" or "сгибу" => Sign.Crease,
             "Клякса" or "кляксу" or "кляксы" => Sign.Blot,
             "Сила" or "сила" => Sign.Power,
-            "слабость" => Sign.Weak,
+            "слабость" or "Слабость" => Sign.Weak,
             "Лечение" => Sign.Heal,
             "□" => Sign.Die,
             _ => Sign.None
@@ -84,7 +84,7 @@ namespace Origami.Runtime.Dice
         }
 
         Sign tip;
-        int tipValue;
+        int tipValue,markOwner;
         Rect tipAnchor;
         void InspectSign(Rect area,Sign sign,int value=0,bool onHero=false)
         {
@@ -92,6 +92,7 @@ namespace Origami.Runtime.Dice
             if (Probe) printed.Add((area,sign,value,onHero));
 #endif
             if (!area.Contains(pointer) || Dragging || MovingGear || pause || confirm || manual) return;
+            markOwner=0;
             tip=sign;
             tipValue=value;
             tipAnchor=area;
@@ -107,10 +108,11 @@ namespace Origami.Runtime.Dice
             {
                 if (value==0) return;
                 var area=Grow(chip,-1);
-                Box(area,Ink,8);
+                Comic.Paint(area,Comic.Mark.Cut,Ink);
                 SignIcon(new Rect(chip.center.x-20,chip.center.y-10,20,20),sign);
                 Label(new Rect(chip.center.x,chip.y,w/2,chip.height),value.ToString(),16,Cream,strong);
                 InspectSign(chip,sign,value,Figure.IsHero(f.kind));
+                if(sign==Sign.Crease&&chip.Contains(pointer))markOwner=f.creaseOwner;
                 if (chip.Contains(pointer)) Box(new Rect(chip.x+5,chip.yMax-3,w-10,3),SignColor(sign),1);
                 chip.x+=w;
             }
@@ -135,6 +137,14 @@ namespace Origami.Runtime.Dice
                 Sign.Heal => "Восстанавливает здоровье до максимума. Смятую фигурку вернёт отдых или письмо.",
                 _ => "Вместо квадрата подставь число на кубике. Пустое гнездо принимает любую грань."
             };
+            if(tip==Sign.Crease&&InFight&&markOwner>0&&markOwner<=Field.heroes.Length)
+            {
+                var source=Field.heroes[markOwner-1];
+                body="Сгиб от «"+source.Name+"». Следующий удар нанесёт на 2 урона больше.";
+                if((source.stickers&Sticker.Thread)!=0)
+                    body+=!source.Alive?" Герой смят. Нить не сработает.":source.threadUsed?" Нить уже сработала.":
+                        source.power>=4?" У владельца Нити уже 4 силы.":" Удар союзника даёт владельцу Нити +1 силы, до 4.";
+            }
             var box=new Rect(Mathf.Clamp(tipAnchor.center.x-203,12,Width-418),tipAnchor.yMax+10,406,142);
             if (wardrobe)
             {
@@ -163,7 +173,7 @@ namespace Origami.Runtime.Dice
             if (Probe && (tipAnchor.Overlaps(box) || InFight && spots.Exists(s=>s.rect.Overlaps(box))))
                 throw new System.InvalidOperationException("Tooltip obscures input "+tip);
 #endif
-            Box(Grow(box,3),SignColor(tip),17);
+            Comic.Paint(Grow(box,5),Comic.Mark.Sheet,SignColor(tip));
             Panel(box,Ink,15);
             if(InFight)
             {

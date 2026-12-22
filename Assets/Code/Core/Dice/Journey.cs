@@ -17,6 +17,8 @@ namespace Origami.Core.Dice
         public int version = Format;
         public int seed, stage, coins, crowns, folds;
         public int lessons;
+        // A blueprint can still be waiting for its first fold when the pawn returns to start.
+        public int clearedBeforeLoss, readPlans;
         public bool tabletop, braked, tailwind;
         public int space, travel;
         public Page page;
@@ -25,20 +27,69 @@ namespace Origami.Core.Dice
         public List<Piece> box = new List<Piece>();
         public Battle battle;
 
-        public Journey(int seed)
+        public Journey(int seed) : this(seed, Kind.Frog) { }
+        public static Journey StartTable(int seed) => new Journey(seed, Kind.Helper) { tabletop = true };
+
+        Journey(int seed, Kind starter)
         {
             this.seed = seed;
-            party.Add(new Figure(Kind.Frog));
+            party.Add(new Figure(starter));
         }
 
         public static readonly string[] Places = { "Крыльцо", "Переулок", "Площадь", "Старый мост",
             "Почта", "Крыши", "У ворот", "Замок Королевы" };
 
         static readonly int[] Gates = { 1, 7, 11, 16, 20, 25, 29, 34 };
-        public bool HasTurtlePlan => tabletop && stage > 0;
+        public bool HasPlan(Kind kind)
+        {
+            if (!tabletop) return kind == Kind.Frog;
+            if (!Figure.IsHero(kind)) return false;
+            if (crowns > 0 || party.Exists(f => f.kind == kind)) return true;
+            int cleared = Math.Max(stage, clearedBeforeLoss);
+            return kind switch {
+                Kind.Turtle => cleared >= 1,
+                Kind.Frog or Kind.Helper => cleared >= 2,
+                Kind.Crane => cleared >= 3,
+                _ => false
+            };
+        }
+
+        public Kind RewardPlan => tabletop && page == Page.Victory && crowns == 0 && stage > clearedBeforeLoss ?
+            stage switch {
+                1 => Kind.Turtle,
+                2 => party[0].kind == Kind.Helper ? Kind.Frog : Kind.Helper,
+                3 => Kind.Crane,
+                _ => Kind.Any
+            } : Kind.Any;
+
+        public bool Unread(Kind kind) => HasPlan(kind) &&
+            (readPlans & (1 << (int)kind)) == 0 && !party.Exists(f => f.kind == kind);
+
+        public bool ReadPlan(Kind kind)
+        {
+            if (!Unread(kind)) return false;
+            readPlans |= 1 << (int)kind;
+            return true;
+        }
+
+        public bool RestartRoute()
+        {
+            if (page != Page.Lost) return false;
+            if (tabletop)
+            {
+                clearedBeforeLoss = Math.Max(clearedBeforeLoss,stage);
+                stage = space = travel = folds = 0;
+                braked = tailwind = false;
+                report = "";
+            }
+            battle = null;
+            page = Page.Map;
+            return true;
+        }
+        public bool HasTurtlePlan => HasPlan(Kind.Turtle);
         public bool HasTurtle => party.Exists(f => f.kind == Kind.Turtle);
-        public bool CanAssembleTurtle => HasTurtlePlan && !HasTurtle && Active < 3 &&
-            (page == Page.Map || page == Page.Victory);
+        public bool CanFold => tabletop && (page == Page.Map || page == Page.Victory || page == Page.Won);
+        public bool CanAssembleTurtle => CanFold && HasTurtlePlan && !HasTurtle;
         public int Gate => Gates[stage];
         public int Reach => travel == 0 ? space : Math.Min(Gate, space + travel + (tailwind ? 2 : 0));
 
@@ -58,6 +109,9 @@ namespace Origami.Core.Dice
 
         public bool ValidTable()
         {
+            const int plans = (1 << (int)Kind.Turtle) | (1 << (int)Kind.Crane) | (1 << (int)Kind.Lion) |
+                              (1 << (int)Kind.Frog) | (1 << (int)Kind.Helper);
+            if (clearedBeforeLoss < 0 || clearedBeforeLoss > Last || (readPlans & ~plans) != 0) return false;
             if (!tabletop) return page != Page.Victory && space == 0 && travel == 0 && !braked && !tailwind;
             if (stage < 0 || stage > Last || travel < 0 || travel > 6) return false;
             if (stage == 0 && (travel > 1 || braked)) return false;
@@ -242,7 +296,7 @@ namespace Origami.Core.Dice
                 folds = 0;
                 return true;
             }
-            if (crowns == 0 && ((!tabletop && stage == 0) || stage == 2))
+            if (!tabletop && crowns == 0 && (stage == 0 || stage == 2))
             {
                 var join = new Figure(stage == 0 ? Kind.Turtle : Kind.Crane);
                 party.Add(join);
@@ -253,12 +307,15 @@ namespace Origami.Core.Dice
             return true;
         }
 
-        public bool RecruitTurtle(string name)
+        public bool RecruitTurtle(string name) => Recruit(Kind.Turtle, name);
+
+        public bool Recruit(Kind kind, string name)
         {
-            if (!CanAssembleTurtle) return false;
-            var turtle = new Figure(Kind.Turtle);
-            if (!turtle.TryName(name)) return false;
-            party.Add(turtle);
+            if (!CanFold || !HasPlan(kind) || party.Exists(f => f.kind == kind)) return false;
+            var hero = new Figure(kind) { active = Active < 3 };
+            if (!hero.TryName(name)) return false;
+            party.Add(hero);
+            if (kind == Kind.Turtle) OpenTurtleLetter();
             return true;
         }
 
@@ -330,6 +387,12 @@ namespace Origami.Core.Dice
                     var item = new Piece(Offer(2));
                     box.Add(item);
                     report = "В рюкзаке теперь есть " + item.Card.Name + ".";
+                    if (tabletop)
+                    {
+                        var sticker = space == 2 ? Sticker.Carbon : space == 17 ? Sticker.Thread : Sticker.Seal;
+                        if ((collected & sticker) == 0) report += " Найдена наклейка «" + PaperRules.Name(sticker) + "».";
+                        collected |= sticker;
+                    }
                     break;
             }
             page = Page.Map;
@@ -367,7 +430,7 @@ namespace Origami.Core.Dice
         {
             if (page != Page.Crown) return false;
             if (++folds < 3) return true;
-            if (!party.Exists(f => f.kind == Kind.Lion)) party.Add(new Figure(Kind.Lion) { active = false });
+            if (!tabletop && !party.Exists(f => f.kind == Kind.Lion)) party.Add(new Figure(Kind.Lion) { active = false });
             page = Page.Won;
             crowns++;
             return true;

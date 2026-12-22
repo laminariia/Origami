@@ -17,7 +17,8 @@ namespace Origami.Runtime.Dice
         {
             bool large=r.width>=66;
             var edge=changed?Gold:Cream;
-            if (changed) Box(Grow(r,4),Fade(Gold,.19f),7);
+            if (changed) Comic.Paint(Grow(r,4),Comic.Mark.Sheet,Fade(Gold,.25f));
+            Comic.Paint(Grow(r,3),Comic.Mark.Cut,Fade(Ink,.56f));
             bool any=(c.Need==Need.Any && c.Charge==0) || c.Need==Need.Pair;
             if (!any)
             {
@@ -30,15 +31,7 @@ namespace Origami.Runtime.Dice
                          new Vector2(r.x+Mathf.Min(d,r.width),r.y+Mathf.Max(0,d-r.width)),1.5f,hatch);
                 }
             }
-            int n=large?8:6;
-            for (int i=0;i<n;i++)
-            {
-                float d=r.width/n, pos=(i+.18f)*d;
-                Box(new Rect(r.x+pos,r.y,d*.64f,2),edge);
-                Box(new Rect(r.x+pos,r.yMax-2,d*.64f,2),edge);
-                Box(new Rect(r.x,r.y+pos,2,d*.64f),edge);
-                Box(new Rect(r.xMax-2,r.y+pos,2,d*.64f),edge);
-            }
+            Comic.Paint(r,Comic.Mark.Socket,edge);
             if (c.MinFace==c.MaxFace)
             {
                 Label(r,c.MinFace.ToString(),large?36:28,Cream,strong);
@@ -58,9 +51,9 @@ namespace Origami.Runtime.Dice
         }
 
         readonly Dictionary<string,string[]> words=new Dictionary<string,string[]>();
-        float WordWidth(string word,int size,Font face=null)
+        float WordWidth(string word,int size)
         {
-            style.font=face?face:strong;
+            style.font=strong;
             style.fontSize=size;
             content.text=word;
             return style.CalcSize(content).x;
@@ -109,7 +102,7 @@ namespace Origami.Runtime.Dice
 
         void CardLegend(Rect r,Card card)
         {
-            Box(r,Ink,10);
+            Comic.Plate(r,Ink,1.8f);
             string text=Owner(card)+"   ·   "+(card.Size==2?"2 места":"1 место")+"   ·   "+card.Target;
             Label(r,text,WordWidth(text,17)<=r.width-12?17:15,Cream,strong);
         }
@@ -122,14 +115,18 @@ namespace Origami.Runtime.Dice
             bool large=r.height>=200;
             bool spent=live!=null && card.Cost>0 && (live.spent>=card.Uses || live.heals>=2);
             var dye=spent?Slate:Dye[(int)card.Owner];
-            var rim=Color.Lerp(dye,Color.white,.13f);
-            var fill=Color.Lerp(dye,new Color(.04f,.04f,.1f),.33f);
-            if (!spent && !matches) { rim=Color.Lerp(rim,Slate,.6f);fill=Color.Lerp(fill,Ink,.5f); }
+            var accent=card.Owner==Kind.Any?Comic.Sun:Comic.Accent(card.Owner);
+            if(spent||!matches)accent=Color.Lerp(Pale,Slate,.35f);
+            var fill=Color.Lerp(dye,Ink,spent||!matches?.62f:.29f);
             float head=large?42:33;
-            Panel(r,rim,14);
-            Box(new Rect(r.x+6,r.y+head,r.width-12,r.height-head-6),fill,10);
+            Comic.Panel(r,fill,3.2f);
+            Comic.Paint(new Rect(r.x+5,r.y+4,Mathf.Min(r.width-8,238),Mathf.Min(r.height-8,212)),
+                Comic.Mark.Halftone,Fade(Cream,spent?.06f:.13f));
             Fibres(Grow(r,-5));
-            Stamp(new Rect(r.x+10,r.y+head/2-14,28,28),card.Owner,Cream);
+            var band=new Rect(r.x-3,r.y-2,r.width+6,head+3);
+            Comic.Paint(Offset(band,2,3),Comic.Mark.Banner,Ink);
+            Comic.Paint(band,Comic.Mark.Banner,accent);
+            Stamp(new Rect(r.x+12,r.y+head/2-13,25,25),card.Owner,Ink);
             string badge=spent?"Сыграно":card.Id==Item.Bandage?(2-(live?.heals??0))+" за бой":
                 (live!=null && card.Cost>0 || card.Uses>1 || (compare && Book.Get(card.Id,true).Uses>card.Uses))?"×"+(card.Uses-(live?.spent??0)):null;
             var title=new Rect(r.x+44,r.y,r.width-88,head);
@@ -139,14 +136,29 @@ namespace Origami.Runtime.Dice
                 float width=badge[0]=='×'?40:65;
                 var tab=new Rect(r.xMax-10-width,r.y+head/2-12,width,24);
                 title.xMax=tab.x-6;
-                Box(tab,changed?Gold:Fade(Ink,.52f),8);
+                Comic.Paint(tab,Comic.Mark.Cut,changed?Gold:Ink);
                 Label(tab,badge,WordWidth(badge,15)<=tab.width-4?15:13,changed?Ink:Cream,strong);
             }
-            else Glyph(new Rect(r.xMax-40,r.y+head/2-14,28,28),card.Id);
+            else if (card.Owner!=Kind.Helper)
+            {
+                Comic.Paint(new Rect(r.xMax-46,r.y+head/2-15,37,30),Comic.Mark.Badge,Ink);
+                Glyph(new Rect(r.xMax-40,r.y+head/2-12,24,24),card.Id);
+            }
             int font=large?25:22;
-            while (font>16 && WordWidth(card.Name,font,display)>title.width-4) font--;
-            Label(title,card.Name,font,Cream,display);
+            while (font>16 && WordWidth(card.Name,font)>title.width-4) font--;
+            Label(title,card.Name,font,Ink,display);
             var socket=SocketRect(r,0,Mathf.Max(1,card.Cost));
+            if (card.Owner==Kind.Helper && card.Cost==1)
+            {
+                float side=Mathf.Min(socket.width*.88f,socket.x-r.x-22);
+                var tool=new Rect((r.x+socket.x-side)/2,socket.center.y-side/2,side,side);
+                Comic.Paint(Grow(tool,3),Comic.Mark.Badge,accent);
+                Comic.Paint(tool,Comic.Mark.Badge,Ink);
+                Glyph(Grow(tool,-side*.12f),card.Id);
+                var flash=new Rect(r.xMax-(tool.xMax-r.x),tool.y,side,side);
+                Comic.Paint(flash,Comic.Mark.Speed,Fade(accent,.24f));
+                Comic.Paint(Grow(flash,-side*.2f),Comic.Mark.Spark,accent);
+            }
             if (card.Cost==0) Glyph(Grow(socket,-4),card.Id);
             for (int i=0;i<card.Cost;i++)
             {
@@ -161,14 +173,14 @@ namespace Origami.Runtime.Dice
             float mid=(socket.yMax+r.yMax-6)*.5f;
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             if (Probe && compare && (dy*card.Lines.Length>r.yMax-6-socket.yMax ||
-                WordWidth(card.Name,font,display)>title.width))
+                WordWidth(card.Name,font)>title.width))
                 throw new System.InvalidOperationException("Press card overflow: "+card.Name);
 #endif
             for (int i=0;i<card.Lines.Length;i++)
             {
                 float y=mid+(i-card.Lines.Length*.5f)*dy;
                 if (original!=null && (i>=original.Lines.Length || card.Lines[i]!=original.Lines[i]))
-                    Box(new Rect(r.x+11,y,r.width-22,dy),Fade(Gold,.19f),7);
+                    Comic.Paint(new Rect(r.x+11,y,r.width-22,dy),Comic.Mark.Cut,Fade(Gold,.23f));
                 EffectLine(new Rect(r.x+13,y,r.width-26,dy),card.Lines[i],large?22:18,first,second);
             }
         }

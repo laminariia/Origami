@@ -10,6 +10,7 @@ namespace Origami.Runtime.Dice
     {
         const int SheetBytes = PaperInk.Size*PaperInk.Size*4;
         readonly Material[] frogPaper = new Material[2], turtlePaper = new Material[2];
+        readonly Material[] cranePaper=new Material[2],lionPaper=new Material[2],helperPaper=new Material[2];
         Material cutEdge;
         Action<float> pressFrog;
         string FoldPath => portraitPath+".sheet";
@@ -59,6 +60,9 @@ namespace Origami.Runtime.Dice
             cutEdge=null;
             ClearPaper(frogPaper);
             ClearPaper(turtlePaper);
+            ClearPaper(cranePaper);
+            ClearPaper(lionPaper);
+            ClearPaper(helperPaper);
         }
 
         static void ClearPaper(Material[] paper)
@@ -72,43 +76,66 @@ namespace Origami.Runtime.Dice
                 }
         }
 
-        Texture2D Artwork(Kind kind) => kind==Kind.Frog ? madeFrog : kind==Kind.Turtle ? madeTurtle : null;
+        Texture2D Artwork(Kind kind) => kind switch {
+            Kind.Frog=>madeFrog,Kind.Turtle=>madeTurtle,Kind.Crane=>madeCrane,Kind.Lion=>madeLion,
+            Kind.Helper=>madeHelper,_=>null
+        };
 
         Action<float> DressFolded(Kind kind, GameObject model)
         {
-            if(!Artwork(kind)) return null;
-            bool turtle=kind==Kind.Turtle;
-            var paper=turtle ? turtlePaper : frogPaper;
-            if(!paper[0])
+            if(!Artwork(kind)&&kind!=Kind.Helper) return null;
+            var paper=kind switch {Kind.Turtle=>turtlePaper,Kind.Crane=>cranePaper,Kind.Lion=>lionPaper,
+                Kind.Helper=>helperPaper,_=>frogPaper};
+            if(!paper[0]&&Artwork(kind))
             {
-                string sheet=(turtle ? TurtlePath : portraitPath)+".sheet";
-                if(!File.Exists(sheet)) return null;
                 try
                 {
-                    using var reader=new BinaryReader(File.OpenRead(sheet));
-                    if(reader.BaseStream.Length!=2*SheetBytes) throw new InvalidDataException();
+                    var hero=run.party.Find(f=>f.kind==kind);
+                    var work=run.works.Find(w=>w.number==hero.work);
+                    var piece=work==null?null:SavedOrigami.LoadWork(AlbumFolder,run,work);
+                    string sheet=(kind==Kind.Turtle?TurtlePath:portraitPath)+".sheet";
+                    if(piece==null && !File.Exists(sheet))return null;
+                    using var ink=piece?.ReadPaper();
+                    using var reader=piece==null?new BinaryReader(File.OpenRead(sheet)):null;
+                    if(reader!=null && reader.BaseStream.Length!=2*SheetBytes) throw new InvalidDataException();
                     for(int i=0;i<2;i++)
                     {
-                        var bytes=reader.ReadBytes(SheetBytes);
+                        var bytes=ink==null?reader.ReadBytes(SheetBytes):ink.Texture(i==0).GetRawTextureData();
                         if(bytes.Length!=SheetBytes) throw new EndOfStreamException();
                         var texture=new Texture2D(PaperInk.Size,PaperInk.Size,TextureFormat.RGBA32,true);
                         texture.wrapMode=TextureWrapMode.Clamp;
                         texture.SetPixelData(bytes,0);
                         texture.Apply();
-                        paper[i]=new Material(paperShader) {mainTexture=texture, color=Color.white};
+                        var stock=piece?.Foil==true?Shader.Find("Origami/Pressed paper"):null;
+                        paper[i]=new Material(stock?stock:paperShader) {mainTexture=texture, color=Color.white};
+                        if(stock)
+                        {
+                            paper[i].SetTexture("_Foil",Resources.Load<Texture2D>("OrigamiFoil"));
+                            paper[i].SetVector("_Axes",piece.Axes);
+                            paper[i].SetVector("_Stamp",i==0?piece.Front:piece.Back);
+                        }
                     }
                 }
                 catch(Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)
                 {
                     ClearPaper(paper);
                     Say("Рисунок не открылся. Портрет остался в мастерской.");
-                    return null;
+                    if(kind!=Kind.Helper)return null;
                 }
+            }
+            // The helper has no prefab to fall back to when its saved drawing is missing.
+            if(!paper[0])
+            {
+                using var blank=new PaperInk(Kind.Helper);
+                blank.SetFace(false,true);
+                blank.Apply();
+                for(int i=0;i<2;i++)
+                    paper[i]=new Material(paperShader){mainTexture=Instantiate(blank.Texture(i==0)),color=Color.white};
             }
             foreach(var mesh in model.GetComponentsInChildren<MeshRenderer>()) mesh.enabled=false;
             if(!cutEdge) cutEdge=new Material(paperShader) {color=new Color32(217,215,155,255)};
             return FrogWorkshop.FoldForBattle(model.transform,paper[0],paper[1],cutEdge,
-                turtle ? WorkshopTemplates.Turtle.Folds : null);
+                WorkshopTemplates.For(kind).Folds);
         }
     }
 }

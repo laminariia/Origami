@@ -66,8 +66,10 @@ Shader "Origami/Pressed paper"
     half3 color=paper*(light+half3(.065,.046,.023))*(1+grain*.39-fold*.25)+lip*.073+sheen;
     if(_Stamp.z>0) {
      float2 offset=i.uv-_Stamp.xy;
-     float2 uv=float2(dot(offset,_Axes.xy),dot(offset,_Axes.zw))/_Stamp.zw+.5;
-     half4 foil=SAMPLE_TEXTURE2D(_Foil,sampler_Foil,saturate(uv));
+     // Older saves store the height of the original lettering. Shine uses a square canvas.
+     float2 uv=float2(dot(offset,_Axes.xy),dot(offset,_Axes.zw))/_Stamp.zz+.5;
+     half4 foil=SAMPLE_TEXTURE2D(_Foil,sampler_Foil,uv);
+     if(any(abs(uv-.5)>.5)) foil.a=0;
      // Derive the foil's groove direction from the printed UVs. It follows
      // the sticker through every fold, including turns about the surface normal.
      float2 dx=ddx(uv), dy=ddy(uv);

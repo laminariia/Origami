@@ -73,6 +73,9 @@ namespace Origami.Runtime.Dice
             }
             return c.Id switch {
                 Item.Hop => "Подкручу пружинку. Прыжок ударит сильнее.",
+                Item.Wrench => "Утяжелю ключ. Каждый удар станет на единицу сильнее.",
+                Item.Bolt => "Заточу резьбу. Болтик нанесёт 6 урона.",
+                Item.WindUp => "Подтяну пружину. Завод даст 3 щита.",
                 Item.Spring => "Добавлю ещё единицу силы.",
                 Item.Patch => "И подлечит, и сгиб расправит.",
                 Item.Fan => "На шестёрке все враги получат сгиб.",
@@ -102,10 +105,7 @@ namespace Origami.Runtime.Dice
             Show(left,a);
             Show(right,b);
             var p=new Vector2((left+width+right)/2,center);
-            Marker(p,22,Ink);
-            Line(p-Vector2.right*13,p+Vector2.right*12,6,Gold);
-            Line(p+Vector2.up*11,p+Vector2.right*12,6,Gold);
-            Line(p-Vector2.up*11,p+Vector2.right*12,6,Gold);
+            Comic.Arrow(new Rect(p.x-27,p.y-19,54,38),-4,Gold);
         }
 
         Rect PressSpeech => new Rect(32,pressBag?32:116,599,136);
@@ -114,6 +114,8 @@ namespace Origami.Runtime.Dice
         {
             Box(new Rect(-2000,-2000,5440,4900),Fade(Ink,.21f));
             var speech=PressSpeech;
+            Comic.Paint(new Rect(speech.x+153,speech.yMax-16,68,61),Comic.Mark.Tail,Ink);
+            Comic.Paint(new Rect(speech.x+157,speech.yMax-16,55,53),Comic.Mark.Tail,Cream);
             Panel(speech,Cream);
             Label(new Rect(56,speech.y+12,360,48),"Пресс мастера Бобра",29,Ink,display,TextAnchor.MiddleLeft);
             Label(new Rect(424,speech.y+12,183,48),"Одно улучшение",18,Slate,strong,TextAnchor.MiddleRight);
@@ -128,7 +130,7 @@ namespace Origami.Runtime.Dice
             Button(new Rect(1073,684,336,64),pressBag?"Оснащение":"Рюкзак",Cmd.PressView,size:23);
             Panel(new Rect(32,775,1376,99),Cream,18);
             HeroTabs(792,false);
-            Label(new Rect(935,792,164,64),"Монеты   "+run.coins,18,Ink,strong);
+            Wallet(1080,795);
             Button(new Rect(1108,796,113,55),"Пауза",Cmd.Pause,size:17);
             Button(new Rect(1236,796,151,55),"Выйти",Cmd.Pack,size:19);
         }

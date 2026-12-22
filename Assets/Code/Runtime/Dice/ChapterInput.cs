@@ -1,3 +1,4 @@
+using Origami.Runtime.FirstPlayable;
 using System;
 using System.Collections.Generic;
 using Origami.Core.Dice;
@@ -8,10 +9,10 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Manual, Yes,
-            Settings, WindowMode, Resolution, ApplyDisplay, Previous, Throw, Land, Look, Rules, Plan, Turtle, ReturnBoard,
+        enum Cmd { None, New, Desk, Load, Pause, Close, Title, Quit, Quiet, Music, Discard, Manual, Yes,
+            Settings, WindowMode, Resolution, ApplyDisplay, Throw, Land, Look, Inbox, OpenPlan, Photo, Collection, Plan, Turtle, Scheme, BuySticker, ReturnBoard,
             Enter, Pick, Fork, Letter, Fold, More, Team, Hero, Toggle, Slot, Pocket, Inspect, Store, Next, Improve, PressView,
-            Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips }
+            Die, Card, Ally, Foe, Shift, Overview, InspectFoe, Return, Reroll, End, Speed, Cancel, Retry, Back, Pack, Level, SkipTips, ReplayTips, Gentle }
         readonly struct Spot
         {
             public readonly Rect rect;
@@ -24,6 +25,8 @@ namespace Origami.Runtime.Dice
         Spot Hit(Vector2 at)
         {
             for (int i=spots.Count-1;i>=0;i--) if (spots[i].rect.Contains(at)) return spots[i];
+            if (inviting && !settings && !loading && !workshop && new Rect(0,300,1440,600).Contains(at))
+                return new Spot(default,Cmd.Desk);
             return default;
         }
         void Add(Rect rect,Cmd action,int id=0,Piece piece=null) => spots.Add(new Spot(rect,action,id,piece));
@@ -33,8 +36,20 @@ namespace Origami.Runtime.Dice
         Vector2 grabOffset;
         void Pointer(Vector2 at,bool down,bool up,bool cancel)
         {
+            if (introActive)
+            {
+                if (cancel || down && SkipRect.Contains(at)) skipIntro=true;
+                else if (down && introTime<4.2f && MotionRect.Contains(at)) SetGentle(!gentle);
+                return;
+            }
             pointer=at;
             if (cancel) { Back(); return; }
+            if(photoCamera)PhotoPointer(at,down,up);
+            if(mailOpen && down && !mailPanel.Contains(at) && Hit(at).cmd==Cmd.None)
+            {
+                Back();
+                return;
+            }
             if (down)
             {
                 pressed=Hit(at);
@@ -104,6 +119,9 @@ namespace Origami.Runtime.Dice
         {
             if (k?.escapeKey.wasPressedThisFrame==true || pad?.buttonEast.wasPressedThisFrame==true)
             { Back();return; }
+            if(photoCamera){PhotoKeys(k,pad);return;}
+            if(pause&&!settings&&!manual&&k?.f1Key.wasPressedThisFrame==true)
+            { Dispatch(new Spot(default,Cmd.Manual));return; }
             if (pad!=null)
             {
                 if (!title && pad.startButton.wasPressedThisFrame) { Back();return; }
@@ -114,7 +132,7 @@ namespace Origami.Runtime.Dice
             if(ShowingLevel && (k?.spaceKey.wasPressedThisFrame==true || k?.enterKey.wasPressedThisFrame==true))
             { NextLevel(); return; }
             if(ShowingShop && ShopKeys(k)) return;
-            if (ChoosingStop && TableKeys(k,pad)) return;
+            if (!mailOpen && ChoosingStop && TableKeys(k,pad)) return;
             if(k!=null)
             {
                 if(k.upArrowKey.wasPressedThisFrame) { Cycle(-1); return; }
@@ -171,9 +189,12 @@ namespace Origami.Runtime.Dice
         void Back()
         {
             pressed=default;
+            if (introActive) { EndIntro(true); return; }
             if (workshop || TableMoving) return;
             padSpot=-1;
-            if (settings) settings=false;
+            if(photoCamera) EndPhoto();
+            else if(mailOpen) ToggleMail();
+            else if (settings) LeaveSettings();
             else if (planOpen) planOpen=false;
             else if (inviting) inviting=false;
             else if (mapRules) mapRules=false;
@@ -193,7 +214,8 @@ namespace Origami.Runtime.Dice
 
         void Dispatch(Spot hit)
         {
-            if (TableMoving) return;
+            if (TableMoving || (photoCamera && hit.cmd!=Cmd.Close) ||
+                (mailOpen && hit.cmd!=Cmd.Inbox && hit.cmd!=Cmd.OpenPlan))return;
             int i=hit.id;
             bool changed=false;
             if (hit.cmd!=Cmd.Throw && hit.cmd!=Cmd.Land && hit.cmd!=Cmd.Die && hit.cmd!=Cmd.Card && hit.cmd!=Cmd.Reroll &&
@@ -204,46 +226,98 @@ namespace Origami.Runtime.Dice
             switch (hit.cmd)
             {
                 case Cmd.New:
-                    if (run!=null && run.page!=Page.Lost && run.page!=Page.Won) confirm=true;
-                    else inviting=true;
+                    if (HasChapterFiles) confirm=true;
+                    else InviteToDesk();
                     break;
-                case Cmd.Yes: confirm=false; inviting=true; break;
+                case Cmd.Yes: confirm=false; BeginIntro(); break;
                 case Cmd.Plan: if (run.HasTurtlePlan) planOpen=!planOpen; break;
                 case Cmd.ReturnBoard:
+                    var reward=run.RewardPlan;
                     changed=run.ReturnToBoard();
-                    if (changed) Sound(Cue.Fold);
+                    if (changed){Sound(Cue.Fold); Announce(reward);}
                     break;
-                case Cmd.Desk: StartCoroutine(VisitDesk()); break;
+                case Cmd.Collection:
+                    if(!wardrobe||workshop||loading||!run.CanFold)break;
+                    wardrobe=false;
+                    chosen=null;
+                    StartCoroutine(VisitDesk(null,true));
+                    break;
+                case Cmd.Desk:
+                    if (!workshop && !loading && (inviting || run!=null && (!run.tabletop || run.CanFold)))
+                    {
+                        wardrobe=false;
+                        chosen=null;
+                        StartCoroutine(VisitDesk(inviting ? WorkshopTemplates.Helper : null));
+                    }
+                    break;
                 case Cmd.Turtle:
                     if (AtLake && run.CanAssembleTurtle && !workshop && !loading)
-                        StartCoroutine(VisitDesk(true));
+                        StartCoroutine(VisitDesk(WorkshopTemplates.Turtle));
                     break;
-                case Cmd.Load: Resume(); break;
-                case Cmd.Previous:
-                    if (previousRun!=null && !playingPrevious) { SwitchJournal(); Resume(); }
+                case Cmd.Inbox:
+                    if(ChoosingStop) ToggleMail();
                     break;
-                case Cmd.Throw: ThrowAtTable(); break;
-                case Cmd.Land: MoveOnBoard(i); break;
-                case Cmd.Look: closeView=!closeView; break;
-                case Cmd.Rules: mapRules=!mapRules; break;
+                case Cmd.Photo:
+                    if(ChoosingStop)BeginPhoto();
+                    break;
+                case Cmd.OpenPlan:
+                    if(!mailOpen || !run.HasPlan((Kind)i) || (Kind)i==run.party[0].kind)break;
+                    ToggleMail();
+                    changed=run.ReadPlan((Kind)i);
+                    if((Kind)i==Kind.Turtle){planOpen=true;break;}
+                    goto case Cmd.Scheme;
+                case Cmd.Scheme:
+                    var scheme=WorkshopTemplates.For((Kind)i);
+                    if(scheme!=null && run.CanFold && run.HasPlan(scheme.Kind) && !workshop && !loading)
+                        StartCoroutine(VisitDesk(scheme));
+                    break;
+                case Cmd.Load:
+                    if (run==null && previousRun!=null) SwitchJournal();
+                    if (run!=null) Resume();
+                    break;
+                case Cmd.Throw:
+                    ThrowAtTable();
+                    if(moving)
+                    {
+                        manualZoom=-1;
+                        rollingDie=true;
+                        if(boardHint!=0)run.lessons|=TriedWheel|TriedTray;
+                        boardHint=0;
+                    }
+                    break;
+                case Cmd.Land:
+                    MoveOnBoard(i);
+                    if(moving){manualZoom=-1;rollLife=0;reportStop=true;}
+                    break;
+                case Cmd.Look:
+                    if(ChoosingStop)SetZoom(BoardZoom>.5f?0:1);
+                    break;
                 case Cmd.Pause: pause=true; break;
                 case Cmd.Settings: OpenSettings(); break;
+                case Cmd.Quit: Application.Quit(); break;
                 case Cmd.WindowMode:
-                    if (draftFullscreen!=(i==1))
-                        ChooseMode(i==1,i==1?DesktopSize:CurrentSize);
+                    bool fullscreen=i==1;
+                    if (draftFullscreen!=fullscreen)
+                        ChooseMode(fullscreen,fullscreen==initialFullscreen ? initialSize : fullscreen ? DesktopSize : CurrentSize);
                     break;
                 case Cmd.Resolution:
                     resolutionIndex=(resolutionIndex+i+sizes.Count)%sizes.Count;
                     break;
                 case Cmd.ApplyDisplay: ApplyDisplay(); break;
                 case Cmd.Close:
-                    if (settings) settings=false;
+                    if(photoCamera) EndPhoto();
+                    else if (settings) LeaveSettings();
                     else pause=manual=confirm=false;
                     break;
                 case Cmd.Manual: manual=true; break;
                 case Cmd.SkipTips: run.lessons|=SkipGuidance; changed=true; break;
                 case Cmd.ReplayTips:
-                    run.lessons=0;
+                    if(BeforeFirstThrow)
+                    {
+                        run.lessons&=~(TriedWheel|TriedTray|SkipGuidance);
+                        BeginBoard();
+                    }
+                    else run.lessons&=~(TriedHop|TriedCrease|TriedAim|TriedCut|SkipGuidance);
                     pause=manual=false;
                     notice=null;
                     changed=true;
@@ -255,14 +329,19 @@ namespace Origami.Runtime.Dice
                     closeView=false;
                     if (playingPrevious) SwitchJournal();
                     break;
-                case Cmd.Quit: Application.Quit(); break;
-                case Cmd.Quiet:
-                    SetQuiet(!quiet); break;
+                case Cmd.Discard: settings=discardSettings=false; break;
+                case Cmd.Quiet: draftQuiet=!draftQuiet; break;
+                case Cmd.Music: draftMusicOff=!draftMusicOff; break;
+                case Cmd.Gentle: draftGentle=!draftGentle; break;
                 case Cmd.Enter:
-                    if (run.Enter()) { StartView(); changed=true; }
+                    if (run.Enter()) { manualZoom=-1; StartView(); ReportPaper(); changed=true; }
                     else Say(run.Blocked());
                     break;
                 case Cmd.Pick: changed=ShopPick(i); break;
+                case Cmd.BuySticker:
+                    changed=run.BuySticker((Sticker)i);
+                    if(changed){Sound(Cue.Buy);if(!run.tabletop)Say(run.report);}
+                    break;
                 case Cmd.Level: NextLevel(); break;
                 case Cmd.Fork:
                     chosen=null;
@@ -280,12 +359,17 @@ namespace Origami.Runtime.Dice
                 case Cmd.Fold: changed=run.FoldCrown(); Sound(Cue.Fold); break;
                 case Cmd.More:
                     changed=run.Continue();
-                    if (changed && run.tabletop) RestorePiece();
+                    if (changed && run.tabletop)
+                    {
+                        RestorePiece();
+                        if(run.crowns==1)Announce(Kind.Lion);
+                    }
                     break;
                 case Cmd.Team: wardrobe=true; chosen=null; RefreshPack(0); break;
                 case Cmd.Hero:
                     if (chosen!=null && chosen.slot>=0 && selectedHero!=i) chosen=null;
                     selectedHero=i;
+                    focusAt=ViewTime;
                     if (run.page==Page.Upgrade) SetPressView(false);
                     break;
                 case Cmd.Toggle:
@@ -309,7 +393,17 @@ namespace Origami.Runtime.Dice
                 case Cmd.Pack: run.page=run.tabletop?Page.Map:Page.Fork; chosen=null; changed=true; break;
                 case Cmd.Speed: fast=!fast; PlayerPrefs.SetInt("Origami.Dice.Fast",fast?1:0);break;
                 case Cmd.Retry:
-                    run.battle=null;run.page=Page.Map; chosen=null; changed=true;
+                    changed=run.RestartRoute();
+                    if(changed)
+                    {
+                        chosen=null;
+                        if(run.tabletop)
+                        {
+                            run.lessons|=TriedWheel|TriedTray;
+                            SitDown();
+                            BeginBoard();
+                        }
+                    }
                     break;
                 case Cmd.InspectFoe:
                     if (InFight && !Field.enemy && !Field.Done && i>=0 && i<Field.foes.Length)
@@ -361,7 +455,14 @@ namespace Origami.Runtime.Dice
         }
         void StartView(bool newBattle=true)
         {
-            if(newBattle) Array.Clear(resultLife,0,resultLife.Length);
+            if(newBattle)
+            {
+                Array.Clear(resultLife,0,resultLife.Length);
+                paperNotice=null;
+                quipLife=0;
+                quip=null;
+            }
+            if(newBattle || Field.enemy) spoke=false;
             CancelAim();
             focus=inspecting=splitResult=-1;
             pressed=default; spots.Clear();
@@ -393,6 +494,7 @@ namespace Origami.Runtime.Dice
             pending=held=heldSlot=-1;
             previewKey=null;
             focus=i;
+            focusAt=ViewTime;
             if(i>=0) Sound(Cue.Select);
             notice=null;
         }
@@ -467,23 +569,23 @@ namespace Origami.Runtime.Dice
             var b=Field;
             var c=b.Team[m.Actor].At(m.Slot).Card;
             var before=b.Copy();
-            var savedDie=DieRect(m.Die).center;
             if (!b.Play(m)) return;
             if(impact>.66f) Contact(before);
             notice=null; CancelAim();
             actorFx=m.Actor+(b.enemy?3:0);
-            snapValue=before.dice[m.Die];
-            snapFrom=savedDie;
-            snapTo=SocketRect(CardRect(m.Slot,c.Size),0,c.Cost).center;
             playedSlot=m.Slot;
             playedItem=c.Id;
             if (!b.enemy)
             {
+                snapValue=before.dice[m.Die];
+                snapFrom=DieRect(m.Die).center;
+                snapTo=SocketRect(CardRect(m.Slot,c.Size),0,c.Cost).center;
+                snap=snapDuration=c.Id==Item.Scissors?.035f:c.Id==Item.Stamp?.06f:.12f;
                 TransformDice(before,m.Die,snapTo);
                 NoteLesson(m,c.Id);
             }
-            snap=snapDuration=c.Id==Item.Scissors?.035f:c.Id==Item.Stamp?.06f:.12f;
             ShowChanges(before);
+            ReportPaper();
             windup=before.Team[m.Actor].Name+"  ·  "+c.Name;
             if(affected!=0 && (affected & (affected-1))==0)
             {
@@ -534,6 +636,7 @@ namespace Origami.Runtime.Dice
             var b=Field;
             float step=dt*(b.enemy && fast?3:1);
             TickDice(step);
+            quipLife=Mathf.Max(0,quipLife-dt);
             for(int i=0;i<resultLife.Length;i++) resultLife[i]=Mathf.Max(0,resultLife[i]-dt);
             float previous=impact;
             impact=Mathf.Max(0,impact-step*1.9f);
@@ -574,6 +677,7 @@ namespace Origami.Runtime.Dice
                     ChangeTurn();
                     return;
                 }
+                if(!spoke) Speak(b,aiMove.Value);
                 aiStep=1;aiTime=.42f; Sound(Cue.Select);
             }
             else if (aiStep==1) { aiStep=2;aiTime=.29f;Sound(Cue.Pick); }

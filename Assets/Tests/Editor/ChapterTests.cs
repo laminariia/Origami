@@ -12,6 +12,179 @@ namespace Origami.Tests
     public sealed class ChapterTests
     {
         [Test]
+        public void FiveDifferentHeroesSurviveReloadWithTwoInReserve()
+        {
+            var j=Journey.StartTable(154);
+            j.crowns=1;
+            foreach(var kind in new[]{Kind.Turtle,Kind.Frog,Kind.Crane,Kind.Lion})
+                Assert.True(j.Recruit(kind,Book.Names[(int)kind]));
+            j.party[0].Gain(16);
+            var saved=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.AreEqual(5,saved.party.Count);
+            Assert.AreEqual(3,saved.Active);
+            Assert.AreEqual(Item.Flywheel,saved.party[0].kit.Last().id);
+            Assert.AreEqual(Item.Hop,saved.party[2].At(0).id);
+            Assert.True(saved.Toggle(0)&&saved.Toggle(4));
+        }
+
+        [Test]
+        public void OriginalDeferredSaveAndOldRosterUnlockOnlyTheirOwnPlans()
+        {
+            var j=ChapterSave.Decode(File.ReadAllText("Docs/Dice/Workshop/Deferred-v2.json"));
+            Assert.IsTrue(j.HasPlan(Kind.Frog)&&j.HasTurtlePlan&&!j.HasTurtle);
+            Assert.AreEqual(0,j.works.Count);
+            Assert.AreEqual(2,j.coins);
+            Assert.IsFalse(j.HasPlan(Kind.Crane)||j.HasPlan(Kind.Lion));
+            j.party.Add(new Figure(Kind.Crane){hp=3});
+            j.party.Add(new Figure(Kind.Lion){active=false});
+            j.party.Add(new Figure(Kind.Turtle));
+            var old=ChapterSave.Decode(JsonUtility.ToJson(j));
+            Assert.True(old.HasPlan(Kind.Lion)&&old.HasPlan(Kind.Crane));
+            Assert.AreEqual(3,old.party[1].hp);
+            Assert.AreEqual(Journey.Pair,old.collected);
+            Assert.IsFalse(old.Recruit(Kind.Lion,"Янтарь"));
+            Assert.AreEqual(JsonUtility.ToJson(old),JsonUtility.ToJson(ChapterSave.Decode(JsonUtility.ToJson(old))));
+            var other=new Journey(1){tabletop=true};
+            Assert.IsFalse(other.HasPlan(Kind.Lion)||other.HasTurtlePlan||other.HasPlan(Kind.Crane));
+            Assert.AreEqual(Sticker.None,other.collected);
+        }
+
+        [Test]
+        public void ChapterRejectsAmbiguousEditionsAndImpossibleAllocations()
+        {
+            var j=new Journey(88){tabletop=true,stage=3,space=11,collected=Journey.AllStickers};
+            Work Piece(int id)=>new Work{number=id,edition=Guid.NewGuid().ToString("N"),kind=Kind.Frog};
+            var first=Piece(1);
+            first.stickers=Sticker.Seal;
+            Assert.True(j.SaveWork(first)&&j.LinkWork(1,"Роса")&&j.SaveWork(Piece(2)));
+            var valid=JsonUtility.ToJson(j);
+            void Reject(Action<Journey> modify)
+            {
+                var copy=ChapterSave.Decode(valid);
+                modify(copy);
+                Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(copy)));
+            }
+            Reject(k=>k.works[1].number=1);
+            Reject(k=>k.works[1].edition=k.works[0].edition);
+            Reject(k=>k.works[0].edition="../folder");
+            Reject(k=>k.works[1].stickers=Sticker.Seal);
+            Reject(k=>k.works[1].stickers=Journey.AllStickers);
+            Reject(k=>k.party[0].stickers=Sticker.None);
+            Reject(k=>k.party[0].work=3);
+            Reject(k=>k.collected=Journey.Pair);
+            Reject(k=>k.works[1].paper=(PaperStock)255);
+        }
+
+        [TestCase("bridge",1,2,14,0)]
+        [TestCase("bridge",0,1,0,20)]
+        [TestCase("plain",1,1,14,1)]
+        [TestCase("plain",0,1,0,20)]
+        public void ReplayCapturedChoice(string tag,int target,int power,int eraser,int pin)
+        {
+            var b=ChapterSave.Decode(File.ReadAllText("Docs/Dice/Workshop/"+tag+"-choice.json")).battle;
+            Assert.AreEqual(PaperStock.Corrugated,b.heroes[1].paper);
+            CollectionAssert.AreEqual(new[]{3,0,4,0,0,0},b.dice);
+            Assert.AreEqual(2,b.foes[1].crease);
+            Assert.True(b.Play(new Move(b.revision,0,1,0,target)));
+            Assert.AreEqual(power,b.heroes[1].power);
+            Assert.True(b.Play(new Move(b.revision,1,2,2,target)));
+            Assert.AreEqual(eraser,b.foes[0].hp);
+            Assert.AreEqual(pin,b.foes[1].hp);
+        }
+
+        [Test]
+        public void ReplayCapturedSealChoice()
+        {
+            var b=ChapterSave.Decode(File.ReadAllText("Docs/Dice/Workshop/seal-choice.json")).battle;
+            Assert.True(b.Play(new Move(b.revision,1,2,2,1)));
+            Assert.AreEqual(8,b.foes[1].hp);
+            Assert.AreEqual(2,b.foes[1].crease);
+            Assert.True(b.heroes[1].sealUsed);
+            Assert.True(b.Play(new Move(b.revision,0,1,0,1)));
+            Assert.Zero(b.foes[1].hp);
+        }
+
+        [Test]
+        public void BattleOrderCannotMoveAMarkOrDuplicateASealOnLoad()
+        {
+            var j=new Journey(1){tabletop=true,stage=3,space=16,collected=Journey.AllStickers};
+            var work=new Work{number=2,edition=Guid.NewGuid().ToString("N"),kind=Kind.Turtle,stickers=Sticker.Seal};
+            Assert.True(j.SaveWork(work)&&j.LinkWork(2,"Капля")&&j.Enter());
+            j.battle.foes[0].crease=2;
+            j.battle.foes[0].creaseOwner=1;
+            var heroes=j.battle.heroes;
+            heroes[0].hp=0;
+            Assert.NotNull(ChapterSave.Decode(JsonUtility.ToJson(j)));
+            Array.Reverse(heroes);
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+            heroes[1]=heroes[0];
+            Assert.Throws<InvalidDataException>(()=>ChapterSave.Decode(JsonUtility.ToJson(j)));
+        }
+
+        [TestCase(Journey.Pair)]
+        [TestCase(Sticker.Seal)]
+        public void RealSaveBetweenHitsPreservesOwnerLimitsAndNeverReplaysTheReward(Sticker stickers)
+        {
+            var j=new Journey(1){tabletop=true,stage=3,space=16,collected=Journey.AllStickers};
+            var turtle=new Work{number=2,edition=Guid.NewGuid().ToString("N"),kind=Kind.Turtle,
+                stickers=stickers,paper=PaperStock.Corrugated};
+            Assert.True(j.SaveWork(turtle)&&j.LinkWork(2,"Капля"));
+            foreach(var hero in j.party)hero.Gain(6);
+            Assert.True(j.Enter());
+            string file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".json");
+            var save=new ChapterSave(file);
+            Battle Reload()
+            {
+                var before=JsonUtility.ToJson(j);
+                save.Queue(j);
+                j=save.Load();
+                Assert.IsNull(save.TakeError());
+                Assert.NotNull(j);
+                Assert.AreEqual(before,JsonUtility.ToJson(j));
+                Assert.Zero(j.battle.Effects.Count);
+                return j.battle;
+            }
+            try
+            {
+                Assert.AreEqual(1,j.battle.Effects.Count);
+                var b=Reload();
+                Assert.AreEqual(2,b.heroes[1].shield);
+                Assert.True(b.Play(new Move(b.revision,1,0,0,0))&&b.Play(new Move(b.revision,0,0,2,0))&&
+                    b.Play(new Move(b.revision,0,0,1,1))&&b.End());
+                while(b.Left>0)
+                {
+                    var attack=Tactics.Choose(b);
+                    if(attack.HasValue)Assert.True(b.Play(attack.Value));
+                    else
+                    {
+                        int low=Tactics.RerollIndex(b);
+                        if(low<0)break;
+                        Assert.True(b.Reroll(low,b.revision));
+                    }
+                }
+                b=Reload();
+                bool pair=stickers==Journey.Pair;
+                Assert.AreEqual(pair,b.heroes[1].carbonUsed);
+                Assert.AreEqual(pair?2:1,b.foes[1].creaseOwner);
+                Assert.True(b.End()&&b.Play(new Move(b.revision,1,0,1,1)));
+                Assert.AreEqual(5,b.heroes[1].shield);
+                Assert.True(b.Play(pair?new Move(b.revision,0,1,0,1):new Move(b.revision,1,2,2,1)));
+                Assert.AreEqual(1,b.Effects.Count);
+                b=Reload();
+                Assert.AreEqual(pair,b.heroes[1].threadUsed);
+                Assert.AreEqual(!pair,b.heroes[1].sealUsed);
+                Assert.True(b.Play(pair?new Move(b.revision,1,2,2,1):new Move(b.revision,0,1,0,1)));
+                Assert.AreEqual(0,b.foes[1].hp);
+                Assert.Zero(b.Effects.Count);
+            }
+            finally
+            {
+                save.Flush();
+                foreach(string suffix in new[]{"",".tmp",".bak"})if(File.Exists(file+suffix))File.Delete(file+suffix);
+            }
+        }
+
+        [Test]
         public void BuildStartsAtChapterAndIncludesBothWorkshopsAndTheLake()
         {
             var list = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();

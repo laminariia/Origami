@@ -98,6 +98,24 @@ namespace Origami.Runtime.Dice
             if (piazza) piazza.SetActive(enabled && InFight);
         }
 
+        GameObject CastModel(Kind kind,Transform parent,out Action<float> folded)
+        {
+            GameObject model;
+            if(kind==Kind.Helper)
+            {
+                model=new GameObject(Book.Names[(int)kind]);
+                model.transform.SetParent(parent,false);
+            }
+            else
+            {
+                string asset=kind==Kind.Pin?"Clip":kind.ToString();
+                model=Instantiate(Resources.Load<GameObject>("City/Cast/"+asset),parent);
+                ApplyCityPaper(model);
+            }
+            folded=DressFolded(kind,model);
+            return model;
+        }
+
         void SetCast()
         {
             if (!piazza)
@@ -141,11 +159,7 @@ namespace Origami.Runtime.Dice
                 int j=i%3;
                 if (j>=row.Length) continue;
                 var kind=row[j].kind;
-                string asset=kind==Kind.Pin?"Clip":kind.ToString();
-                var prefab=Resources.Load<GameObject>("City/Cast/"+asset);
-                var model=Instantiate(prefab,piazza.transform);
-                ApplyCityPaper(model);
-                var folded=DressFolded(kind,model);
+                var model=CastModel(kind,piazza.transform,out var folded);
                 if (kind==Kind.Frog) pressFrog=folded;
                 actors[i]=model.transform;
                 BindMotion(i,model);
@@ -189,7 +203,7 @@ namespace Origami.Runtime.Dice
                     top=Mathf.Max(top,head.y/head.z);
                 }
             }
-            // Keep the aim above the enemy clear of the expanded hint (177) and its 31-unit chevron.
+            // Leave room between the expanded hint (177) and the enemy for the aim arrow.
             float baseline=628-heel;
             focal=Mathf.Min(focal,Mathf.Min(536/(right-left),(baseline-210)/(top+bottom)));
             float height=Screen.height/Scale;
@@ -205,6 +219,7 @@ namespace Origami.Runtime.Dice
         void UpdateStage()
         {
             if (!lens || !lens.isActiveAndEnabled) return;
+            if(photoCamera){TickPhoto();return;}
             if (madeFrog && !portrait) RefreshFrog();
             bool atTable=AtLake || title && tray;
             artCamera.renderPostProcessing=atTable || InFight || ShowingShop || ShowingLevel;
@@ -231,8 +246,10 @@ namespace Origami.Runtime.Dice
             {
                 if (landmarks) landmarks.gameObject.SetActive(true);
                 SetStage(false);
-                lean=Mathf.MoveTowards(lean,closeView?1:0,FrameStep*3.1f);
+                if(AtLake&&run.page==Page.Map)TickBoard();
+                lean=Mathf.MoveTowards(lean,BoardZoom,FrameStep*3.1f);
                 FrameBoard();
+                ShowIntroDesk();
                 return;
             }
             SetStage(true);
@@ -281,16 +298,18 @@ namespace Origami.Runtime.Dice
 
         void OnDestroy()
         {
+            ReleaseIntro();
+            if (introDesk) Destroy(introDesk);
+            EndPhoto();
             ClearSheet();
             if (pagePaper) Destroy(pagePaper);
             foreach(var sprite in sprites) if(sprite) Destroy(sprite);
             if (portrait) Destroy(portrait);
-            if (madeFrog) Destroy(madeFrog);
-            if (madeTurtle) Destroy(madeTurtle);
+            ClearPortraits();
             if (scenery) Destroy(scenery.sprite);
             if (grain) Destroy(grain);
             if (glyphs) Destroy(glyphs);
-            if (foldCorner) Destroy(foldCorner);
+            Comic.Clear();
             foreach (var material in cityPaper.Values) Destroy(material);
         }
     }

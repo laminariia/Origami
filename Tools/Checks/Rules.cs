@@ -71,18 +71,21 @@ static class Rules
         for(int stage=1;stage<=Journey.Last;stage++)
         {
             Assert(j.RollTravel(6) && j.Land(j.Gate) && j.Enter(),"can defer assembly "+stage);
-            Assert(j.battle.heroes.Length==(stage<3?1:2) && !j.RecruitTurtle("Тина"),"no assembly in battle "+stage);
+            Assert(j.battle.heroes.Length==1 && !j.RecruitTurtle("Тина"),"no assembly in battle "+stage);
             if(stage==1) Assert(Sim.Fight(j.battle).win==1,"frog can win the second fight alone");
             else foreach(var foe in j.battle.foes) foe.hp=0;
             Assert(j.Finish() && j.HasTurtlePlan && !j.HasTurtle,"keep unused plan "+stage);
             if(stage<Journey.Last) Assert(j.ReturnToBoard(),"continue without turtle "+stage);
         }
-        Assert(j.FoldCrown() && j.FoldCrown() && j.FoldCrown() && j.Continue() &&
-            j.party.Select(f=>f.kind).SequenceEqual(new[]{Kind.Frog,Kind.Crane,Kind.Lion}),"other heroes join as usual");
-        Assert(j.Toggle(2) && !j.CanAssembleTurtle && !j.RecruitTurtle("Тина") && j.party.Count==3,"full team");
-        Assert(j.Toggle(1) && j.RollTravel(4) && j.CanAssembleTurtle && j.RecruitTurtle("Тина") &&
-            j.party.Count==4 && j.Active==3 && j.party[3].Name=="Тина" && j.space==11 && j.travel==4 &&
-            j.ValidTable(),"recruit on next lap without losing the throw");
+        Assert(!j.HasPlan(Kind.Lion) && j.FoldCrown() && j.FoldCrown() && !j.HasPlan(Kind.Lion) &&
+            j.FoldCrown() && j.HasPlan(Kind.Lion) && !j.FoldCrown() && j.party.Count==1,"third crease gives plan, not fighter");
+        Assert(j.Continue() && j.HasPlan(Kind.Lion) && j.HasPlan(Kind.Crane) && j.HasTurtlePlan &&
+            j.Recruit(Kind.Crane,"Ива") && j.Recruit(Kind.Lion,"Янтарь"),"use deferred plans next lap");
+        Assert(j.RollTravel(4) && j.CanAssembleTurtle && j.RecruitTurtle("Тина") &&
+            j.party.Count==4 && j.Active==3 && !j.party[3].active && j.party[3].Name=="Тина" &&
+            j.space==11 && j.travel==4 && j.ValidTable(),"join reserve without losing the throw");
+        Assert(j.HasPlan(Kind.Turtle) && !j.RecruitTurtle("Дубль") && j.Toggle(2) && j.Toggle(3),"keep plan, change team");
+        Assert(!new Journey(49){tabletop=true}.HasPlan(Kind.Turtle),"no plan leak into next game");
     }
 
     static void TableRoute()
@@ -100,8 +103,8 @@ static class Rules
         foreach(string value in new[]{" ","---","-4 9","<b>Я</b>","a\n","\tB","A\rC","Я_1","Я😀","δ","13букв1234567"})
             Assert(!Figure.ValidName(value) && !frog.TryName(value) && frog.Name=="Ёж-Я 42 ёABC","invalid name "+value);
         Assert(!Figure.ValidName(" Ё") && !Figure.ValidName("я ") && frog.TryName("Я"),"normalized name");
-        for(int i=1;i<Book.Health.Length;i++)
-            Assert(new Figure((Kind)i).TryName("Ква")==((Kind)i==Kind.Turtle),"nameable heroes "+i);
+        foreach(var kind in Enum.GetValues<Kind>().Where(Book.IsFighter))
+            Assert(new Figure(kind).TryName("Ква")==Figure.IsHero(kind),"nameable heroes "+kind);
         for(int face=1;face<=6;face++)
         {
             var start=new Journey(49){tabletop=true};
@@ -155,7 +158,7 @@ static class Rules
             if(i==1) Assert(j.battle.heroes[1].Name=="Тина","named turtle in second fight");
             Assert(Sim.Fight(j.battle).win==1,"win on table "+i);
             Assert(j.Finish() && !j.Finish() && j.ValidTable() && !j.braked && j.coins==2*(i+1)+(i>0?1:0) &&
-                j.HasTurtlePlan && j.party.Count==(i==0?1:i==1?2:3),"victory on table "+i);
+                j.HasTurtlePlan && j.party.Count==(i==0?1:i<=2?2:3),"victory on table "+i);
             if(i==0)
             {
                 Assert(j.report.Contains("Ква") && j.party[0].level==2 && j.CanAssembleTurtle,"first victory report");
@@ -174,6 +177,11 @@ static class Rules
                     loaded.coins==j.coins && loaded.stage==j.stage && loaded.space==j.space && loaded.HasTurtlePlan &&
                     loaded.party.Select(f=>(f.kind,f.Name,f.level,f.xp,f.kit.Count)).SequenceEqual(
                         j.party.Select(f=>(f.kind,f.Name,f.level,f.xp,f.kit.Count))),"restored victory pays once "+i);
+                if(i==2)
+                {
+                    Assert(j.HasPlan(Kind.Crane) && !j.party.Any(f=>f.kind==Kind.Crane) &&
+                        j.Recruit(Kind.Crane,"Лето") && !j.Recruit(Kind.Crane,"Дубль"),"choose crane after square once");
+                }
                 if(i==0) Assert(loaded.CanAssembleTurtle && !loaded.HasTurtle,"unspent plan survives reload");
                 Assert(j.page==Page.Victory && j.stage==i+1 && j.space==gates[i] && !j.Enter() &&
                     !j.RollTravel(1) && j.ReturnToBoard() && !j.ReturnToBoard() && j.ValidTable() &&
@@ -206,10 +214,136 @@ static class Rules
             !new Journey(1){tabletop=true,braked=true}.ValidTable(),"invalid table saves");
     }
 
+    static void AlbumAndSupply()
+    {
+        Work Piece(int n,Kind k,Sticker flags=Sticker.None,PaperStock stock=PaperStock.Plain) =>
+            new Work{number=n,kind=k,stickers=flags,paper=stock,edition=Guid.NewGuid().ToString("N")};
+        var j=new Journey(44){tabletop=true,stage=3,space=11};
+        Assert(j.SaveWork(Piece(1,Kind.Frog)) && j.LinkWork(1,"Роса") && j.SaveWork(Piece(2,Kind.Frog)),
+            "two distinct frog works");
+        Assert(j.SaveWork(Piece(3,Kind.Turtle)) && j.LinkWork(3,"Тина") && j.collected==Journey.Pair &&
+            j.SaveWork(Piece(4,Kind.Crane)) && j.LinkWork(4,"Соня") && !j.LinkWork(3,"Тина"),"only one invitation");
+        j.OpenTurtleLetter();
+        Assert(j.collected==Journey.Pair && j.ValidWorks() && !j.SaveWork(Piece(5,Kind.Lion)),"letter and locked lion");
+        var frog=j.Owner(1);
+        frog.Gain(3);
+        frog.hp=6;
+        var kit=frog.kit;
+        Assert(j.SaveWork(Piece(1,Kind.Frog,Journey.Pair,PaperStock.Corrugated)) &&
+            !j.SaveWork(Piece(2,Kind.Frog,Sticker.Thread)) && j.AvailableFor(3)==0 && j.ValidWorks(),"pair inventory");
+        Assert(!j.SaveWork(Piece(1,Kind.Crane)) && !j.ForgetWork(1) && frog.hp==6 && frog.kit==kit &&
+            !j.SaveWork(Piece(1,Kind.Frog,Sticker.Seal)),"do not overwrite type, health, kit or use an unearned seal");
+        Assert(j.SaveWork(Piece(1,Kind.Frog)) && frog.hp==6 && j.LinkWork(2,"Роса") &&
+            j.Owner(1)==null && j.Owner(2)==frog && frog.hp==6 && frog.kit==kit && j.party.Count==3,"switch by id");
+        j.page=Page.Market;j.coins=4;
+        Assert(!j.BuySticker(Sticker.Thread) && !j.BuySticker(Journey.Pair) && j.BuySticker(Sticker.Seal) &&
+            j.coins==1 && !j.BuySticker(Sticker.Seal),"one purchase, no duplicates");
+        Assert(j.SaveWork(Piece(2,Kind.Frog,Sticker.Seal)) && !j.SaveWork(Piece(3,Kind.Turtle,Sticker.Seal)) &&
+            !j.SaveWork(Piece(2,Kind.Frog,Sticker.Seal|Sticker.Carbon)) && j.ValidWorks(),"one seal, three spaces");
+        frog.hp=0;frog.active=false;
+        Assert(j.SaveWork(Piece(2,Kind.Frog)) && frog.hp==0 && !frog.active &&
+            j.SaveWork(Piece(3,Kind.Turtle,Sticker.Seal)) && j.Owner(3).stickers==Sticker.Seal &&
+            j.ValidWorks(),"move seal, never resurrect");
+        j.space=j.Gate;
+        Assert(j.Enter() && !j.SaveWork(Piece(3,Kind.Turtle)) && !j.LinkWork(1,"Шанс") &&
+            !j.ForgetWork(1),"paper frozen until next stop");
+        foreach(var (stage,space,flag) in new[]{(1,1,Sticker.Carbon),(4,16,Sticker.Thread),(6,25,Sticker.Seal)})
+        {
+            var find=new Journey(10){tabletop=true,stage=stage,space=space};
+            Assert(find.RollTravel(1) && find.Land(space+1) && find.collected==flag && find.box.Count==1,"pickup "+flag);
+        }
+    }
+
+    static void CompareLetterAndShop()
+    {
+        foreach(bool letter in new[]{true,false})
+        {
+            var run=new Journey(9001){tabletop=true};
+            Assert(run.RollTravel(1)&&run.Land(1)&&run.Enter()&&Sim.Fight(run.battle).win==1&&
+                run.Finish()&&run.RecruitTurtle("Капля")&&run.ReturnToBoard(),"same first battle");
+            // Counterfactual reward only in this test. All movement rolls and enemies stay fixed.
+            if(!letter)run.collected=Sticker.Carbon;
+            bool pair=(run.collected&Journey.Pair)==Journey.Pair;
+            Assert(pair==letter&&run.coins==2&&run.RollTravel(6)&&run.Land(7)&&run.Enter()&&
+                Sim.Fight(run.battle).win==1&&run.Finish()&&run.ReturnToBoard(),"same second battle, bank before shop");
+            Assert(run.RollTravel(1)&&run.Land(8)&&run.page==Page.Market&&run.coins==4,"reach first shop");
+            var offer=run.Offer(0);
+            Assert((letter?run.Take(2):run.BuySticker(Sticker.Thread)) && run.collected==Journey.Pair &&
+                run.coins==(letter?4:1),"pair before third battle");
+            Console.WriteLine($"Reward {(letter?"letter":"shop")}: pair before fight {(pair?2:3)}, cost {4-run.coins}, " +
+                $"coins left {run.coins}, first offer {offer}");
+        }
+    }
+
+    static void RewindAndMail()
+    {
+        var j=new Journey(165){tabletop=true,stage=3,space=16,braked=true,coins=6};
+        Assert(!j.RestartRoute() && j.space==16 && j.Unread(Kind.Turtle) && j.Unread(Kind.Crane),"mail on the bridge");
+        Assert(!j.ReadPlan(Kind.Lion) && !j.ReadPlan(Kind.Frog) && j.ReadPlan(Kind.Turtle) &&
+            !j.ReadPlan(Kind.Turtle) && !j.Unread(Kind.Turtle) && j.Unread(Kind.Crane),"read only the selected blueprint");
+        j.party[0].Gain(2);
+        var hero=j.party[0];
+        Assert(j.Enter(),"enter before defeat");
+        j.battle.heroes[0].hp=0;
+        Assert(j.Finish() && j.page==Page.Lost && j.RestartRoute() && !j.RestartRoute(),"one return per defeat");
+        Assert(j.ValidTable() && j.battle==null && j.space==0 && j.stage==0 && j.Gate==1 &&
+            !j.braked && !j.tailwind && j.travel==0 && j.coins==6 && j.party[0]==hero && hero.level==2,"return to first space, keep collection");
+        Assert(j.HasTurtlePlan && !j.Unread(Kind.Turtle) && j.Unread(Kind.Crane) && !j.HasPlan(Kind.Lion),
+            "keep unread and read blueprints");
+        Assert(j.RollTravel(5) && j.Land(1) && j.Enter(),"move from start after defeat");
+        j.battle.foes[0].hp=0;
+        Assert(j.Finish() && j.RewardPlan==Kind.Any && j.ReturnToBoard() && j.Unread(Kind.Crane),"repeat without a duplicate");
+        var fresh=new Journey(165){tabletop=true,space=1};
+        Assert(!fresh.HasTurtlePlan && !fresh.Unread(Kind.Turtle) && fresh.Enter(),"new game has empty inbox");
+        fresh.battle.foes[0].hp=0;
+        Assert(fresh.Finish() && fresh.RewardPlan==Kind.Turtle && fresh.Unread(Kind.Turtle),"first plan from real victory");
+    }
+
+    static void HelperStart()
+    {
+        Assert((int)Kind.Any==9 && (int)Item.Decree==39 && !Book.IsFighter(Kind.Any) &&
+            !Book.IsFighter(Kind.Paper) && !Book.IsFighter((Kind)(-1)), "stable combat IDs");
+        var j=Journey.StartTable(9001);
+        Assert(j.tabletop && j.party.Single().At(0).id==Item.Wrench && j.HasPlan(Kind.Helper) &&
+            !j.Unread(Kind.Helper) && !j.HasPlan(Kind.Frog) && !j.Recruit(Kind.Frog,"Ква"), "helper alone");
+        bool Fight() => j.RollTravel(6) && j.Land(j.Gate) && j.Enter() && Sim.Fight(j.battle).win==1 && j.Finish();
+        Assert(Fight() && j.RewardPlan==Kind.Turtle && !j.HasPlan(Kind.Frog) &&
+            j.party[0].At(1).id==Item.Bolt && j.RecruitTurtle("Тина") && j.ReturnToBoard(), "unlock bolt and turtle");
+        Assert(Fight() && j.RewardPlan==Kind.Frog && j.Unread(Kind.Frog) && !j.HasPlan(Kind.Crane) &&
+            j.ReturnToBoard() && j.RollTravel(6) && j.Land(j.Gate) && j.Enter(), "defer frog");
+        foreach(var hero in j.battle.heroes) hero.hp=0;
+        Assert(j.Finish() && j.RestartRoute() && j.Unread(Kind.Frog) && j.ReadPlan(Kind.Frog) &&
+            !j.ReadPlan(Kind.Frog) && j.ValidTable(), "keep frog mail after loss");
+        Assert(Fight() && j.ReturnToBoard() && Fight() && j.RewardPlan==Kind.Any && !j.Unread(Kind.Frog) &&
+            j.Recruit(Kind.Frog,"Ква") && !j.Recruit(Kind.Frog,"Ква"), "no duplicate after replay");
+        j=new Journey(9001){tabletop=true};
+        Assert(!j.HasPlan(Kind.Helper) && Fight() && j.RecruitTurtle("Тина") && j.ReturnToBoard() &&
+            Fight() && j.RewardPlan==Kind.Helper && j.ReadPlan(Kind.Helper) && j.ValidTable() &&
+            j.party[0].kind==Kind.Frog, "old starter retained");
+
+        var b=Arena(1,2,4,6);
+        var helper=b.heroes[0]=Sim.Build(Kind.Helper,4);
+        b.heroes[1].hp-=5;
+        Assert(b.Play(new Move(1,0,0,0,0)) && b.foes[0].crease==2 &&
+            b.Play(new Move(2,0,2,1)) && b.dice[1]==4 && helper.shield==2 &&
+            b.Play(new Move(3,0,1,1,0)) && b.foes[0].hp==5 && b.foes[0].weak==2, "wrench, wind up and bolt");
+        Assert(b.Play(new Move(4,0,3,2,1)) && b.heroes[1].hp==b.heroes[1].max-2 &&
+            b.heroes[1].shield==3, "repair one ally");
+        b=Arena(5,6);
+        helper=b.heroes[0]=new Figure(Kind.Helper);
+        var wheel=helper.Learn(Item.Flywheel);
+        Assert(b.Play(new Move(1,0,wheel.slot,0)) && wheel.charge==5 &&
+            b.Play(new Move(2,0,wheel.slot,1)) && b.foes.All(f=>f.hp==f.max-6 && f.crease==2), "flywheel");
+    }
+
     public static void Run()
     {
+        HelperStart();
+        RewindAndMail();
         TableRoute();
         DeferredTurtle();
+        AlbumAndSupply();
+        CompareLetterAndShop();
         foreach(int a in Enumerable.Range(1,3))
         foreach(int e in Enumerable.Range(1,3))
         {
@@ -277,7 +411,7 @@ static class Rules
         var kill=Tactics.Choose(combo);
         Assert(kill.HasValue && combo.Preview(kill.Value).Lost,"finish immediately");
 
-        foreach(var kind in Sim.Line.Append(Kind.Lion))
+        foreach(var kind in Sim.Line.Append(Kind.Lion).Append(Kind.Helper))
         {
             var hero=new Figure(kind);
             for(int level=1;level<=5;level++)

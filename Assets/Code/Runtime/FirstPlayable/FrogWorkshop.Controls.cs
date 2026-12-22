@@ -107,15 +107,23 @@ namespace Origami.Runtime.FirstPlayable
             if(paletteOpen){targets.Add(BlackSwatch);targets.Add(PaletteConfirm);}
             else if(menu==Menu.Templates)
             {
-                for(int i=0;i<WorkshopTemplates.FreePlay.Count;i++)
-                    if(inventory.Owns(WorkshopTemplates.FreePlay[i]))targets.Add(Entry(i));
+                for(int i=0;i<inventory.Available.Count;i++)
+                    targets.Add(Entry(i));
                 targets.Add(Templates);
             }
             else if(menu==Menu.Supplies)
             {
                 targets.Add(Tab(0));targets.Add(Tab(1));
-                if(!stickers){targets.Add(Tile(0));targets.Add(Tile(1));}
-                else if(foil){listOffset=0;targets.Add(Tile(0));}
+                if(AlbumSupplies)
+                {
+                    for(int i=0;i<SupplyCount;i++)
+                    {
+                        targets.Add(SupplyRow(i));
+                        if(stickers&&HasBadge(i))targets.Add(RemoveBadge(i));
+                    }
+                }
+                else if(!stickers){targets.Add(Tile(0));targets.Add(Tile(1));}
+                else if(foil){listOffset=0;targets.Add(Tile(0));if(stickerPlaced)targets.Add(RemoveFoil);}
                 targets.Add(Supplies);
             }
             else
@@ -126,9 +134,9 @@ namespace Origami.Runtime.FirstPlayable
                     if(tool!=Tool.Eraser)targets.Add(PaintButton);
                     targets.Add(CloseTool);
                 }
-                targets.Add(Templates);
-                if(started&&!FoldingTurtle)targets.Add(Supplies);
-                targets.Add(NotebookButton);
+                if(editing==null)targets.Add(Templates);
+                if(started&&!TurtleLesson)targets.Add(Supplies);
+                if(editing==null)targets.Add(NotebookButton);
                 if(started)targets.Add(Turn);
                 if(ShowFaceButtons){targets.Add(Choice(0));targets.Add(Choice(1));}
                 targets.Add(LeaveButton);
@@ -144,7 +152,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             if(ClaimOpen||naming||journal){OverlayKeys(key);return;}
             if (key == null || leaving) return;
-            if(firstPiece!=null)
+            if(RetryPiece)
             {
                 if(key.escapeKey.wasPressedThisFrame)LeaveWorkshop();
                 else if(key.enterKey.wasPressedThisFrame||key.numpadEnterKey.wasPressedThisFrame)LeaveWorkshop(addPiece:true);
@@ -176,6 +184,7 @@ namespace Origami.Runtime.FirstPlayable
                 else if (confirmRestart) confirmRestart = false;
                 else if(menu!=Menu.None){focus=menu==Menu.Templates?Templates:Supplies;menu=Menu.None;}
                 else if (tool!=Tool.Fold) { CancelGesture(); ReturnTool(); }
+                else if (editing!=null && CanAdjustView) EndEditing(false);
                 else if (ReturnToChapter!=null && (!started || CanAdjustView)) LeaveWorkshop();
                 else CancelGesture();
                 return;
@@ -200,7 +209,7 @@ namespace Origami.Runtime.FirstPlayable
                     var point=focus.center;
                     focus=default;
                     if(paletteOpen)HandlePalette(point,true,false);
-                    else if(menu==Menu.Supplies&&stickers&&Tile(0).Contains(point))
+                    else if(menu==Menu.Supplies&&stickers&&(AlbumSupplies||Tile(0).Contains(point)))
                     {
                         if(HandleHud(point)&&stickerDrag)
                             DropSticker(new Vector2(Screen.width/2f,Screen.height/2f));
@@ -213,7 +222,7 @@ namespace Origami.Runtime.FirstPlayable
             {
                 if (enter)
                 {
-                    if(menu==Menu.Templates) Choose(WorkshopTemplates.Frog);
+                    if(menu==Menu.Templates) Choose(inventory.Available[0]);
                     else {Visit();menu=Menu.Templates;}
                 }
                 return;
@@ -268,6 +277,7 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             var p = mouse.position.ReadValue();
+            if(menu==Menu.Supplies&&ToGui(p)!=cursor)focus=default;
             cursor=ToGui(p);
             if (!OnScreen(p))
             {
@@ -348,7 +358,7 @@ namespace Origami.Runtime.FirstPlayable
             var pos = ToGui(screen);
             cursor=pos;
             // The journal entry is final. A failed return must retry the same piece.
-            if(firstPiece!=null)
+            if(RetryPiece)
             {
                 if(pressed&&LeaveButton.Contains(pos))LeaveWorkshop();
                 else if(pressed&&SaveButton.Contains(pos))LeaveWorkshop(addPiece:true);

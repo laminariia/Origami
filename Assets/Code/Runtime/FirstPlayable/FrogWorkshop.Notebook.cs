@@ -12,24 +12,13 @@ namespace Origami.Runtime.FirstPlayable
 {
     public sealed partial class FrogWorkshop
     {
-        // Battle.md and the Queen mockup: 8 hearts, tongue strike and jump.
-        // Tuning remains provisional and can be changed on the workshop component.
-        [Serializable]
-        sealed class FrogProfile
-        {
-            [Min(1)] public int hp=8;
-            [Min(0)] public int defense=0;
-            public string moves="Прыжок, удар языком";
-            public int foilHP=1;
-        }
-        [SerializeField] FrogProfile profile=new FrogProfile();
         [SerializeField] bool reduceJournalMotion;
         List<SavedOrigami> entries=new();
         int selected=-1,firstRow;
         bool journal,deletePrompt,leaving,dragRail,openedBySave;
         float selectedAt,noticeUntil;
         string notice;
-        Texture2D portraitTexture,bookArt;
+        Texture2D portraitTexture,profileCutout;
         readonly Texture2D[] prints=new Texture2D[Columns*VisibleRows];
         readonly SavedOrigami[] printed=new SavedOrigami[Columns*VisibleRows];
         public bool NotebookOpen=>journal;
@@ -68,6 +57,8 @@ namespace Origami.Runtime.FirstPlayable
         KeyCode pendingOverlayKey;
         bool pendingShift;
 
+        internal void ShowCollection()=>OpenNotebook(false);
+
         void OpenNotebook(bool save)
         {
             if(ClaimOpen||naming||journal||(save&&!CanSave))return;
@@ -75,11 +66,11 @@ namespace Origami.Runtime.FirstPlayable
             if(tool!=Tool.Fold)ReturnTool();
             try
             {
-                entries=SavedOrigami.Load(JournalPath);
+                entries=LoadBook();
                 menu=Menu.None;
                 if(save)
                 {
-                    nextNumber=entries.Count==0?1:checked(entries[0].Number+1);
+                    nextNumber=NextNumber();
                     originalName=editedName=firstOrigami?active.Title:SavedOrigami.DefaultName(nextNumber);
                     saveFailed=false;
                     saveReminder=false;
@@ -100,9 +91,33 @@ namespace Origami.Runtime.FirstPlayable
             if(!naming||submitting)return;
             if(firstOrigami&&useDefault){CloseNaming();return;}
             if(firstOrigami&&!ValidHeroName){focus=NameBox;Sound(Fx.Reject);return;}
+            if(chapter!=null&&(ink.Stickers&~chapter.AvailableFor(0))!=0)
+            {
+                CloseNaming();
+                notice="Эта наклейка уже на другой работе. Сними её в «Украшениях».";
+                noticeUntil=Time.unscaledTime+5;
+                return;
+            }
             submitting=true;
             try
             {
+                if(chapter!=null)
+                {
+                    waitingName=editedName.Trim(' ');
+                    if(NewMember)
+                    {
+                        CloseNaming();
+                        LeaveWorkshop(addPiece:true);
+                    }
+                    else
+                    {
+                        SavePiece(waitingName,nextNumber,false);
+                        CloseNaming();
+                        entries=LoadBook();
+                        ShowEntries(true);
+                    }
+                    return;
+                }
                 var front=faceFront.GetVector("_Stamp");
                 var back=faceBack.GetVector("_Stamp");
                 var axes=(front.z>0?faceFront:faceBack).GetVector("_Axes");
@@ -117,7 +132,7 @@ namespace Origami.Runtime.FirstPlayable
                 else ShowEntries(true);
             }
             catch(Exception e){JournalError(e);}
-            finally{submitting=false;}
+            finally{submitting=false;if(!Joining)waitingName=null;}
         }
 
         void CloseNaming()
@@ -208,6 +223,14 @@ namespace Origami.Runtime.FirstPlayable
             if(!portraitTexture)portraitTexture=new Texture2D(SavedOrigami.Width,SavedOrigami.Height,TextureFormat.RGB24,false);
         }
 
+        static void SetCutout(ref Texture2D texture,SavedOrigami item,Texture2D source=null)
+        {
+            if(!texture)texture=new Texture2D(384,384,TextureFormat.RGBA32,true);
+            if(source)texture.SetPixelData(source.GetPixelData<byte>(0),0);
+            else texture.SetPixelData(item.Cutout(),0);
+            texture.Apply();
+        }
+
         void LoadVisiblePrints()
         {
             // Keep at most one spread of photos in memory regardless of collection size.
@@ -217,15 +240,32 @@ namespace Origami.Runtime.FirstPlayable
                 var entry=index<entries.Count?entries[index]:null;
                 if(printed[i]==entry)continue;
                 printed[i]=entry;
-                if(entry==null)
+                if(entry==null||entry.LegacyHero)
                 {
                     if(prints[i])Destroy(prints[i]);
                     prints[i]=null;
                     continue;
                 }
-                if(!prints[i])prints[i]=new Texture2D(SavedOrigami.Width,SavedOrigami.Height,TextureFormat.RGB24,true);
-                try {entry.LoadPrint(prints[i]);}
-                catch(IOException e){Destroy(prints[i]);prints[i]=null;JournalError(e);}
+                try
+                {
+                    if(prints[i] && (prints[i].format==TextureFormat.RGBA32)!=entry.HasCutout)
+                    {
+                        Destroy(prints[i]);
+                        prints[i]=null;
+                    }
+                    if(entry.HasCutout)SetCutout(ref prints[i],entry);
+                    else
+                    {
+                        if(!prints[i])prints[i]=new Texture2D(SavedOrigami.Width,SavedOrigami.Height,TextureFormat.RGB24,true);
+                        entry.LoadPrint(prints[i]);
+                    }
+                }
+                catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+                {
+                    if(prints[i])Destroy(prints[i]);
+                    prints[i]=null;
+                    JournalError(e);
+                }
             }
         }
 
@@ -233,6 +273,11 @@ namespace Origami.Runtime.FirstPlayable
         {
             selected=index;
             selectedAt=Time.unscaledTime;
+            if(SelectedPiece?.HasCutout!=true&&profileCutout)
+            {
+                Destroy(profileCutout);
+                profileCutout=null;
+            }
             if(index<0)
             {
                 firstRow=0;
@@ -244,17 +289,35 @@ namespace Origami.Runtime.FirstPlayable
             int row=index/Columns;
             firstRow=Mathf.Clamp(firstRow,Mathf.Max(0,row-VisibleRows+1),Mathf.Min(row,MaxFirst));
             LoadVisiblePrints();
+            if(SelectedPiece.LegacyHero)
+            {
+                if(portraitTexture)Destroy(portraitTexture);
+                portraitTexture=null;
+                return;
+            }
             EnsurePrint();
-            try {SelectedPiece.LoadPrint(portraitTexture);}
-            catch(IOException e){Destroy(portraitTexture);portraitTexture=null;JournalError(e);}
+            // The selected work may scroll off the visible grid. Keep its exact edition.
+            try
+            {
+                SelectedPiece.LoadPrint(portraitTexture);
+                if(SelectedPiece.HasCutout)SetCutout(ref profileCutout,SelectedPiece,prints[selected-firstRow*Columns]);
+            }
+            catch(Exception e) when(e is IOException || e is UnauthorizedAccessException)
+            {
+                if(profileCutout)Destroy(profileCutout);
+                profileCutout=null;
+                Destroy(portraitTexture);
+                portraitTexture=null;
+                JournalError(e);
+            }
         }
 
         void JournalError(Exception error)
         {
             Sound(Fx.Reject);
-            Debug.LogWarning("Блокнот: "+error.Message);
+            Debug.LogWarning("Коллекция: "+error.Message);
             if(naming){saveFailed=true;return;}
-            notice="Не удалось обновить блокнот. Проверь место на диске.";
+            notice="Не удалось обновить коллекцию. Проверь место на диске.";
             noticeUntil=Time.unscaledTime+5;
         }
 
@@ -266,6 +329,9 @@ namespace Origami.Runtime.FirstPlayable
             Hover(null);
         }
 
+        bool NeedsOldSheet(SavedOrigami item)=>item.Hero==null&&entries.Exists(other=>
+            other.Scheme==item.Scheme&&other.HasLegacyDrawing);
+
         void JournalClick(Vector2 point)
         {
             if(deletePrompt)
@@ -274,7 +340,17 @@ namespace Origami.Runtime.FirstPlayable
                 if(CancelDelete.Contains(point)){deletePrompt=false;focus=Trash;}
                 else if(ConfirmDelete.Contains(point))
                 {
-                    try {SelectedPiece.Delete();}
+                    try
+                    {
+                        if(chapter==null)SelectedPiece.Delete();
+                        else
+                        {
+                            var next=Draft();
+                            if(!next.ForgetWork(SelectedPiece.Number)||!saveChapter(next))
+                                throw new IOException("Не удалось удалить работу.");
+                            chapter=next;
+                        }
+                    }
                     catch(IOException e){JournalError(e);return;}
                     catch(UnauthorizedAccessException e){JournalError(e);return;}
                     deletePrompt=false;
@@ -286,13 +362,37 @@ namespace Origami.Runtime.FirstPlayable
                 return;
             }
             if(CloseBook.Contains(point)){CloseNotebook();return;}
+            if(entries.Count>1 && (Browse(-1).Contains(point)||Browse(1).Contains(point)))
+            {
+                int delta=Browse(-1).Contains(point)?-1:1;
+                SelectPiece((selected+delta+entries.Count)%entries.Count);
+                focus=BookRow(selected-firstRow*Columns);
+                Sound(Fx.Page);
+                return;
+            }
             if(MaxFirst>0&&Rail.Contains(point)){dragRail=true;ScrollRail(point);return;}
             for(int i=0;i<prints.Length&&firstRow*Columns+i<entries.Count;i++)
                 if(BookRow(i).Contains(point)){SelectPiece(firstRow*Columns+i);focus=BookRow(i);Sound(Fx.Tap);return;}
             if(selected<0)return;
-            if(Trash.Contains(point)){deletePrompt=true;focus=CancelDelete;return;}
-            if(!SquadButton.Contains(point))return;
-            try {SelectedPiece.ToggleSquad();Sound(Fx.Equip);focus=SquadButton;}
+            if(EditButton.Contains(point)){EditPiece();return;}
+            if(Trash.Contains(point)&&SelectedPiece.Hero==null){deletePrompt=true;focus=CancelDelete;return;}
+            if(!SquadButton.Contains(point)||NeedsOldSheet(SelectedPiece))return;
+            try
+            {
+                if(chapter==null)SelectedPiece.ToggleSquad();
+                else
+                {
+                    var next=Draft();
+                    int index=next.party.FindIndex(f=>f.kind==SelectedPiece.Scheme.Kind);
+                    bool ok=SelectedPiece.Hero==null?next.LinkWork(SelectedPiece.Number,SelectedPiece.Name):next.Toggle(index);
+                    if(!ok){Sound(Fx.Reject);return;}
+                    if(!saveChapter(next))throw new IOException("Не удалось сохранить состав.");
+                    chapter=next;
+                    entries=LoadBook();
+                    SelectPiece(selected);
+                }
+                Sound(Fx.Equip);focus=SquadButton;
+            }
             catch(IOException e){JournalError(e);}
             catch(UnauthorizedAccessException e){JournalError(e);}
         }
@@ -394,9 +494,10 @@ namespace Origami.Runtime.FirstPlayable
                 if(selected<0){focus=CloseBook;return;}
                 var row=BookRow(selected-firstRow*Columns);
                 if(focus==default)focus=back?CloseBook:row;
-                else if(focus==SquadButton)focus=back?row:Trash;
-                else if(focus==Trash)focus=back?SquadButton:CloseBook;
-                else if(focus==CloseBook)focus=back?Trash:row;
+                else if(focus==SquadButton)focus=back?row:SelectedPiece.Hero==null?Trash:EditButton;
+                else if(focus==Trash)focus=back?SquadButton:EditButton;
+                else if(focus==EditButton)focus=back?(SelectedPiece.Hero==null?Trash:SquadButton):CloseBook;
+                else if(focus==CloseBook)focus=back?EditButton:row;
                 else focus=back?CloseBook:SquadButton;
                 if(focus==row){SelectPiece(selected);focus=BookRow(selected-firstRow*Columns);}
                 return;
@@ -412,7 +513,7 @@ namespace Origami.Runtime.FirstPlayable
         string LeaveLabel => ReturnToChapter==null ? "Выйти из мастерской" :
             TakeOnExit ? "Взять в отряд" :
             Time.unscaledTime<leaveDeadline ? "Выйти без фигурки" : ChapterDestination;
-        string FirstAction=>firstPiece==null?"Дать имя":"Повторить";
+        string FirstAction=>RetryPiece?"Повторить":"Дать имя";
 
         bool SetJournalSquad(bool add)
         {
@@ -427,8 +528,7 @@ namespace Origami.Runtime.FirstPlayable
         {
             leaving=false;
             if(!SetJournalSquad(false))return;
-            notice=FoldingTurtle?"Не удалось сохранить Черепаху. Попробуй ещё раз.":
-                "Не удалось сохранить Лягушку. Попробуй ещё раз.";
+            notice="Не удалось сохранить фигурку. Попробуй ещё раз.";
             noticeUntil=Time.unscaledTime+5;
         }
 
@@ -438,12 +538,13 @@ namespace Origami.Runtime.FirstPlayable
             if(ReturnToChapter!=null && started && !TakeOnExit && !addPiece && Time.unscaledTime>=leaveDeadline)
             {
                 notice=firstPiece==null?"Несохранённые сгибы пропадут. Нажми ещё раз для выхода.":
-                    "Фигурка останется в блокноте. Нажми ещё раз для выхода.";
+                    "Фигурка останется в коллекции. Нажми ещё раз для выхода.";
                 leaveDeadline=noticeUntil=Time.unscaledTime+3;
                 return;
             }
             leaveDeadline=0;
             if(!SetJournalSquad(addPiece))return;
+            Joining=addPiece&&waitingName!=null;
             leaving=true;
             if(ReturnToChapter!=null){ReturnToChapter();return;}
             const string main="Assets/Scenes/Main.unity";

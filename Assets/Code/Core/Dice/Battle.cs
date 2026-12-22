@@ -21,6 +21,11 @@ namespace Origami.Core.Dice
         public int[] dice = new int[6];
         public bool enemy;
         public int seed, round, revision, priority = -1, rerolls, draws;
+        [NonSerialized] List<PaperEffect> effects;
+        public IReadOnlyList<PaperEffect> Effects => effects ?? (IReadOnlyList<PaperEffect>)Array.Empty<PaperEffect>();
+
+        void Trigger(int owner, int target, Sticker sticker) =>
+            (effects ??= new List<PaperEffect>()).Add(new PaperEffect(owner, target, sticker));
         public int Living(Figure[] side)
         {
             int n = 0;
@@ -61,6 +66,12 @@ namespace Origami.Core.Dice
             heroes = CloneSide(allies);
             foes = CloneSide(enemies);
             Begin();
+            for (int i = 0; i < heroes.Length; i++)
+                if (heroes[i].Alive && heroes[i].paper == PaperStock.Corrugated)
+                {
+                    Guard(heroes[i], 2);
+                    Trigger(i, -1, Sticker.None);
+                }
         }
 
         static Figure[] CloneSide(Figure[] side)
@@ -73,6 +84,7 @@ namespace Origami.Core.Dice
         public Battle Copy()
         {
             var copy = (Battle)MemberwiseClone();
+            copy.effects = null;
             copy.heroes = CloneSide(heroes);
             copy.foes = CloneSide(foes);
             copy.dice = (int[])dice.Clone();
@@ -104,6 +116,7 @@ namespace Origami.Core.Dice
             {
                 if (!f.Alive) continue;
                 f.shield = 0;
+                f.carbonUsed = f.threadUsed = false;
                 if (f.blot > 0)
                 {
                     f.hp = Math.Max(0, f.hp - f.blot);
@@ -125,6 +138,7 @@ namespace Origami.Core.Dice
         public bool End()
         {
             if (Done) return false;
+            effects?.Clear();
             foreach (var f in Team) f.weak = 0;
             if (enemy && round >= 7)
             {
@@ -140,6 +154,7 @@ namespace Origami.Core.Dice
         public bool Reroll(int index, int expectedRevision)
         {
             if (Done || revision != expectedRevision || rerolls == 0 || !Die(index)) return false;
+            effects?.Clear();
             dice[index] = Random() + 1;
             rerolls--;
             revision++;
@@ -213,6 +228,7 @@ namespace Origami.Core.Dice
         public bool Play(Move m)
         {
             if (Check(m) != null) return false;
+            effects?.Clear();
             var f = Team[m.Actor];
             var piece = f.At(m.Slot);
             var card = piece.Card;
@@ -236,6 +252,7 @@ namespace Origami.Core.Dice
                 case Item.Pencil: dice[m.Die] = a + 1; return true;
                 case Item.Tailwind: dice[m.Die] = 7 - a; Boost(f, 1); return true;
                 case Item.Spring: dice[m.Die] = a + 1; Boost(f, piece.plus ? 3 : 2); return true;
+                case Item.WindUp: dice[m.Die] = a + 2; Guard(f, piece.plus ? 3 : 2); return true;
                 case Item.Scissors:
                 case Item.Stamp:
                     dice[m.Die] = card.Id == Item.Stamp ? a : (a + 1) / 2;
@@ -248,7 +265,7 @@ namespace Origami.Core.Dice
             bool attack = Offensive(card.Aim);
             var targets = attack ? Opponents : Team;
             for (int j = 0; j < targets.Length; j++)
-                if ((mask & (1 << j)) != 0) Resolve(card, f, targets[j], a, b, j == m.Target);
+                if ((mask & (1 << j)) != 0) Resolve(card, m.Actor, j, targets[j], a, b, j == m.Target);
             if (attack && card.Id != Item.Ink) f.power = f.weak = 0;
             if (!Valid(foes, priority)) priority = -1;
             return true;
@@ -258,19 +275,24 @@ namespace Origami.Core.Dice
         static void Guard(Figure f, int n) => f.shield = Math.Min(10, f.shield + n);
         static void Heal(Figure f, int n) => f.hp = Math.Min(f.max, f.hp + n);
 
-        static void Resolve(Card c, Figure f, Figure t, int a, int b, bool primary)
+        void Resolve(Card c, int actor, int target, Figure t, int a, int b, bool primary)
         {
+            var f = Team[actor];
             int hit;
             bool mark = false;
             int ink = 0;
             switch (c.Id)
             {
+                case Item.Wrench:
                 case Item.Hop: hit = a + (c.Plus ? 1 : 0); mark = a <= 3; break;
+                case Item.Bolt: hit = c.Plus ? 6 : 5; break;
+                case Item.SpareParts: Heal(t, 3); Guard(t, 3); return;
+                case Item.Flywheel: hit = 6; mark = true; break;
                 case Item.Tongue: hit = t.crease > 0 ? 7 : 4; break;
                 case Item.Splash: hit = 3; mark = true; break;
                 case Item.Leap: hit = 15; break;
                 case Item.Shell: Guard(t, a + (c.Plus ? 2 : 1)); Boost(t, 1); return;
-                case Item.Patch: Heal(t, c.Plus ? 5 : 4); t.blot = 0; if (c.Plus) t.crease = 0; return;
+                case Item.Patch: Heal(t, c.Plus ? 5 : 4); t.blot = 0; if (c.Plus) t.crease = t.creaseOwner = 0; return;
                 case Item.Bash: hit = a + Math.Min(6, f.shield); break;
                 case Item.Canopy: Guard(t, c.Plus ? 4 : 3); return;
                 case Item.Current: Heal(t, 4); Boost(t, 2); return;
@@ -287,7 +309,7 @@ namespace Origami.Core.Dice
                 case Item.Compass: hit = a + b + 3; break;
                 case Item.Bandage: Heal(t, c.Plus ? 4 : 3); return;
                 case Item.Ink: t.blot = Math.Min(4, t.blot + 3); return;
-                case Item.Ribbon: t.crease = t.weak = 0; Guard(t, 3); return;
+                case Item.Ribbon: t.crease = t.creaseOwner = t.weak = 0; Guard(t, 3); return;
                 case Item.Star: hit = c.Plus ? 6 : 5; break;
                 case Item.Kite: hit = a + 1; break;
                 case Item.Sweep: hit = (a + 1) / 2 + 1; break;
@@ -295,22 +317,51 @@ namespace Origami.Core.Dice
                 case Item.Bite: hit = a + (t.crease > 0 ? 2 : 0); break;
                 case Item.Clamp: Guard(t, 4); return;
                 case Item.Rub: hit = 2; ink = 2; break;
-                case Item.Tape: Heal(t, 4); t.crease = 0; return;
+                case Item.Tape: Heal(t, 4); t.crease = t.creaseOwner = 0; return;
                 case Item.Order: hit = 3; mark = a == 6; break;
                 case Item.Decree: hit = 9; break;
                 default: throw new InvalidOperationException(c.Name);
             }
             int bonus = c.Aim == Aim.AllEnemies || c.Aim == Aim.Adjacent || c.Aim == Aim.WeakestPair
                 ? Math.Min(1, f.power) : f.power;
+            bool weaken = c.Id == Item.Dust || c.Id == Item.Bolt && t.crease > 0;
             int damage = Math.Max(0, hit + t.crease + bonus - f.weak);
             int blocked = Math.Min(t.shield, damage);
             t.shield -= blocked;
             t.hp = Math.Max(0, t.hp - damage + blocked);
-            t.crease = 0;
+            if (enemy && blocked > 0 && t.shield == 0 && !t.carbonUsed && (t.stickers & Sticker.Carbon) != 0)
+            {
+                t.carbonUsed = true;
+                f.crease = 2;
+                f.creaseOwner = target + 1;
+                Trigger(target, actor, Sticker.Carbon);
+            }
+            // Spend the old mark first. A marking hit installs its own mark without using the seal.
+            int owner = t.creaseOwner - 1;
+            if (!enemy && t.crease > 0 && owner != actor && Valid(heroes, owner))
+            {
+                var source = heroes[owner];
+                if (!source.threadUsed && source.power < 4 && (source.stickers & Sticker.Thread) != 0)
+                {
+                    source.threadUsed = true;
+                    Boost(source, 1);
+                    Trigger(owner, target, Sticker.Thread);
+                }
+            }
+            if (!enemy && t.Alive && t.crease > 0 && !mark && !f.sealUsed && (f.stickers & Sticker.Seal) != 0)
+            {
+                f.sealUsed = true;
+                Trigger(actor, target, Sticker.Seal);
+            }
+            else t.crease = t.creaseOwner = 0;
             if (!t.Alive) return;
-            if (mark) t.crease = 2;
+            if (mark)
+            {
+                t.crease = 2;
+                t.creaseOwner = enemy ? 0 : actor + 1;
+            }
             if (ink > 0) t.blot = Math.Min(4, t.blot + ink);
-            if (c.Id == Item.Dust) t.weak = 2;
+            if (weaken) t.weak = 2;
         }
 
         // Equal faces are interchangeable. Only enumerate the first copy of each legal pair.

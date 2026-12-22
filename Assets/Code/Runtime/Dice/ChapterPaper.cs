@@ -6,15 +6,14 @@ namespace Origami.Runtime.Dice
 {
     public sealed partial class ChapterGame
     {
-        static readonly Color Ink = new Color32(48,45,43,255), Cream = new Color32(255,249,239,255),
-            Moss = new Color32(75,86,97,255), Red = new Color32(168,63,44,255),
-            Gold = new Color32(235,193,107,255), Slate = new Color32(96,89,81,255),
-            Plum = new Color32(100,65,84,255), Paper = new Color32(241,228,206,255),
-            HealthTrack = new Color32(21,19,18,255), HealthFill = new Color32(87,111,130,255),
-            Shadow = new Color32(43,35,29,43), Pale=new Color32(226,219,207,255);
-        static readonly Color[] Dye = { new Color32(57,83,70,255),new Color32(53,77,106,255),
-            new Color32(135,58,51,255),Plum,new Color32(112,67,84,255),Plum,
-            new Color32(121,71,29,255),new Color32(90,58,80,255),Ink,new Color32(86,69,101,255) };
+        static readonly Color Ink=Comic.Ink, Cream=Comic.Snow, Paper=Comic.Sand, Gold=Comic.Sun,
+            Moss=new Color32(32,84,88,255), Red=new Color32(177,38,64,255),
+            Slate=Comic.Steel, Plum=new Color32(90,49,135,255),
+            Shadow=new Color32(27,24,39,74), Pale=new Color32(219,217,222,255);
+        static readonly Color[] Dye={new Color32(33,88,74,255),new Color32(27,79,100,255),Plum,
+            new Color32(142,71,26,255),Red,new Color32(102,45,91,255),new Color32(122,63,38,255),
+            new Color32(85,51,87,255),Ink,new Color32(75,55,115,255),new Color32(15,76,164,255)};
+        readonly Comic.Hover hoverFX=new Comic.Hover();
         GUIStyle style;
         readonly GUIContent content=new GUIContent();
         static Rect Grow(Rect r,float n)=>new Rect(r.x-n,r.y-n,r.width+n*2,r.height+n*2);
@@ -26,9 +25,7 @@ namespace Origami.Runtime.Dice
         }
         static void Panel(Rect r,Color color,float radius=16)
         {
-            radius=Math.Min(12,radius);
-            Box(Offset(r,0,3),Shadow,radius);
-            Box(r,color,radius);
+            Comic.Panel(r,color,Mathf.Clamp(radius*.29f,2,4));
         }
         static void Line(Vector2 a,Vector2 b,float w,Color color)
         {
@@ -42,7 +39,7 @@ namespace Origami.Runtime.Dice
         {
             if (string.IsNullOrEmpty(text)) return;
             if (style==null) style=new GUIStyle { wordWrap=true,clipping=TextClipping.Clip,richText=false };
-            style.font=face?face:regular;
+            style.font=face==display?strong:face?face:regular;
             style.alignment=align;
             style.fontSize=size;
             style.normal.textColor=color;
@@ -53,34 +50,64 @@ namespace Origami.Runtime.Dice
                 float width=style.CalcSize(content).x;
                 if (width>r.width) style.fontSize=Mathf.Max(10,Mathf.FloorToInt(size*(r.width-2)/width));
             }
+            var matrix=GUI.matrix;
+            if(face==display && size>=22) Comic.Italic(r.center.y);
             GUI.Label(r,content,style);
+            GUI.matrix=matrix;
+        }
+
+        string lastHeading,headingText;
+        int headingFrame;
+        float headingSince;
+        void Headline(Rect r,string title,int size,Color accent)
+        {
+            if(lastHeading!=title||Time.frameCount-headingFrame>1)
+            {
+                lastHeading=title;
+                headingText=title.ToUpperInvariant();
+                headingSince=ViewTime;
+            }
+            headingFrame=Time.frameCount;
+            float age=ViewTime-headingSince;
+            float split=1-Mathf.SmoothStep(0,1,age/.2f);
+            var matrix=GUI.matrix;
+            Comic.Turn(r.center,-1+split*2,.68f+.32f*Comic.Pop(age+.038f));
+            if(split>0)Comic.Paint(Offset(r,-split*22,0),Comic.Mark.Banner,Comic.Mint);
+            Comic.Paint(Offset(r,7+split*23,5),Comic.Mark.Banner,Comic.Pink);
+            Comic.Plate(r,Ink,3,Comic.Mark.Banner);
+            float h=r.height;
+            Comic.Paint(new Rect(r.x+r.width*.06f,r.y+4,h,h*.85f),Comic.Mark.Halftone,Fade(accent,.48f));
+            var glint=new Rect(r.xMax-h*.65f,r.y-h*.1f,h*.59f,h*.7f);
+            Comic.Paint(Offset(glint,3,2),Comic.Mark.Spark,Ink);
+            Comic.Paint(glint,Comic.Mark.Spark,accent);
+            var text=r;
+            text.xMin+=r.width*.09f;
+            text.xMax-=r.width*.09f;
+            Label(text,headingText,size,accent,display);
+            GUI.matrix=matrix;
         }
 
         void Button(Rect r,string text,Cmd cmd,int id=0,bool active=true,int size=20)
         {
             if (active) Add(r,cmd,id);
-            bool hover=active && r.Contains(pointer);
+            bool hover=active && Hovered(r);
             bool down=hover && pressed.cmd==cmd && pressed.id==id;
             bool primary=active && (cmd==Cmd.Throw || cmd==Cmd.Land || cmd==Cmd.ApplyDisplay || cmd==Cmd.Improve || cmd==Cmd.Back || cmd==Cmd.Enter || cmd==Cmd.End ||
-                cmd==Cmd.Turtle || (cmd==Cmd.ReturnBoard && !FirstPlan) || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
-                cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold || cmd==Cmd.More);
+                cmd==Cmd.Turtle || cmd==Cmd.ReturnBoard || cmd==Cmd.More || (cmd==Cmd.Desk && inviting) || cmd==Cmd.Load || (cmd==Cmd.New && run==null) || (cmd==Cmd.Close && !confirm && !settings) ||
+                cmd==Cmd.Yes || cmd==Cmd.Level || cmd==Cmd.Retry || cmd==Cmd.Fold);
             bool inParty=active && cmd==Cmd.Toggle && run.party[id].active;
-            var box=Offset(r,0,down?2:hover?-1:0);
-            if (primary)
+            var box=hoverFX.Button(r,active,primary||inParty,hover,down);
+            if(text=="‹"||text=="›")
             {
-                Box(new Rect(box.x,box.yMax-6,box.width-16,9),Shadow,4);
-                Box(new Rect(box.x,box.y,box.width-16,box.height),Red,4);
-                Box(new Rect(box.xMax-32,box.y,32,box.height-16),Red,4);
-                GUI.DrawTexture(new Rect(box.xMax-20,box.yMax-20,20,20),foldCorner);
+                Comic.Arrow(Grow(box,-box.height*.22f),text=="‹"?180:0,active?Gold:Pale);
+                return;
             }
-            else
-            {
-                float radius=r.height<44?5:8;
-                var fill=!active?Pale:inParty?Ink:hover?Paper:Cream;
-                Box(box,hover?Ink:Color.Lerp(Paper,Ink,.4f),radius);
-                Box(Grow(box,-2),fill,radius-2);
-            }
-            Label(box,text,size,!active?Slate:primary || inParty?Cream:Ink,strong);
+            float inset=box.width>120?Mathf.Max(9,box.height*.41f):5;
+            box.x+=inset; box.width-=inset*2;
+            var matrix=GUI.matrix;
+            if(primary||hover)Comic.Italic(box.center.y);
+            Label(box,text,size,active?Ink:Slate,strong);
+            GUI.matrix=matrix;
         }
 
         static Rect UV(Rect r)=>new Rect(r.x/1254,1-r.yMax/1254,r.width/1254,r.height/1254);
@@ -92,10 +119,24 @@ namespace Origami.Runtime.Dice
                 GUI.DrawTexture(area,custom,ScaleMode.ScaleToFit,true);
                 return;
             }
+            if(kind==Kind.Helper){Comic.Helper(area);return;}
             var r=Cuts[(int)kind];
             float k=Mathf.Min(area.width/r.width,area.height/r.height);
             GUI.DrawTextureWithTexCoords(new Rect(area.center.x-r.width*k/2,area.center.y-r.height*k/2,
                 r.width*k,r.height*k),cast,UV(r));
+        }
+
+        void Avatar(Rect r,Kind kind,bool active)
+        {
+            var old=GUI.matrix;
+            Comic.Turn(r.center,active?-4:1,active?1.055f:1);
+            Comic.Plate(r,active?Comic.Accent(kind):Paper,2.8f,Comic.Mark.Badge);
+            Comic.Paint(Grow(r,-6),Comic.Mark.Halftone,Fade(Ink,.27f));
+            var art=Artwork(kind);
+            var image=Grow(r,active?5:1);
+            if(art)Comic.Cutout(image,art);
+            else Portrait(kind,image);
+            GUI.matrix=old;
         }
 
         static void Marker(Vector2 p,float radius,Color color)
@@ -108,6 +149,7 @@ namespace Origami.Runtime.Dice
             float s=r.width*.36f;
             switch (kind)
             {
+                case Kind.Helper: Comic.Helper(r);break;
                 case Kind.Frog:
                     Marker(p+new Vector2(-s*.6f,-s*.37f),s*.5f,color);
                     Marker(p+new Vector2(s*.6f,-s*.37f),s*.5f,color);
@@ -133,9 +175,10 @@ namespace Origami.Runtime.Dice
 
         static void PipDie(Rect r,int value,bool raised,bool selected=false)
         {
-            if (selected) Box(Grow(r,5),Gold,15);
-            if (raised) Panel(r,Cream,r.width*.21f);
-            else Box(r,Cream,r.width*.21f);
+            if(selected)Comic.Paint(Grow(r,8),Comic.Mark.Badge,Gold);
+            Box(Offset(Grow(r,2),1,raised?3:1),Ink,r.width*.21f);
+            Box(r,selected?Comic.Sun:Cream,r.width*.18f);
+            if(raised)Comic.Paint(new Rect(r.x+5,r.y+4,r.width*.6f,r.width*.6f),Comic.Mark.Halftone,Fade(Ink,.17f));
             float m=r.width*.235f;
             void Dot(float u,float v)=>Marker(r.center+new Vector2(u*m,v*m),r.width*.078f,Ink);
             if (value%2==1) Dot(0,0);
@@ -156,35 +199,14 @@ namespace Origami.Runtime.Dice
 
         static void EmptyCell(Rect r,Color line)
         {
-            Box(r,Fade(Cream,.22f),12);
-            for (int axis=0;axis<2;axis++)
-            {
-                float length=(axis==0?r.width:r.height)-22;
-                int n=Mathf.Max(1,Mathf.RoundToInt(length/17));
-                float delta=length/n;
-                for(int j=0;j<n;j++)
-                {
-                    float pos=11+(j+.14f)*delta;
-                    if (axis==0)
-                    {
-                        Box(new Rect(r.x+pos,r.y+3,.72f*delta,2.5f),line);
-                        Box(new Rect(r.x+pos,r.yMax-5,.72f*delta,2.5f),line);
-                    }
-                    else
-                    {
-                        Box(new Rect(r.x+3,r.y+pos,2.5f,.72f*delta),line);
-                        Box(new Rect(r.xMax-5,r.y+pos,2.5f,.72f*delta),line);
-                    }
-                }
-            }
+            Comic.Paint(r,Comic.Mark.Sheet,Fade(Cream,.15f));
+            Comic.Paint(Grow(r,-4),Comic.Mark.Slot,line);
         }
 
-        void Health(Figure f,Rect r)
+        void Health(Figure f,Rect r,float loss=0)
         {
-            Box(r,HealthTrack,5);
-            float w=(r.width-6)*f.hp/f.max;
-            if (w>0) Box(new Rect(r.x+3,r.y+3,w,r.height-6),f.hp*3<=f.max?Red:HealthFill,3);
-            Label(r,f.Alive?f.hp+" / "+f.max:"Смята",16,Cream,strong);
+            Comic.Gauge(r,(float)f.hp/f.max,f.hp*3<=f.max?Comic.Coral:Comic.Mint,loss/f.max);
+            Outline(r,f.Alive?f.hp+" / "+f.max:"Смята",16,Cream);
         }
 
         string hoverInfo;
@@ -202,12 +224,40 @@ namespace Origami.Runtime.Dice
                 bool highlight=(hintMask & (1<<key))!=0;
                 bool selected=foe?inspecting==i || (Field.enemy && aiMove?.Actor==i):inspecting<0 && focus==i;
                 var panel=new Rect(r.center.x-84,r.yMax+2,168,50);
+                if(!foe&&selected&&ViewTime-focusAt<.4f)
+                {
+                    float t=Mathf.Clamp01((ViewTime-focusAt)/.4f);
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        float size=33*Mathf.Sin(t*Mathf.PI);
+                        var star=new Rect(r.center.x+side*(42+38*t)-size/2,r.center.y-49*t,size,size*1.3f);
+                        Comic.Paint(Offset(star,2,3),Comic.Mark.Spark,Ink);
+                        Comic.Paint(star,Comic.Mark.Spark,side>0?Comic.Accent(f.kind):Cream);
+                    }
+                }
                 bool active=!Field.enemy && !Field.Done && actual.Alive;
                 var hit=new Rect(r.x+5,r.y,r.width-10,panel.yMax-r.y);
                 if (active && inspecting<0) Add(new Rect(hit.x,hit.y,hit.width,foe?hit.height-50:hit.height),foe?Cmd.Foe:Cmd.Ally,i);
-                if(target || highlight || selected || (active && hit.Contains(pointer)))
-                    Box(Grow(panel,4),target?Red:highlight || selected?Gold:Ink,10);
-                Panel(panel,Cream,7);
+                bool hot=active && Hovered(hit);
+                bool lit=target||highlight||selected||hot;
+                var accent=Comic.Accent(f.kind);
+                if(lit)
+                {
+                    var baseRect=Grow(panel,6);
+                    Comic.Paint(Offset(baseRect,3,3),Comic.Mark.Banner,foe?Comic.Coral:accent);
+                    if(selected||hot) Comic.Paint(Offset(baseRect,-5,-3),Comic.Mark.Banner,Gold);
+                }
+                Comic.Plate(panel,lit?accent:Cream,2.4f);
+                if(!foe)
+                {
+                    float age=selected?ViewTime-focusAt:hoverFX.Age(hit,hot);
+                    var matrix=GUI.matrix;
+                    var token=new Rect(panel.x-6,panel.y-3,57,54);
+                    Comic.Turn(token.center,0,(lit?1.07f:1)*Comic.Pop(age+.05f));
+                    Avatar(token,f.kind,lit);
+                    GUI.matrix=matrix;
+                    panel.xMin+=50;
+                }
                 if (foe)
                 {
                     if (active && inspecting<0) Add(new Rect(panel.x,panel.y,121,50),Cmd.Foe,i);
@@ -215,27 +265,24 @@ namespace Origami.Runtime.Dice
                     if (!Field.enemy && !Field.Done)
                     {
                         Add(look,Cmd.InspectFoe,i);
-                        Box(look,inspecting==i?Gold:look.Contains(pointer)?Pale:Paper,7);
+                        Comic.Plate(Grow(look,-3),inspecting==i?Gold:Hovered(look)?Comic.Mint:Paper,2,Comic.Mark.Badge);
                         var p=look.center-new Vector2(3,3);
                         Marker(p,11,Ink);
                         Marker(p,7,Cream);
                         Line(p+new Vector2(6,6),p+new Vector2(15,15),4,Ink);
-                        if(look.Contains(pointer)) hoverInfo="Осмотреть снаряжение · "+f.Name;
+                        if(Hovered(look)) hoverInfo="Осмотреть снаряжение · "+f.Name;
                     }
-                    panel.width-=44;
+                    if(!Field.enemy&&!Field.Done)panel.width-=44;
                 }
                 Label(new Rect(panel.x,panel.y,panel.width,24),f.Name,17,Ink,strong);
-                Health(f,new Rect(panel.x+4,panel.y+23,panel.width-8,23));
-                if(target || highlight)
+                float loss=-results[key].hp*Mathf.SmoothStep(0,1,(resultLife[key]-.2f)/.46f);
+                Health(f,new Rect(panel.x+4,panel.y+23,panel.width-8,23),loss);
+                if(target || highlight || selected && !foe)
                 {
-                    var v=new Vector2(r.center.x,r.y-17);
-                    for(int pass=0;pass<2;pass++)
-                    {
-                        float w=pass==0?12:7;
-                        Color c=pass==0?Cream:foe?Red:Moss;
-                        Line(v+new Vector2(-14,-8),v+new Vector2(0,6),w,c);
-                        Line(v+new Vector2(0,6),v+new Vector2(14,-8),w,c);
-                    }
+                    float w=target?42:36;
+                    if(foe)w=Mathf.Min(w,Mathf.Max(25,r.y-193));
+                    float top=Mathf.Max(187,r.y-w-6+3*Mathf.Sin(ViewTime*6));
+                    Comic.Arrow(new Rect(r.center.x-w*.5f,top,w,w*.79f),92,foe?Comic.Coral:Comic.Mint);
                 }
                 if(f.Alive) Flags(f,new Rect(r.x,panel.yMax+4,r.width,28));
                 Outcome(r,key);
