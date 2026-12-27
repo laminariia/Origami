@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="304" viewBox="0 0 1280 304" role="img" aria-labelledby="title">
+  <title id="title">Origami · Unity 6 / C# / URP</title>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#688981" stroke-opacity=".17"/>
+    </pattern>
+    <clipPath id="paper"><rect width="1280" height="304" rx="14"/></clipPath>
+  </defs>
+  <g clip-path="url(#paper)">
+    <rect width="1280" height="304" fill="#faf2dc"/>
+    <rect width="1280" height="304" fill="url(#grid)"/>
+    <path d="M0 0H30V304H0" fill="#173f42"/>
+    <path d="M0 0H30V111H0" fill="#e4573c"/>
+    <circle cx="1020" cy="142" r="115" fill="#ed6044"/>
+    <path d="M495 313C722 264 601 55 698 72C774 85 711 192 669 158S699 87 817 157" fill="none" stroke="#37736d" stroke-width="2.5" stroke-dasharray="9 10"/>
+    <g fill="#173f42">
+      <text x="79" y="173" font-family="Georgia, 'Times New Roman', serif" font-size="145" font-weight="bold" letter-spacing="-1" textLength="545" lengthAdjust="spacingAndGlyphs">Origami</text>
+      <text x="91" y="249" font-family="Consolas, 'Courier New', monospace" font-size="25" font-weight="bold" letter-spacing="4">UNITY 6  /  C#  /  URP</text>
+    </g>
+    <g transform="translate(0 3)">
+      <path fill="#14535b" d="M959 201 807 22 1021 147Z"/>
+      <path fill="#208884" d="M807 22 971 152 958 201Z"/>
+      <path fill="#103f46" d="M949 163 754 110 916 212 982 223Z"/>
+      <path fill="#2c817d" d="M754 110 908 181 948 163Z"/>
+      <path fill="#f3c55c" d="M1009 173 1121 89 1192 119 1129 113 1056 201Z"/>
+      <path fill="#9e462b" d="M1121 89 1129 113 1192 119Z"/>
+      <path fill="#f9de8d" d="M1121 89 1035 190 1056 201 1129 113Z"/>
+      <path fill="#133f43" d="M883 189 972 144 1056 201 957 244Z"/>
+      <path fill="#36877e" d="M883 189 994 193 957 244Z"/>
+      <path fill="#54b5a2" d="M994 193 972 144 1056 201Z"/>
+      <path fill="#0c555c" d="M884 189 955 187 1010 207 786 271Z"/>
+      <path fill="#31958b" d="M786 271 884 189 955 187Z"/>
+      <path fill="#79c5ae" d="M786 271 955 187 922 217Z"/>
+    </g>
+    <path d="M1194 0H1280V86Z" fill="#ecd7ae"/>
+    <path d="M1194 0V86H1280Z" fill="#fffdf3"/>
+  </g>
+</svg>
